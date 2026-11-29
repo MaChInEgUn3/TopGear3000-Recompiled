@@ -69,12 +69,14 @@ static jmp_buf g_task2_exit_jmp;
 typedef struct {
     long step;
     uint16_t mask;
+    uint8_t pad;                        /* 0: controller 1; 1: controller 2 (a "2:" line) */
 } MovieEvent;
 
 static MovieEvent* g_movie_events = NULL;
 static size_t g_movie_len = 0;
 static size_t g_movie_idx = 0;
 static uint16_t g_movie_held = 0;
+static uint16_t g_movie_held2 = 0;      /* controller 2's buttons ("2:" lines) */
 static long g_movie_offset = 0;
 /* --movie-offset-from FRAME N, given once per re-alignment (the console's longer loads): from
    port frame FRAME on, the offset is N; the switch with the latest FRAME not after the frame
@@ -100,7 +102,11 @@ static uint16_t movie_buttons_for_frame(unsigned long frame) {
     }
     long step = (long)frame + offset;
     while (g_movie_idx < g_movie_len && g_movie_events[g_movie_idx].step <= step) {
-        g_movie_held = g_movie_events[g_movie_idx].mask;
+        if (g_movie_events[g_movie_idx].pad == 1u) {
+            g_movie_held2 = g_movie_events[g_movie_idx].mask;
+        } else {
+            g_movie_held = g_movie_events[g_movie_idx].mask;
+        }
         ++g_movie_idx;
     }
     return g_movie_held;
@@ -210,16 +216,9 @@ const uint8_t* port_sound_last_message(void) {
     return g_sound_last_msg;
 }
 
-/* The DSP-4 byte port: since decomp e152ffc only the VS race's C still calls it (request A). */
-void dsp4_port_write16(uint16_t value) {
-    (void)value;
-    port_fatal("the VS race's DSP-4 commands are not native yet");
-}
-
-uint16_t dsp4_port_read16(void) {
-    port_fatal("the VS race's DSP-4 commands are not native yet");
-    return 0;
-}
+/* No DSP-4 byte port: since decomp 9b02d0e (request A done) the game's C never calls
+   dsp4_port_write16/dsp4_port_read16, so the port defines neither (all its DSP-4 is the decomp's
+   native src/dsp4.c). */
 
 void port_fatal(const char* what) {
     fprintf(stderr, "FATAL (frame %lu): %s\n", g_frame_count, what);
@@ -298,6 +297,23 @@ static void run_nmi_dispatch(void) {
             char msg[128];
             snprintf(msg, sizeof(msg), "unknown VS race NMI target 0x%04X", sub);
             port_fatal(msg);
+        }
+    } else if (target == 0x858AF2u) {
+        /* Mode 1's NMI (the race wrapper's two-view race, the title's second demo; mode1_load
+           sets it with $0008 = $8B05, mode1_track_start_head with $8B49): its prologue, then
+           the tail or the full frame. In C since decomp adaebdb. Nothing of mode 1 is drawn yet;
+           its raster IRQs are not run (the port runs no raster IRQ in the races). */
+        uint16_t sub = rd16(0x0008);
+        nmi_mode1_prologue();
+        switch (sub) {
+            case 0x8B05: nmi_mode1_tail(); break;
+            case 0x8B49: nmi_mode1_full(); break;
+            default: {
+                char msg[128];
+                snprintf(msg, sizeof(msg), "unknown mode 1 NMI target 0x%04X", sub);
+                port_fatal(msg);
+                break;
+            }
         }
     } else {
         char msg[128];
@@ -391,6 +407,7 @@ static void pump_events_and_input(void) {
     }
     test_mask |= movie_buttons_for_frame(g_frame_count);
     port_input_set_test_mask(test_mask);
+    port_input_set_test_mask2(g_movie_held2);  /* the movie's "2:" lines: controller 2 */
     test_effects_for_frame(g_frame_count);
 
     if (g_wram_at_path != NULL && g_frame_count == g_wram_at_frame) {
@@ -885,6 +902,7 @@ void port_set_movie(const char* path, long offset) {
     g_movie_len = 0;
     g_movie_idx = 0;
     g_movie_held = 0;
+    g_movie_held2 = 0;
     g_movie_offset = offset;
     g_movie_switches = 0;
 
@@ -903,8 +921,15 @@ void port_set_movie(const char* path, long offset) {
         if (sscanf(line, "%ld %63s", &step, buttons) < 1) {
             continue;
         }
+        /* "2:<buttons>": controller 2 (the decomp bench's movie format since 2053ba1). */
+        uint8_t pad = 0;
+        const char* from = buttons;
+        if (buttons[0] == '2' && buttons[1] == ':') {
+            pad = 1;
+            from = buttons + 2;
+        }
         uint16_t mask = 0;
-        for (const char* c = buttons; *c != '\0'; ++c) {
+        for (const char* c = from; *c != '\0'; ++c) {
             const char* p = strchr(button_chars, *c);
             if (p != NULL) {
                 mask |= (uint16_t)(0x8000u >> (p - button_chars));
@@ -921,6 +946,7 @@ void port_set_movie(const char* path, long offset) {
         }
         g_movie_events[g_movie_len].step = step;
         g_movie_events[g_movie_len].mask = mask;
+        g_movie_events[g_movie_len].pad = pad;
         ++g_movie_len;
     }
     fclose(f);
@@ -942,6 +968,7 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
     g_screen_returned = false;
     g_movie_idx = 0;
     g_movie_held = 0;
+    g_movie_held2 = 0;
 
     if (g_texture == NULL) {
         g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,

@@ -11,7 +11,8 @@
 - `port/` — native PC port code: `main.c` (command line, ROM check, window), `rom.c`, `sha1.c`.
 - `port/platform/` — the port's side of the decomp's `platform.h`: `frame.c` (the frame boundary,
   `g_ram`/`g_rom`, timing, sound message, DSP-4 stop), `input.c` (keyboard and gamepad),
-  `video_events.c` (named graphics/palette events, empty until step 4), `ignored.c` (every
+  `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
+  since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
   driver's start-up and each sound set by role: songs, instruments, samples by slot; hands
   them to the player).
@@ -29,11 +30,12 @@
   screen), `results_screen.c` (the results screen with 3D starfield sprites and `$0D00`
   per-line subtraction), `champ_screen.c` (the championship, two tasks; each half taken as its
   interrupt sends it: the top at the NMI, the bottom at the line interrupt), `shop_screen.c` (the shop, two tasks:
-  the top half, with its fixed windows and the item pictures recognised by their list block), `race_start_screen.c`
+  each half with its fixed windows and the item pictures recognised by their list block; the
+  bottom half is player 2's in two-player games, lines 116..223), `race_start_screen.c`
   (the pre-race screen: the bar, the closed shutter, the opening course view with its per-line
   effects listed in `docs/DECISIONS.md`), `ticker_screen.c` (the ticker after a race, two tasks:
-  the top half's Mode 7 picture moved by the game's view block taken when the NMI runs, and the
-  scrolling text objects), `race_screen.c` (the one-player race, after the NMI: the sky, the
+  each half's Mode 7 picture moved by its task's view block taken when the NMI runs, and the
+  scrolling text objects; the bottom half is player 2's in two-player games, lines 117..223), `race_screen.c` (the one-player race, after the NMI: the sky, the
   horizon and the HUD, then the road: BG1's road rows with the band colours and 16x16 tiles from
   the first band, and the second road (BG2) where the windows show it; the cars and objects not
   drawn yet, marked in its mask),
@@ -77,16 +79,19 @@ CLI modes:
   `$83CE` full frame) is dispatched; since decomp `e152ffc` the whole one-player race runs to
   `race_wrapper`'s return (its sky, HUD and road drawn, docs/DECISIONS.md). The race wrapper's own NMI
   `$83:8623` (the VS race's load waits under it) and the VS race's NMI `$83:9721` (`$0008` =
-  `$9777`) are dispatched; nothing of the VS race is drawn, and it stops at its sprite lists'
-  DSP-4 commands (decomp request A's rest): the whole-game movies reach it at the title's VS
-  demo race (docs/DECISIONS.md, "After the race"). `race_wait` (test) runs
+  `$9777`) are dispatched; nothing of the VS race is drawn; since decomp `9b02d0e` all its DSP-4 is native and it runs
+  whole. The whole-game movies reach it at the title's VS demo race, then the title's mode 1
+  demo (the two-view race, in C since decomp `adaebdb`): its NMI `$85:8AF2` (`$0008` = `$8B05`
+  tail, `$8B49` full frame) is dispatched, nothing of it is drawn and no raster IRQ is run
+  (docs/DECISIONS.md, "After the race"). `race_wait` (test) runs
   `race_frame_wait()` alone from `notes/race/wram_race_wait.bin` and prints the refreshes it took.
 - `--race-refreshes 2|3` (setting): screen refreshes per race step; `--race-refresh-replay FILE`
   (test): the original's recorded count per step (`notes/race/race_refreshes.txt`).
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).
 - `--expect-return` (tests): exit 2 if the screen function has not returned by then.
 - `--press F` (tests): hold A+B for 6 frames from frame F.
-- `--movie FILE --movie-offset N` (tests): replay a decomp bench input movie (`--movie-offset-from FRAME N` switches the offset from port frame `FRAME` onwards; up to 16 of them, for the console's longer loads); `--wram-out F PATH`
+- `--movie FILE --movie-offset N` (tests): replay a decomp bench input movie (lines
+  `<step> <buttons>` for controller 1, `<step> 2:<buttons>` for controller 2; `--movie-offset-from FRAME N` switches the offset from port frame `FRAME` onwards; up to 16 of them, for the console's longer loads); `--wram-out F PATH`
   saves game memory at frame F; `--fast`: no pacing.
 - `--wram-at F FILE` (tests): replace the game memory with FILE at the start of refresh F
   (before its NMI): the bench's memory handed over at a race wait; `--compare F PNG`: count the

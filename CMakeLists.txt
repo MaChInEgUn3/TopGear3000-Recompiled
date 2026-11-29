@@ -270,6 +270,8 @@ set_tests_properties(game_main_to_options PROPERTIES
 # The whole game with autopilot_60k.txt (offset 150) reaches the championship screen ($0008 = $B97B,
 # split active): moment 0 (opening slide, port frame 3196 = bench frame_03373.png) and moment 1
 # (settled menu, port frame 4215 = bench frame_04366.png), 0 of 57,344 pixels different each.
+# Since decomp 20a8d34 (request Y: the menu's passes per frame) port 4215 = bench frame_04368.png,
+# 0 pixels (the cursor's glow at the original's pace).
 add_test(NAME game_main_movie_to_champ
   COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/autopilot_60k.txt --movie-offset 150 --fast --frames 3200 --shot 3196 -
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -296,7 +298,7 @@ add_test(NAME game_picture_champ_menu
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_picture_champ_menu PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 4215 picture hash 23aaa266fd1955f7 brightness 15 drawn champ"
+  PASS_REGULAR_EXPRESSION "frame 4215 picture hash 69a469188db7e5d0 brightness 15 drawn champ"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
@@ -470,6 +472,22 @@ add_test(NAME game_picture_shop_warp
 set_tests_properties(game_picture_shop_warp PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 9296 picture hash e99f8b4174e01215 brightness 15 drawn shop"
 )
+# The shop's list 9 (Infra-Red), since decomp fb43adc (request R): its item view before the purchase
+# (port 8964 = bench frame_09142.png) and after it (port 9296 = bench frame_09475.png), 0 pixels.
+add_test(NAME game_picture_shop_infrared_view
+  COMMAND tg3000 --movie notes/movies/shop_buy_infrared.txt --movie-offset 150 --fast --frames 8965 --shot 8964 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_shop_infrared_view PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 8964 picture hash f578485c47971dd7 brightness 15 drawn shop"
+)
+add_test(NAME game_picture_shop_infrared
+  COMMAND tg3000 --movie notes/movies/shop_buy_infrared.txt --movie-offset 150 --fast --frames 9297 --shot 9296 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_shop_infrared PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9296 picture hash 3673b9976b4e7058 brightness 15 drawn shop"
+)
 # The two-player championship's opening, both halves lit (2 PLAYERS): port 3278 = bench
 # frame_03454.png.
 add_test(NAME game_picture_champ_two_players
@@ -479,7 +497,28 @@ add_test(NAME game_picture_champ_two_players
 set_tests_properties(game_picture_champ_two_players PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 3278 picture hash 0706ae273b40816d brightness 15 drawn champ"
 )
-set_tests_properties(game_picture_racestart_kraz_moving game_picture_racestart_kraz game_picture_racestart_vega5 game_picture_shop_jump game_picture_shop_attractor game_picture_shop_warp game_picture_champ_two_players PROPERTIES
+# The two-player shop, both halves lit (the decomp's check movie two_race.txt, offset 150; its
+# "2:" lines drive controller 2): port 9040's top half = bench
+# frame_09209.png and its bottom half = frame_09210.png, 0 pixels each (docs/DECISIONS.md, "The
+# two-player shop").
+add_test(NAME game_picture_shop_two_players
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 9041 --shot 9040 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_shop_two_players PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9040 picture hash dc05bfea35bc9405 brightness 15 drawn shop"
+)
+# The two-player ticker after the race, both halves lit (two_race.txt again, through the race to
+# its end): port 19580 = bench frame_19773.png, 0 pixels in each half (docs/DECISIONS.md, "The
+# two-player ticker").
+add_test(NAME game_picture_ticker_two_players
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 19581 --shot 19580 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_ticker_two_players PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 19580 picture hash 1c8d9924019cb1c8 brightness 15 drawn ticker"
+)
+set_tests_properties(game_picture_ticker_two_players game_picture_racestart_kraz_moving game_picture_shop_two_players game_picture_racestart_kraz game_picture_racestart_vega5 game_picture_shop_jump game_picture_shop_attractor game_picture_shop_warp game_picture_shop_infrared_view game_picture_shop_infrared game_picture_champ_two_players PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
@@ -764,28 +803,31 @@ set_tests_properties(game_picture_ticker_after_race PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
 # race1.txt then waits at the title, whose demo is a VS race ($03DC = $2002, bench step 19412; the
-# port's 19137). Its load runs under the race wrapper's NMI $83:8623 (C since decomp 1ad12bb), its
-# road's projection is native (8d66b47), its NMI $83:9721 runs, and the port stops at its first
-# sprite list's DSP-4 command (what is left of decomp request A).
-add_test(NAME game_race1_stops_at_vs_demo
-  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --frames 19200
+# port's 19137). Since decomp 9b02d0e the VS race runs whole (its wrapper's NMI $83:8623, its NMI
+# $83:9721, its DSP-4 all native; nothing of it drawn), the demo ends, and the title's next demo
+# is mode 1 (a split race against the computer). Since decomp 5a81f9b mode 1 runs in C (nothing
+# of it drawn) until its view 2 road rows meet a negative curve inside a segment ($82:E7D4,
+# still a trap: decomp request AB), where the port stops by name.
+add_test(NAME game_race1_stops_at_mode1_curve
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --frames 31800
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
-set_tests_properties(game_race1_stops_at_vs_demo PROPERTIES
-  PASS_REGULAR_EXPRESSION "FATAL .frame 19142.: the VS race's DSP-4 commands are not native yet"
+set_tests_properties(game_race1_stops_at_mode1_curve PROPERTIES
+  PASS_REGULAR_EXPRESSION "FATAL .frame 31722.: the game reached code not converted to C yet: .82:E7D4: mode 1's road rows .view 2.: a negative curve"
 )
 # autopilot_60k.txt as the console ran its race: the original's refresh counts for that race
 # (local file) and its driving inputs re-aligned to the race loop (from port 7800 the movie's
 # step is the port's frame + 271). The random state before the title's demo pick then equals
 # the bench's ($0110 = $2965/$EF30 at port 20031, bench step 20301), the pick is the bench's VS
-# race ($03DC = $2002), and the port stops at the same VS DSP-4 command as race1 does. (With the default pacing
-# the pick differs: mode 1, $82:89B5, at port 20214.)
-add_test(NAME game_autopilot_stops_at_vs_demo
-  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/autopilot_60k.txt --movie-offset 150 --movie-offset-from 7800 271 --race-refresh-replay notes/race/race_refreshes.txt --fast --frames 20200
+# race ($03DC = $2002), and since decomp 9b02d0e the VS demo runs and is left as on the bench
+# (the autopilot holds buttons). With no stop to frame 62000 (checked once); the test runs past
+# the demo's end. (With the default pacing the pick differs: mode 1, $82:89B5, at port 20214.)
+add_test(NAME game_autopilot_runs_vs_demo
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/autopilot_60k.txt --movie-offset 150 --movie-offset-from 7800 271 --race-refresh-replay notes/race/race_refreshes.txt --fast --frames 21000
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
-set_tests_properties(game_autopilot_stops_at_vs_demo PROPERTIES
-  PASS_REGULAR_EXPRESSION "FATAL .frame 20098.: the VS race's DSP-4 commands are not native yet"
+set_tests_properties(game_autopilot_runs_vs_demo PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
 # explore_buy.txt re-aligned after the race (from port 16000 the movie's step is the port's frame
 # + 309): the title's taps now set difficulty 2 ($03DC = $0210, port 16732 = bench step 17041) and
@@ -809,8 +851,8 @@ set_tests_properties(game_picture_ticker_after_race2 PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 29390 picture hash 864abcd8c9dc237c brightness 12 drawn ticker"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
-set_tests_properties(game_picture_ticker_after_race game_race1_stops_at_vs_demo
-  game_autopilot_stops_at_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
+set_tests_properties(game_picture_ticker_after_race game_race1_stops_at_mode1_curve
+  game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )

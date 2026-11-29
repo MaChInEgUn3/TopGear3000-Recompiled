@@ -162,15 +162,17 @@ static const shop_picture_slice g_shop_slices[] = {
     /* Lists 6-8 (Jump, Attractor, Warp): the bench's upload queue in the port's movies
        notes/movies/shop_buy_*.txt (docs/DECISIONS.md, "Closing the unmeasured stops"): each
        item's picture (sent in two parts, $840 bytes and the rest) and, once bought, its level
-       picture. List 9's (Infra-Red: +$2D80/$EA0, bought +$4F00/$280) were measured too but are
-       left out: the C draws no view for that list (decomp request R), so its screen was never
-       compared and stops here. List 10 ('P') never opens. */
+       picture. List 9 (Infra-Red: +$2D80/$EA0, bought +$4F00/$280), since decomp fb43adc
+       (request R: shop_item_view_k, its view); its screen compared with the bench's in
+       docs/DECISIONS.md, "Closing the unmeasured stops". List 10 ('P') never opens. */
+    {ASSET_SHOP_LIST_SPECIAL, 0x2D80u, 0x0EA0u, 276u},  /* list 9, Infra-Red */
     {ASSET_SHOP_LIST_SPECIAL, 0x0000u, 0x0E60u, 276u},  /* list 8, Warp */
     {ASSET_SHOP_LIST_SPECIAL, 0x0E60u, 0x10C0u, 276u},  /* list 7, Attractor */
     {ASSET_SHOP_LIST_SPECIAL, 0x1F20u, 0x0E60u, 276u},  /* list 6, Jump */
     {ASSET_SHOP_LIST_SPECIAL, 0x47C0u, 0x0280u, 256u},  /* list 8 bought */
     {ASSET_SHOP_LIST_SPECIAL, 0x4A40u, 0x0280u, 256u},  /* list 7 bought */
     {ASSET_SHOP_LIST_SPECIAL, 0x4C80u, 0x0280u, 256u},  /* list 6 bought */
+    {ASSET_SHOP_LIST_SPECIAL, 0x4F00u, 0x0280u, 256u},  /* list 9 bought */
 };
 #define SHOP_SLICE_COUNT ((int)(sizeof(g_shop_slices) / sizeof(g_shop_slices[0])))
 
@@ -451,10 +453,11 @@ void assets_note_word(uint16_t value) {
 }
 
 /* Streamed uploads while the pre-race course view is in (race_start_frame_draw, $80:D475):
-   each planet's shadow frame, 128 bytes from $7E:8000 + n*$800 + frame*$80, kept by planet;
-   the animated sun's frame, $480 bytes from $7F:6640 + k*$480 (the unpacked $92:80B2 at
+   each planet's shadow frame, 128 bytes from $7E:8000 + n*$800 + frame*$80, kept by planet.
+   The animated sun's frame, $480 bytes from $7F:6640 + k*$480 (the unpacked $92:80B2 at
    $7F:2700, offset $3F40 + k*$480: the source names frame k of the 16; its bytes checked against
-   the converted block, the drawings taken from the block). Compared with the original:
+   the converted block, the drawings taken from the block), comes as a plain upload since decomp
+   e106256 (racestart_note_sun, above assets_note_upload's other checks). Compared with the original:
    docs/DECISIONS.md, "Closing the unmeasured stops". */
 #define RACESTART_SUN_SRC 0x7F6640u
 #define RACESTART_SUN_FRAME_BYTES 0x0480u
@@ -499,22 +502,28 @@ static void ticker_note_stream(uint32_t src, uint32_t size) {
     memset(&g_ticker, 0, sizeof(g_ticker));
 }
 
+/* The sun's frame: since decomp e106256 race_start_frame_draw sends it as a plain VRAM upload
+   (video_upload_vram to $2DC0, as the original does; before, the C wrote it as a raw stream). */
+static bool racestart_note_sun(uint32_t src, uint32_t size) {
+    if (!g_racestart.has_bg3_left || size != RACESTART_SUN_FRAME_BYTES || src < RACESTART_SUN_SRC
+        || src >= RACESTART_SUN_SRC + RACESTART_SUN_FRAMES * RACESTART_SUN_FRAME_BYTES
+        || (src - RACESTART_SUN_SRC) % RACESTART_SUN_FRAME_BYTES != 0u) {
+        return false;
+    }
+    uint32_t k = (src - RACESTART_SUN_SRC) / RACESTART_SUN_FRAME_BYTES;
+    const asset_entry* sun = &g_assets[ASSET_RACESTART_SUN_FRAMES];
+    if (sun->data == NULL || sun->size != RACESTART_SUN_FRAMES * RACESTART_SUN_FRAME_BYTES
+        || memcmp(&g_ram[0x10000u + (src & 0xFFFFu)], &sun->data[k * RACESTART_SUN_FRAME_BYTES],
+                  RACESTART_SUN_FRAME_BYTES) != 0) {
+        port_fatal("race_start: a sun frame sent that is not $92:80B2's (not measured)");
+    }
+    g_racestart.sun_frame = (uint8_t)k;
+    g_racestart.has_sun = true;
+    return true;
+}
+
 void assets_note_stream(uint32_t src, uint32_t size) {
     ticker_note_stream(src, size);
-    if (g_racestart.has_bg3_left && size == RACESTART_SUN_FRAME_BYTES && src >= RACESTART_SUN_SRC
-        && src < RACESTART_SUN_SRC + RACESTART_SUN_FRAMES * RACESTART_SUN_FRAME_BYTES
-        && (src - RACESTART_SUN_SRC) % RACESTART_SUN_FRAME_BYTES == 0u) {
-        uint32_t k = (src - RACESTART_SUN_SRC) / RACESTART_SUN_FRAME_BYTES;
-        const asset_entry* sun = &g_assets[ASSET_RACESTART_SUN_FRAMES];
-        if (sun->data == NULL || sun->size != RACESTART_SUN_FRAMES * RACESTART_SUN_FRAME_BYTES
-            || memcmp(&g_ram[0x10000u + (src & 0xFFFFu)], &sun->data[k * RACESTART_SUN_FRAME_BYTES],
-                      RACESTART_SUN_FRAME_BYTES) != 0) {
-            port_fatal("race_start: a sun frame streamed that is not $92:80B2's (not measured)");
-        }
-        g_racestart.sun_frame = (uint8_t)k;
-        g_racestart.has_sun = true;
-        return;
-    }
     if (!g_racestart.has_bg3_left || (src >> 16) != 0x7Eu || size != RACESTART_SHADOW_BYTES) {
         return;
     }
@@ -546,6 +555,12 @@ void assets_note_oam(uint32_t src, uint32_t size) {
         && (src == 0x810900u || src == 0x810D00u)) {
         memcpy(g_ticker.oam, &g_ram[src & 0xFFFFu], TICKER_OAM_BYTES);
         g_ticker.has_oam = true;
+    }
+    /* ...and the bottom half's as irq_menu_frame sends it (task 2's, $81:1100 or $81:1500). */
+    if (g_ticker.rows_sent == (uint8_t)((1u << TICKER_MAP_ROWS) - 1u) && size == TICKER_OAM_BYTES
+        && (src == 0x811100u || src == 0x811500u)) {
+        memcpy(g_ticker.oam2, &g_ram[src & 0xFFFFu], TICKER_OAM_BYTES);
+        g_ticker.has_oam2 = true;
     }
     /* The shop: each half's sprite table as the frame code sends it (task 1's from $81:0900 or
        $81:0D00, task 2's from $81:1100 or $81:1500). */
@@ -948,7 +963,9 @@ static void race_fatal(const char* what, unsigned v) {
 }
 
 /* The track's tile set made planar (tiles_planar_upload_5fe0): an upload from $7F whose pixels
-   equal one of the 9 unpacked sets' (packed, two pixels a byte) at the same offset. */
+   equal the 9 unpacked sets' (packed, two pixels a byte) at the same offset. More than one set
+   can match (KRAZ, track $2A: one tile at $420, the same in sets 0 and 6), so every matching set
+   stays a candidate and the map slices after it narrow them (race_note_upload). */
 static bool race_match_tile_set(uint16_t addr, uint32_t size) {
     static uint8_t sent[0x2000u * 2u];
     static uint8_t want[0x2000u * 2u];
@@ -957,6 +974,8 @@ static bool race_match_tile_set(uint16_t addr, uint32_t size) {
     }
     size_t ntiles = size / 32u;
     convert_tiles_4bpp(&g_ram[0x10000u + addr], ntiles, sent);
+    uint16_t candidates = 0;
+    int first = 0;
     for (int id = ASSET_RACE_TRACK_SET_0; id <= ASSET_RACE_TRACK_SET_8; ++id) {
         const asset_entry* a = &g_assets[id];
         if (a->data == NULL || (size_t)addr + size > a->size) {
@@ -964,15 +983,22 @@ static bool race_match_tile_set(uint16_t addr, uint32_t size) {
         }
         convert_tiles_4bpp_packed(&a->data[addr], ntiles, want);
         if (memcmp(sent, want, ntiles * 64u) == 0) {
-            memset(&g_race, 0, sizeof(g_race));
-            g_race.generation = ++g_race_generation;
-            g_race.tile_set = id;
-            g_race.tile_offset = addr;
-            g_race.tile_count = (uint16_t)ntiles;
-            return true;
+            candidates = (uint16_t)(candidates | (1u << (id - ASSET_RACE_TRACK_SET_0)));
+            if (first == 0) {
+                first = id;
+            }
         }
     }
-    return false;
+    if (candidates == 0u) {
+        return false;
+    }
+    memset(&g_race, 0, sizeof(g_race));
+    g_race.generation = ++g_race_generation;
+    g_race.tile_set = first;
+    g_race.set_candidates = candidates;
+    g_race.tile_offset = addr;
+    g_race.tile_count = (uint16_t)ntiles;
+    return true;
 }
 
 /* track_backdrop_load's five uploads, the next ones after the HUD map (race_load's order): the
@@ -1040,13 +1066,34 @@ static bool race_note_upload(uint32_t src, uint32_t size) {
         return false;
     }
     if (g_race.maps_sent < 4) {
-        /* track_tiles_load's next four uploads: the map slices, in its order. */
-        const asset_entry* a = &g_assets[g_race.tile_set];
-        if ((src >> 16) != 0x7Fu || size != RACE_MAP_SLICE_BYTES || (size_t)addr + size > a->size
-            || memcmp(&g_ram[0x10000u + addr], &a->data[addr], size) != 0) {
+        /* track_tiles_load's next four uploads: the map slices, in its order; each keeps the
+           candidate sets it matches. */
+        if ((src >> 16) != 0x7Fu || size != RACE_MAP_SLICE_BYTES) {
             race_fatal("the track's map rows not sent as measured: $7F upload of size", size);
         }
-        memcpy(g_race.map[g_race.maps_sent], &a->data[addr], RACE_MAP_SLICE_BYTES);
+        uint16_t kept = 0;
+        int first = 0;
+        for (int id = ASSET_RACE_TRACK_SET_0; id <= ASSET_RACE_TRACK_SET_8; ++id) {
+            const asset_entry* c = &g_assets[id];
+            if ((g_race.set_candidates & (1u << (id - ASSET_RACE_TRACK_SET_0))) == 0u
+                || c->data == NULL || (size_t)addr + size > c->size
+                || memcmp(&g_ram[0x10000u + addr], &c->data[addr], size) != 0) {
+                continue;
+            }
+            kept = (uint16_t)(kept | (1u << (id - ASSET_RACE_TRACK_SET_0)));
+            if (first == 0) {
+                first = id;
+            }
+        }
+        if (kept == 0u) {
+            race_fatal("the track's map rows match no candidate tile set: $7F", addr);
+        }
+        g_race.set_candidates = kept;
+        g_race.tile_set = first;
+        memcpy(g_race.map[g_race.maps_sent], &g_ram[0x10000u + addr], RACE_MAP_SLICE_BYTES);
+        if (g_race.maps_sent == 3 && (kept & (uint16_t)(kept - 1u)) != 0u) {
+            race_fatal("the track's tile set still not one after its map slices: candidates", kept);
+        }
         g_race.maps_sent++;
         return true;
     }
@@ -1163,6 +1210,9 @@ void assets_note_upload(uint32_t src, uint32_t size) {
         && fnv1a_32(&g_ram[0x10000u], size) == g_assets[ASSET_PASSWORD_TEXT_DRAWINGS].hash) {
         g_ticker.font_sent = true;
     }
+    if (racestart_note_sun(src, size)) {
+        return;
+    }
     if (capture_shop_piece(src, size)) {
         return;
     }
@@ -1228,6 +1278,12 @@ void assets_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
         && src == 0x810500u && size == TICKER_COLOUR_BYTES) {
         memcpy(g_ticker.colours, &g_ram[0x0500u], TICKER_COLOUR_BYTES);
         g_ticker.has_colours = true;
+    }
+    /* ...and the bottom half's as irq_menu_frame sends them ($81:0700). */
+    if (g_ticker.rows_sent == (uint8_t)((1u << TICKER_MAP_ROWS) - 1u) && index == 0u
+        && src == 0x810700u && size == TICKER_COLOUR_BYTES) {
+        memcpy(g_ticker.colours2, &g_ram[0x0700u], TICKER_COLOUR_BYTES);
+        g_ticker.has_colours2 = true;
     }
     if (g_shop_streams != SHOP_STREAMS_ALL || index != 0u || size != SHOP_COLOUR_BYTES) {
         return;

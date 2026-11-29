@@ -20,8 +20,14 @@
      (unpacked $95:8000) streamed; then the top half's sprite table and colours as the NMI sent
      them.
    - The top half (task 1, screen lines 0..107) is the ticker; the bottom half (task 2) takes the
-     early leave in one-player games and stays dark ($029B = 0): lines 108..223 are black. A lit
-     bottom half was never measured and stops.
+     early leave in one-player games and stays dark ($029B = 0): lines 108..223 are black. In
+     two-player games (two_race.txt, the decomp's check movie, after the race) it is player 2's
+     ticker: its block $029C..$02C1 the top's own, lines 108..116 black, the half on lines
+     117..223 with its own brightness ($029B), sprite table ($81:1100/$1500) and colours
+     ($81:0700) as irq_menu_frame sends them. The line tables ($81:CBF9..) hand the picture
+     task 1's view block ($012E..) for lines 0..115, then task 2's ($022E..) from line 116: its
+     offsets measured fixed ($FF96, $FF5E: the top's moved 116 lines), its matrix and centre
+     the top's fixed ones. The same Mode 7 map and drawings for both halves.
    - The top half's shadow block ($019C..$01C1) is one fixed block for the whole run: Mode 7
      (BG1 + objects on the main screen), objects 8x8/16x16 with their drawings at the font
      (OBJSEL $02), no windows, no colour maths.
@@ -40,6 +46,8 @@
      see-through pixels and the objects'. */
 
 #define TICKER_TOP_END_LINE 108
+#define TICKER_BOT_START_LINE 117 /* measured: line 116 stays black here (the shop starts at 116) */
+#define TICKER_HALF_COUNT 2
 
 #define TICKER_M7_TILE_COUNT 101u
 #define TICKER_M7_MAP_DIM 128u
@@ -56,14 +64,19 @@ static const uint8_t k_top_block[0x26] = {
 /* The view block ($012E..$013D, 8 words): horizontal and vertical offset, then the matrix
    (A, B, C, D) and the centre (X, Y), whose measured values are fixed. */
 #define TICKER_VIEW_ADDR 0x012Eu
+#define TICKER_VIEW2_ADDR 0x022Eu
 #define TICKER_VIEW_WORDS 8u
 static const uint16_t k_view_fixed[6] = {0x0100u, 0x0000u, 0x0000u, 0x0100u, 0x0040u, 0x001Cu};
+/* The bottom half's offsets ($022E, $0230), fixed through the one measured run (two_race.txt):
+   when task 2 writes them against the line table's read at line 116 was never seen, so any
+   other value stops. */
+static const uint16_t k_view2_offsets[2] = {0xFF96u, 0xFF5Eu};
 
 /* The view the picture shows: the block as it is when the NMI runs. Task 1 writes the next
    step's block after the NMI, while the picture is being drawn; the screen's line tables take
    the block at the picture's first line, before that write (measured: the bench's picture
    after the NMI of step N shows step N-1's block, with the sprite table that NMI sent). */
-static uint16_t g_view[TICKER_VIEW_WORDS];
+static uint16_t g_view[TICKER_HALF_COUNT][TICKER_VIEW_WORDS];
 static bool g_has_view = false;
 
 static bool g_built = false;
@@ -124,18 +137,25 @@ static void ticker_build(void) {
     g_built = true;
 }
 
-static void validate_registers(void) {
+static void validate_registers(int half) {
+    uint16_t base = (half == 0) ? 0x019Cu : 0x029Cu;
     for (unsigned i = 0; i < sizeof(k_top_block); ++i) {
-        if (rd8(0x019Cu + i) != k_top_block[i]) {
-            ticker_fatal("unexpected top shadow block byte at $019C +", i);
+        if (rd8((uint16_t)(base + i)) != k_top_block[i]) {
+            ticker_fatal(half == 0 ? "unexpected top shadow block byte at $019C +"
+                                   : "unexpected bottom shadow block byte at $029C +", i);
         }
     }
-    if (rd8(0x01C2u) != 0u || rd8(0x01C4u) != 0u) {
-        ticker_fatal("unexpected $01C2/$01C4", rd16(0x01C2u));
+    if (rd8((uint16_t)(base + 0x26u)) != 0u || rd8((uint16_t)(base + 0x28u)) != 0u) {
+        ticker_fatal("unexpected $01C2/$01C4 (or $02C2/$02C4)", rd16((uint16_t)(base + 0x26u)));
+    }
+    if (half == 1 && (g_view[1][0] != k_view2_offsets[0] || g_view[1][1] != k_view2_offsets[1])) {
+        ticker_fatal("the bottom half's Mode 7 offsets moved: not measured", g_view[1][0]);
     }
     for (unsigned i = 0; i < 6u; ++i) {
-        if (g_view[2u + i] != k_view_fixed[i]) {
-            ticker_fatal("a turned or moved Mode 7 view (the zoom-in?) not measured: $0132 +",
+        if (g_view[half][2u + i] != k_view_fixed[i]) {
+            ticker_fatal(half == 0
+                             ? "a turned or moved Mode 7 view (the zoom-in?) not measured: $0132 +"
+                             : "a turned or moved bottom Mode 7 view not measured: $0232 +",
                          2u * i);
         }
     }
@@ -154,17 +174,17 @@ typedef struct {
 
 /* The objects (the sprite table as sent, 8x8 and 16x16): the front object pixel of each point
    (the lowest number wins), with its priority. */
-static void draw_objects(const ticker_pieces* tp, obj_px L[TICKER_TOP_END_LINE][SCREEN_WIDTH]) {
-    for (int y = 0; y < TICKER_TOP_END_LINE; ++y) {
+static void draw_objects(const uint8_t* oam, int y0, int y1,
+                         obj_px L[SCREEN_HEIGHT][SCREEN_WIDTH]) {
+    for (int y = y0; y < y1; ++y) {
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             L[y][x].prio = -1;
         }
     }
-    int per_line[TICKER_TOP_END_LINE];
-    int slivers[TICKER_TOP_END_LINE];
+    int per_line[SCREEN_HEIGHT];
+    int slivers[SCREEN_HEIGHT];
     memset(per_line, 0, sizeof(per_line));
     memset(slivers, 0, sizeof(slivers));
-    const uint8_t* oam = tp->oam;
     for (int i = TICKER_SPRITES - 1; i >= 0; --i) {
         const uint8_t* lo = &oam[(size_t)i * 4u];
         uint8_t hi = (uint8_t)((oam[0x200u + ((unsigned)i >> 2)] >> (((unsigned)i & 3u) * 2u)) & 3u);
@@ -180,7 +200,8 @@ static void draw_objects(const ticker_pieces* tp, obj_px L[TICKER_TOP_END_LINE][
         int oy = lo[1];
         bool on_screen = false;
         for (int py = 0; py < dim; ++py) {
-            if (((oy + py) & 255) < TICKER_TOP_END_LINE && ox > -dim && ox < SCREEN_WIDTH) {
+            int ly = (oy + py) & 255;
+            if (ly >= y0 && ly < y1 && ox > -dim && ox < SCREEN_WIDTH) {
                 on_screen = true;
             }
         }
@@ -200,7 +221,7 @@ static void draw_objects(const ticker_pieces* tp, obj_px L[TICKER_TOP_END_LINE][
         }
         for (int py = 0; py < dim; ++py) {
             int sy = (oy + py) & 255;
-            if (sy >= TICKER_TOP_END_LINE) {
+            if (sy < y0 || sy >= y1) {
                 continue;
             }
             per_line[sy]++;
@@ -221,7 +242,7 @@ static void draw_objects(const ticker_pieces* tp, obj_px L[TICKER_TOP_END_LINE][
             }
         }
     }
-    for (int y = 0; y < TICKER_TOP_END_LINE; ++y) {
+    for (int y = y0; y < y1; ++y) {
         if (per_line[y] > 32 || slivers[y] > 34) {
             ticker_fatal("more objects on a line than measured", (unsigned)y);
         }
@@ -239,37 +260,35 @@ void ticker_screen_note_nmi(void) {
         return;
     }
     for (unsigned i = 0; i < TICKER_VIEW_WORDS; ++i) {
-        g_view[i] = rd16(TICKER_VIEW_ADDR + 2u * i);
+        g_view[0][i] = rd16(TICKER_VIEW_ADDR + 2u * i);
+        g_view[1][i] = rd16(TICKER_VIEW2_ADDR + 2u * i);
     }
     g_has_view = true;
 }
 
-void ticker_screen_draw(uint32_t* fb) {
-    if (screen_decode_brightness("ticker", rd8(0x029Bu)) != 0u) {
-        port_fatal("ticker: the bottom half (player 2's ticker) lit: not measured");
-    }
-    uint8_t b = screen_decode_brightness("ticker", rd8(0x019Bu));
-    if (b == 0u) {
-        screen_apply_brightness(fb, 0u);
-        return;
-    }
-    validate_registers();
-    ticker_build();
+/* One half: lines y0..y1-1 of the picture with that half's view, sprite table and colours.
+   The picture's line is the screen's own (Mode 7 counts the screen's lines; the bottom's
+   offsets carry the 116 lines). */
+static void draw_half(uint32_t* fb, int half, int y0, int y1) {
     const ticker_pieces* tp = assets_ticker();
-
+    if (half == 1 && (!tp->has_oam2 || !tp->has_colours2)) {
+        ticker_fatal("a lit bottom half whose sprite table or colours were not sent", 0u);
+    }
+    validate_registers(half);
+    const uint8_t* cols = (half == 0) ? tp->colours : tp->colours2;
     uint32_t rgb[256];
     for (unsigned i = 0; i < 256u; ++i) {
-        rgb[i] = convert_color((uint16_t)(tp->colours[i * 2u] | (tp->colours[i * 2u + 1u] << 8)));
+        rgb[i] = convert_color((uint16_t)(cols[i * 2u] | (cols[i * 2u + 1u] << 8)));
     }
 
-    static obj_px objs[TICKER_TOP_END_LINE][SCREEN_WIDTH];
-    draw_objects(tp, objs);
+    static obj_px objs[SCREEN_HEIGHT][SCREEN_WIDTH];
+    draw_objects((half == 0) ? tp->oam : tp->oam2, y0, y1, objs);
 
-    /* The picture: the map moved by the game's two offsets (screen line y is the picture's
+    /* The picture: the map moved by the half's two offsets (screen line y is the picture's
        line y + 1); the matrix is the identity (checked). */
-    int hofs = offset_13(g_view[0]);
-    int vofs = offset_13(g_view[1]);
-    for (int y = 0; y < TICKER_TOP_END_LINE; ++y) {
+    int hofs = offset_13(g_view[half][0]);
+    int vofs = offset_13(g_view[half][1]);
+    for (int y = y0; y < y1; ++y) {
         int my = (y + 1 + vofs) & 1023;
         const uint8_t* map_row = &g_m7_map[(size_t)(my >> 3) * TICKER_M7_MAP_DIM];
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
@@ -297,8 +316,24 @@ void ticker_screen_draw(uint32_t* fb) {
             fb[y * SCREEN_WIDTH + x] = rgb[colour];
         }
     }
-    for (int i = TICKER_TOP_END_LINE * SCREEN_WIDTH; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
+}
+
+void ticker_screen_draw(uint32_t* fb) {
+    for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
         fb[i] = 0xFF000000u;
     }
-    screen_apply_brightness(fb, b);
+    uint8_t bt = screen_decode_brightness("ticker", rd8(0x019Bu));
+    uint8_t bb = screen_decode_brightness("ticker", rd8(0x029Bu));
+    if (bt == 0u && bb == 0u) {
+        return;
+    }
+    ticker_build();
+    if (bt != 0u) {
+        draw_half(fb, 0, 0, TICKER_TOP_END_LINE);
+        screen_apply_brightness_lines(fb, 0, TICKER_TOP_END_LINE, bt);
+    }
+    if (bb != 0u) {
+        draw_half(fb, 1, TICKER_BOT_START_LINE, SCREEN_HEIGHT);
+        screen_apply_brightness_lines(fb, TICKER_BOT_START_LINE, SCREEN_HEIGHT, bb);
+    }
 }

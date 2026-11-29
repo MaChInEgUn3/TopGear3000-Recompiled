@@ -8,7 +8,12 @@
 static SDL_Gamepad* g_gamepad1 = NULL;
 static SDL_Gamepad* g_gamepad2 = NULL;
 static uint16_t g_test_mask = 0;
+static uint16_t g_test_mask2 = 0;       /* controller 2's buttons from a test movie */
 static bool g_pad2_force_present = false;
+
+void port_input_set_test_mask2(uint16_t mask) {
+    g_test_mask2 = mask;
+}
 
 void port_input_set_test_mask(uint16_t mask) {
     g_test_mask = mask;
@@ -102,7 +107,7 @@ void input_multitap_pair(int pair, uint16_t* d0, uint16_t* d1, uint8_t* tail) {
         return;
     }
     if (pair == 0) {
-        *d0 = read_sdl_gamepad(g_gamepad2);
+        *d0 = (uint16_t)(read_sdl_gamepad(g_gamepad2) | g_test_mask2);
         *d1 = 0;
         *tail = 1;
     } else {

@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `8d66b47`; earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `5a81f9b`; earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -1211,7 +1211,8 @@ and checked on the decomp's bench).
     so it keeps the frame black (the screen is recognised only once its pieces are in).
   - Lists 6-10, player 2's half and the two-player shop were never measured: they stop the port.
     Lists 6-8 closed 2026-11-27 ("Closing the unmeasured stops", below); list 9 waits on the
-    decomp (request R), list 10 never opens; the two-player shop needs a second controller.
+    decomp (request R; closed since `fb43adc`), list 10 never opens; the two-player shop is
+    drawn since 2026-11-29 ("The two-player shop", below).
 
 ## The ticker drawn natively (step 4, 2026-11-26)
 
@@ -1592,9 +1593,10 @@ recipes below and in each file's header; the scripts that made and compared them
 
 - **The pre-race screen's animated planet** (`scenery_build` kind 2: `$0700` = its step, a 6x6
   block of BG1 tiles 476..511 from map word `$11DC`, palette 4). In every frame the frame code
-  streams its picture: `$480` bytes from `$7F:6640 + k*$480`, the unpacked `$92:80B2` at offset
+  sends its picture (a stream in the C until decomp `e106256`, a plain VRAM upload to `$2DC0`
+  since, as the original does): `$480` bytes from `$7F:6640 + k*$480`, the unpacked `$92:80B2` at offset
   `$3F40 + k*$480` (frame k of 16; the block was already converted at start-up). The port takes
-  k from the stream's source (as the planets' shadows), checks the bytes against the block, and
+  k from the upload's source (as the planets' shadows from theirs), checks the bytes against the block, and
   draws the frame's tiles from the converted block; a planet tile on screen before any frame was
   streamed stops. Compared: KRAZ (track `$2A`), every port frame 6298..6720 against bench
   N+165, 422 frames (the shutter opening, the camera moving, the planet turning, at rest);
@@ -1609,8 +1611,8 @@ recipes below and in each file's header; the scripts that made and compared them
   each item's picture (`+$1F20`/`$E60` Jump, `+$0E60`/`$10C0` Attractor, `+$0000`/`$E60` Warp,
   `+$2D80`/`$EA0` Infra-Red; first object drawing 276, sent as `$840` bytes and the rest) and,
   once bought, its level picture (`+$4C80`, `+$4A40`, `+$47C0`, `+$4F00`, `$280` bytes, drawing
-  256). Lists 6-8's rows added to the measured table (list 9's left out: never compared, see
-  below; its picture still stops the port, at `$7F:3680`); the item-picture cap rose to 134
+  256). Lists 6-8's rows added to the measured table (list 9's since decomp `fb43adc`, below);
+  the item-picture cap rose to 134
   drawings (Attractor's). Compared: port 9296 = bench `frame_09475.png` for each (bought); Jump
   also at port 8984 (typed) and Warp at 9056. Other frames of the item screens match only in
   part (every 4th port frame 8600..9440 against every bench frame at lags 130..200: 36-46 of 211
@@ -1618,6 +1620,19 @@ recipes below and in each file's header; the scripts that made and compared them
   at x 25..72, y 58..85; up to ~400 pixels while the text types). Not isolated; the console's
   longer loads put those animations in another phase is the likely cause (the item screens run
   at lag 152 before the text and 178..181 after it).
+- **Shop list 9 (Infra-Red)**, since decomp `fb43adc` (request R: `shop_item_view_k`, its view)
+  with its two rows (`+$2D80`/`$EA0`, bought `+$4F00`/`$280`) in the measured table. Every 4th
+  port frame 8600..9440 against the bench (`shop_buy_infrared.txt`, bench window 8740..9599):
+  the item picture's box (x 8..87, y 40..99) is exact in all 156 frames from 8800, at one lag
+  (178); the whole frame differs only where lists 6-8's do (the caret's 42 pixels, the typing
+  text; Warp's run gives the same kinds). Whole frames: port 8964 = `frame_09142.png` (before
+  the purchase) and 9296 = `frame_09475.png` (bought), 0 pixels; after it, port 9448..9560 at
+  lag 178 differ only by the caret's box. The race after the purchase (`infra_race.txt`, the
+  decomp's check movie: this movie, then the bench's autopilot from step 9600; kept local) now
+  runs in the port without a stop (port 9634 on: track `$2A`, the Infra-Red colours, decomp
+  request X), once the track's tile set is told by its map slices (below, "The race's sky and
+  HUD drawn"). Not compared with the bench yet: KRAZ's race and the Infra-Red colours need the
+  firmware bench's hand-over (`--wram-at`), one at a time.
 - **The two-player championship's opening, both halves lit** (2 PLAYERS, `two_probe.txt`): port
   frames 3248..3332 match the bench half by half (top at lag 170..177, bottom at 170..180,
   each half exact at every frame), with the bottom half's noise panels and fire band; whole
@@ -1628,30 +1643,70 @@ recipes below and in each file's header; the scripts that made and compared them
 `--frames` is given): `game_picture_racestart_kraz_moving` (6340 = `frame_06505.png`),
 `game_picture_racestart_kraz` (6600 = `frame_06765.png`), `game_picture_racestart_vega5` (6500 =
 `frame_06665.png`), `game_picture_shop_jump`, `game_picture_shop_attractor`,
-`game_picture_shop_warp` (9296 = `frame_09475.png`), `game_picture_champ_two_players` (3278 =
-`frame_03454.png`). Test option `--shots FIRST LAST EVERY DIR` writes the pictures of a range of
+`game_picture_shop_warp` (9296 = `frame_09475.png`), `game_picture_shop_infrared_view` (8964 =
+`frame_09142.png`), `game_picture_shop_infrared` (9296 = `frame_09475.png`),
+`game_picture_champ_two_players` (3278 =
+`frame_03454.png`), `game_picture_shop_two_players` (9040, both halves), `game_picture_ticker_two_players` (19580, both halves). Test option `--shots FIRST LAST EVERY DIR` writes the pictures of a range of
 frames (comparisons only).
 
 **Out of reach, and why:**
 
-- **Shop list 9 (Infra-Red):** reached (variant 2, KRAZ) and its picture uploads match the
-  measured slices, but the C has no case for its view (`$80:AFE1`): no objects, no price, the
-  view state differs from the bench's (decomp request R). List 10 ('P'): its count stays 0 in
-  every variant (ROM tally tables `$85:D501`/`D530`/`D55F`), it never opens.
+- **Shop list 9 (Infra-Red):** closed since decomp `fb43adc` (above). List 10 ('P'): its count
+  stays 0 in every variant (ROM tally tables `$85:D501`/`D530`/`D55F`), it never opens (its view
+  `$B048` is a trap in the C).
 - **Back from an item screen to the list (blocks ordinary shop play):** observed: after Down on
   an item (row 0) the bench goes back to the list (`$014A` = `$E800`, the list slides in), the
   port stays on the item with its panel blank, for good. Inferred from the C: `shop_item_screen`
   loops for good and drops `shop_item_leave`'s result (request Q). So each movie sees one item.
-- **The two-player championship's menus:** from port 3338 (bench ~3514) the menu text of both
-  halves differs; the port stops at 3350 on the bottom half's sprite 7 (drawing 157, at
-  136,148). Game memory differs there, not the drawing: port 3350 against bench 3526, task 2's
-  table at `$1100` holds the four letters of NAME at the bench's places (x `$70..$88`, y `$94`)
-  but with drawings `$A6`, `$99`, `$A5`, `$9D` and attribute 0 (the bench: `$127`, `$11A`, `$126`,
-  `$11E`, attribute 3, in its table at `$1500`); task 2's D+`$14`/`$16` are `$0100`/`$0000` (bench
-  `$7FF0`/`$B5A0`), and D+`$1E`, `$0270`-`$0278` differ. Decomp request S; out of reach.
-- **The two-player shop and pre-race: not attempted.** Player 2's half waits for its own RACE
-  (the bench's top bar stays closed from 4600 on) and both movie readers drive controller 1 only:
-  a controller-2 column in both readers is needed first. `shop_screen.c`'s lit-bottom stop stays.
+- **The two-player championship's menus: compared again after S (decomp `38186d4`).** Port
+  3290..4590 against bench 3440..4790 (`two_probe.txt`): the text, sprites and panels of both
+  halves match; what differs is only the cursor's colour (its pulse) and the cursor's slide
+  between rows. Cause in game memory, not the drawing: the original's menu loop has no wait
+  and runs about three passes a frame (the bench: D+`$1E`, `$20` a pass), the C one pass a
+  frame (`champ_menu`), so the port's pulse is about three times slower and both halves pulse
+  in step. Decomp request Y, done in decomp `20a8d34` (the C now makes a measured fraction of
+  passes per frame per task; the decomp says it is not frame-exact, within 2 passes).
+- **The two-player shop (2026-11-29, decomp `38186d4`): both halves drawn, the lists verified.** The test
+  movies take controller 2 now: a line `<step> 2:<buttons>` (the decomp bench's format since
+  `2053ba1`), handed to the second pad's reading. With the decomp's check movie `two_race.txt`
+  (offset 150), the port runs from the title through the two-player menus into the two-player
+  shop. Measured on the bench, every lit frame: the bottom half's block `$029C..$02C1` is the
+  top's but for its object drawings' gap (`$02AD` = `$19`) and its own maps (`$02B4`/`$02B5` =
+  `$54`/`$50`), and `irq_menu_frame` sends its vertical scrolls less `$74`; the picture: lines
+  108..115 black, the bottom half on lines 116..223. `shop_screen.c` draws each half with its own
+  pieces (task 2's maps, colours, sprite table and item pictures, captured by source), its own
+  brightness. Compared on decomp `20a8d34` (port 8900..10600 every 10, each half matched on its
+  own): the top half exact in 157 of 171 frames, the bottom in 81; the others differ by the
+  known 42-pixel caret box, but for three frames before the shop (8950..8970: the track
+  description screen's lower part, not the shop; not traced). Only the lists are measured for
+  player 2: the movie never opens an item on controller 2, so player 2's item pictures and the
+  panel's static stop the port (the two halves share the BG drawings' base, `$02B8` = `$00`). Test `game_picture_shop_two_players` (port 9040: top = bench
+  `frame_09209.png`, bottom = `frame_09210.png`, 0 pixels each). The championship menu's pinned
+  picture moved with Y: port 4215 = bench `frame_04368.png`, 0 pixels. The two halves' best lags differ by one frame (169 and 170), so the
+  selected item's glow is one frame apart between the halves in the original and in step in the
+  port: the tasks' phase after a load, the class of request L (not traced further).
+- The two-player pre-race and the two-player race: not compared (mode 1 is not drawn).
+- **The two-player ticker (2026-11-29, decomp `e597971`): both halves drawn, verified.** With
+  request AA done, `two_race.txt` (offset 150) runs through the race to its end and into the
+  ticker. Measured on the bench, every ticker frame (bench steps 19564..19865): the bottom
+  half's block `$029C..$02C1` is the top's own fixed block (Mode 7, OBJSEL `$02`); the line
+  tables `$81:CBF9..` (read from the ROM: `$74` lines from `$0132`/`$0136`/`$013A`/`$012E`, then
+  one line from `$0232`/...) hand the picture task 1's view block for lines 0..115 and task 2's
+  (`$022E..`) from line 116; both views fixed through the run, the matrix the identity and the
+  centre (64, 28), the offsets (`$FF96`, `$FFD2`) and (`$FF96`, `$FF5E`): the bottom's are the
+  top's less 116 lines, the same picture. The halves fade together. `ticker_screen.c` draws each
+  half with its own view, sprite table (task 2's `$81:1100`/`$1500`) and colours (`$81:0700`), as
+  irq_menu_frame sends them, captured by source; lines 108..116 black (measured: line 116 stays
+  black on this screen, one line more than the shop's), the bottom half on lines 117..223.
+  Compared (port 19400..19720 every 4, each half on its own): all 81 frames exact in both
+  halves. Test `game_picture_ticker_two_players`. The bottom's offsets were fixed through the
+  run, so when task 2 writes them against the line table's read was never seen: any other pair
+  stops. After the ticker the port and the bench diverge (the title menu's cursor on another
+  line, then player 2 on the name entry where the bench's is on RACE; the best lags there 194..205
+  against about 170 before the race): cause not traced, the input timing suspected. The port
+  runs the movie to its end (21000) with no stop, but that is not coverage: the bench reaches
+  the next two-player shop (about step 20981) and the port never does, so the shop after the race
+  is still not exercised in the port.
 - **1 PLAYER SPLIT** ran without a stop up to the shop (bottom half dark); not compared.
 - **The ticker's and the championship's lit bottom half after a race, the zoom-in ticker:**
   only after a race, which the port cannot run (DSP-4 sprite commands, request A).
@@ -1776,7 +1831,10 @@ fade frames.
     `race_pieces`): the track's tile set made planar (BG1/BG2 tiles `$2FE` on), its pixels equal
     to one of the **9 track tile sets unpacked at start-up** at the same offset (the game's own
     table, `$83:8585`/`$8597` by `$83:8447`; `$047B` never read); its four map slices (BG1 map rows
-    24-31 left and right, then BG2's) checked against the set; the HUD font `$8F:85F5` (noted);
+    24-31 left and right, then BG2's) checked against the set. More than one set can match the
+    planar upload (KRAZ, track `$2A`: one tile at `$420`, the same in sets 0 and 6), so every
+    matching set stays a candidate and each map slice keeps only the sets it matches; after the
+    fourth, one set must be left (else the port stops); the HUD font `$8F:85F5` (noted);
     the HUD map, the unpacked `$87:8B3D` as sent (all but its 26 patched words checked against the
     block); the markers' 4 words. Each NMI: the minimap's tiles (`$7E:230C`), colours `$71-$EF`
     (`$7E:6A35`), the sprite table (`$81:1576`/`$1796`), the HUD's words and strips.
@@ -1887,6 +1945,11 @@ memory at every step, `bench_window_any.sh` dumps a window of any movie, both ta
   and the VS road's `$0D` is native; the port dispatches `$83:8623` and the VS NMI `$83:9721`
   (`$0008` = `$9777`, `nmi_vs_full`; nothing drawn) and now stops at the VS sprite lists' DSP-4
   commands (request A's rest), port 19142 of `race1` and 20098 of `autopilot_60k` replayed.
+  **Update (decomp `9b02d0e`, request A done):** the game's C no longer calls the DSP-4 byte
+  port, so the port no longer defines `dsp4_port_write16`/`dsp4_port_read16`. The VS demo runs
+  whole (nothing drawn) and is left; `race1` then reaches the title's next demo, mode 1
+  (`$82:89B5`, not C yet), at port 30046; `autopilot_60k` replayed runs to frame 62000 with no
+  stop (checked once).
   Before V/W `race_mode_vs` looped for good in the C. On the bench the demo runs past step 26000 with no
   input; in `autopilot_60k`, which holds buttons, it is left after 11 frames (20454 to 20465;
   inferred, not hooked: the demo's end on a button and that way out). **Blocked by the decomp (VS).**
@@ -1950,7 +2013,8 @@ memory at every step, `bench_window_any.sh` dumps a window of any movie, both ta
   `game_picture_champ_after_race` (`explore_buy` re-aligned, port 17185 = `frame_17521.png`),
   `game_picture_ticker_after_race2` (`race1_again`, port 29390 = `frame_29816.png`), and the two
   stops pinned by name: `game_race1_stops_at_vs_demo` (port 19137) and
-  `game_autopilot_stops_at_vs_demo` (port 20093, the recorded refresh counts and the race's
+  `game_autopilot_stops_at_vs_demo` (port 20093; since decomp `9b02d0e` replaced by
+  `game_race1_stops_at_mode1_curve`, port 31722 (since decomp `5a81f9b`; earlier `game_race1_stops_at_mode1`, port 30046), and `game_autopilot_runs_vs_demo`, no stop; the recorded refresh counts and the race's
   inputs re-aligned). Skipped where a local file is absent. The pinned bench pictures are kept
   in `notes/movies/ref/` (renamed by test).
 - **The bench** was only run here (`~/tg3000-decomp-bench`, HEAD `17dab56`, its binary built

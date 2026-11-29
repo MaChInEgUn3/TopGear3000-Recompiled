@@ -5,9 +5,44 @@ read-only. What it needs from the decomp is listed here, by priority. This file 
 of truth for the requests (an earlier copy went to a claude-mem list the decomp session did not
 read). Updated 2026-11-28 (the race's road: no new request); the port pins the decomp at the commit recorded in `docs/DECISIONS.md`.
 
-## High
+## Noted, not requests (the decomp's own finds)
+- **Decomp holes census (2026-11-29, tools/holes_census.py, after `e597971`): stops real play
+  reaches that no gate movie checks.** One-player race: road_rows_project's road edge
+  (`$85:B75D`..`$B7D6`, DSP-4 `$8001` rows, "a road edge, never run") can stop an ordinary race
+  whenever the road comes to an edge; done in decomp `3e9e6d3` (dsp4_road_edge, fitted on the TAS's chip tape: 1,230 of 1,233 roads agree, the other 3 one off in one line's right end just after the edge, left open by the decomp; road_rows_project now also writes D+$20, the sign-extended track byte). Mode 1: mode1_road_rows_view2's
+  segment code (`$82:E729`, `$82:E9C0`; done in decomp `5a81f9b`, the 60k firmware run reaches
+  them; still trapping there, never seen in real play: a segment shape whose handler is not in
+  the listing, a negative curve inside a segment `$82:E7D4`), mode1_load's other cars' graphics (`$82:8A17`), and the
+  colour roads (done in decomp `6558276`: each view blends its objects' colours toward its own
+  word; its new check movie split_infra.txt, 1 PLAYER SPLIT with Infra-Red, runs in the port
+  to 15000 with no stop, mode 1 not drawn).
+- **Decomp `2053ba1` (2026-11-29, "two-race-1"): the two-player race with the second player
+  driving by hand** (check movie two_race.txt). The decomp says a two-player game can still stop
+  at three places: DSP-4 `$01` differs from the firmware on this race (first at `$83:D45F`, then
+  a list-tail trap at `$83:DF62`; its next unit); the two-player shop runs on task 2's direct page
+  `$0200` and about 20 shop rows break their entry contract there (same class as S); and pause,
+  the race's end `$82:8CC7` and mode1_end's non-demo exit are still traps. The port draws nothing
+  of mode 1 yet. Corrected by the decomp in "two-race-3": the roads are right; with both players
+  driving by hand no `$0A` is sent, so each mode 1 road starts on the rounding the previous
+  sprite list left, which src/dsp4.c misses in 48 of 163 runs (3 of them move an object and
+  then trap at `$83:DF62`). The title demo is clean. Fixed in decomp `9ff443e` (the rounding
+  left after a sprite list) and `1b9e6aa` (no road line above the view's top): all 163 mode 1
+  roads agree with the firmware and the trap is no longer reached. The shop one is fixed in decomp `38186d4`
+  ("two-race-2": seven routines and the text functions take the caller's direct page).
 
-- **A — one-player DONE (`e152ffc`); VS road projection `$0D` DONE (`8d66b47`). Left: the VS sprite lists (`$000E`, `sprite_parts_stream_vs`, `sprite_put_rows_c_vs`, `object_sprite_kind0_vs`, `vs_sprites`) and the VS high table `$06` (`oam_high_load_vs`, `oam_high_load2`); the whole-game movies stop there (port 19142 of `race1`, 20098 of `autopilot_60k` replayed).** **A. The DSP-4 race commands as native C.** `src/misc.c` still talks to the chip through about
+## High
+- **X (the decomp's "port-req-U") — DONE in decomp `3644e2c` for the one-player race (road_colour_object blends each object's four
+  colour words toward D+`$E4` with dsp4_colour_blend; check movie infra_race.txt; mode 1 with the colour
+  on still traps at `$83:D31D`/`$83:CECC`/`$83:DB39`/`$83:D741`).** **X. The road's colour commands `$0F`/`$10` (Infra-Red) in C** (2026-11-29; found by the decomp
+  on its check movie shop_infrared.txt, then the autopilot: step 9994).
+  Buying list 9 (Infra-Red) sets the item byte `$039C`, which picks D+`$E4`'s colour word (`$01E4` from
+  `$83:95F1`, not `$83:9583`); the race's road then goes out as DSP-4 `$0F`/`$10` (the road plus a
+  colour blend toward that word), and `road_rows_project` (`$85:B533`) and `road_rows_project2`
+  (`$85:B957`) still trap there. The port's first race after the purchase stops there in ordinary
+  play. On the port's side, once it lands: the road's colours under the infrared view, measured.
+
+
+- **A — DONE in decomp `9b02d0e` (one-player `e152ffc`, VS road `$0D` `8d66b47`, VS sprite lists and high table `b97e153`/`9b02d0e`): the game's C never calls `dsp4_port_*`; the port no longer defines them.** **A. The DSP-4 race commands as native C.** `src/misc.c` still talks to the chip through about
   270 `dsp4_port_write16`/`dsp4_port_read16` calls; `src/dsp4.c` is native only for `$00`
   (multiply), `$0A` (edges), `$11` (row), `$03`/`$0B` (sprite). Needed: `$01`
   (`road_rows_project`), `$07` (`road_rows_project2`), `$0D` (the VS race's road, four sites `$85:A59F`/`$85:A8E8`/`$85:AC53`/`$85:AF9B`;
@@ -51,6 +86,44 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
+- **AB. The title's mode 1 demo stops at `$82:E7D4` (a negative curve inside a segment, view 2's
+  road rows)** (2026-11-29, decomp `5a81f9b`). race1.txt (offset 150, no firmware): after the race,
+  the title's VS demo, then its mode 1 demo, which now runs in C until port frame 31722, where
+  mode1_road_rows_view2 traps: "a negative curve (its edges by the sign)". So real play (the
+  title's own demo) reaches it. Asked: convert `$82:E7D4`.
+
+
+- **AA — DONE in decomp `91f7745` (mode1_frame_rest_at sets `$0233` = `$3C` when player 1 is not done, from the ROM's bytes; two_race.txt now runs in the port past the race's end; the port's own stop there, player 2's ticker half, was then drawn and verified, and the movie runs to its end, 21000, with no stop).** **AA. A two-player race over with player 1 not done (`$82:8CD4`, never run)** (2026-11-29,
+  decomp `2f71089`, "two-race-7": the race to its end, pause, results). The longer
+  `two_race.txt` (21000 steps; offset 150, the port's pacing) runs in the port to frame 19086
+  and stops there: with the port's presses about 20 frames off the bench's, the recorded
+  autopilot leaves player 1 unfinished when the race ends. A normal two-player outcome. Asked:
+  convert `$82:8CD4`.
+
+- **Z — DONE in decomp `f8256cd` (two_race.txt now runs in the port to frame 15800 with no stop; nothing of mode 1 drawn) ("two-race-6": shake_step2 on player 2's words and mode1_view2_sprites' shadow car; the bench's own run reaches it too; `$82:F41D`/`$82:F42F`, `$82:B03F`/`$82:B04C`, `$82:E85D` trap only on particular values, not reached on two_race; the decomp checked them with fuzz).** **Z. The two-player race in the port stops at `$82:9069` ("mode 1's second shake", never run)**
+  (2026-11-29, decomp `1b9e6aa`). With `two_race.txt` (offset 150, the port's pacing, no
+  firmware) the two-player race starts at about port frame 10700 and runs to 12001, then stops
+  there. The port's presses come about 20 frames off the bench's (the pictures' lag is about 170
+  against the offset 150), so from step 11000 the recorded autopilot drives a race already apart
+  from the bench's: a path the decomp's run never took. Asked: convert `$82:9069`.
+
+- **Y — DONE in decomp `20a8d34` (champ_menu makes a measured fraction of passes per frame
+  per task, 162/53 for task 1 and 104/31 for task 2, in the C with no hook; within 2 passes of the
+  original, checked by tools/menu_passes_check.py). The championship menu's loop without a wait:
+  one pass a frame in the C, about three in the original** (2026-11-29; port movie `notes/movies/two_probe.txt`, 2 PLAYERS, offset 150;
+  decomp `38186d4`). After S the two-player menus match the bench except two things, both from
+  `champ_menu` (`$80:C2BB`-`$80:C318`, "here one pass a frame"):
+  - the cursor's colour (`champ_menu_draw`, CGRAM words `$91`/`$92` from `$81:BE1A`/`$81:BE3A`
+    by D+`$1F`) pulses about three times slower, and both halves pulse in step;
+  - the cursor's slide between rows takes longer (port 4310 still between NAME and CONTROL,
+    the bench already on CONTROL).
+
+  Measured on the bench (bench_wram over steps 3516..3640, D+`$1E` grows `$20` per pass):
+  task 1 runs 6 passes per 2 frames 55 times and 7 passes 7 times; task 2 runs 6 passes 18
+  times and 7 passes 44 times. The port's memory: `$20` per frame for both tasks. The drawing
+  takes each half's colours as its interrupt sends them (`champ_screen.c`), so nothing in the
+  port can change this. Could the C model the original's passes per frame per task (a measured
+  count or pattern), as the one-pass choice already models it?
 
 - **D (request 7) — DONE in decomp `506cc7d` (ticker, shop, championship as two tasks), adopted.** The two-task kernel's tails in C:** `nmi_menu_frame` (`$80:B97B`) and
   `irq_menu_frame` (`$80:BC9B`) stop at their stack switches (`$80:BC54`/`$80:BDC1`) and the
@@ -67,7 +140,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `dma_hdma_get_table` (`irq_vs_split`) need state a non-emulating port does not keep. If
   possible, have the C keep its own WRAM copy of what it reads back, or name the value.
 
-- **K. Name the pre-race meter's words** (`draw_meter`, `hud.c`): before its 10
+- **K — DONE in decomp `148a49d` (`video_note_hud_run`, `HUD_RUN_METER`; the port defines it, not used yet). Name the pre-race meter's words** (`draw_meter`, `hud.c`): before its 10
   `video_write_vram_word` calls, a note like `video_note_vs_panels`, e.g.
   `video_note_meter(vram_word, value)` or the words' WRAM source, so the port stops recognising
   them by call pattern (recorded as a bend in DECISIONS, pre-race screen).
@@ -84,7 +157,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   trampoline at `$0005`, the first `nmi_menu_frame`, `split_screen_setup`) that the
   `platform_task_split` contract should state?
 
-- **M. The race NMI's BG mode as game state** (2026-11-26). `race_bands_start` (in
+- **M — DONE in decomp `6232a19` (`race_bg_mode` in `race_frame.h`, a C variable; not used by the port yet). The race NMI's BG mode as game state** (2026-11-26). `race_bands_start` (in
   `nmi_race_full`, and `vs_bands_start`) writes BG mode `$09` or `$29` straight to the register,
   chosen from the first band line (`$0486` + `$00BE`, `$002E`); nothing in WRAM records the
   choice. A WRAM copy (or a named note) would let the race's drawing read it instead of
@@ -135,7 +208,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   cannot leave an item for the list in the port, so the movies see one item each. Please end
   `shop_item_screen` when the leave runs (as the original's stack drop does).
 
-- **R. The item views of lists 9 and 10 are missing** (2026-11-27). `shop_item_dispatch_view`
+- **R — DONE in decomp `fb43adc` (list 9: `shop_item_view_k`, verified by fuzz; list 10's `$B048` a trap, its list never opens). The item views of lists 9 and 10 are missing** (2026-11-27). `shop_item_dispatch_view`
   has no case for `$80:AFE1` (list 9, Infra-Red) and `$80:B048` (list 10, 'P'), the words the
   table `$81:A897` holds for them (`default: break`, commented "no other view for lists 0-8").
   List 9 opens in ordinary play (difficulty variant 2, from track `$2A` on: `result_tally`), and
@@ -144,7 +217,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   pixels in the picture area). The port draws what the C leaves, so list 9 is out of reach until
   `$80:AFE1` is in C; list 10 never opens (its count stays 0 in every variant).
 
-- **S. The two-player championship's menu: task 2's state differs from the original**
+- **S — DONE in decomp `99dd5a6` (the cause was in the C: sprite_text and sprite_text_centered wrote task 1's direct page; now sprite_text_at and sprite_text_centered_at take the caller's; two_probe.txt is the decomp's check movie two_players.txt). The two-player championship's menu: task 2's state differs from the original**
   (2026-11-27; port movie `notes/movies/two_probe.txt`: 2 PLAYERS, offset 150). The opening
   matches (port 3248..3332, both halves); from port 3338 / bench ~3514 the menus' text differs.
   At port 3350 against bench 3526: task 2's sprite table holds NAME's four letters at the
@@ -187,7 +260,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   A named `race_mode_one_loop()` (the `do { head; wait; body } while (!rest); race_end();` part)
   called by `race_mode_one` would let the port call the game's own code there.
 
-- **T. Name the race HUD's words** (2026-11-27; **in use as a bend since 2026-11-28**: the port
+- **T — DONE in decomp `148a49d` (`video_note_hud_run`, `HUD_RUN_*`; the port defines it, not used yet: the bend below stays until the HUD is moved onto it). Name the race HUD's words** (2026-11-27; **in use as a bend since 2026-11-28**: the port
   takes a run of exactly 52 words confirmed by the strip upload after it, and the markers' run of
   4 `$0157`, placed by `race_hud_draw`'s fixed order; DECISIONS, "The race's sky and HUD drawn"). The HUD (BG3) is redrawn only by the race's
   non-taking NMIs: `race_hud_draw` writes 52 words a HUD NMI, and `hud_markers_put` writes its

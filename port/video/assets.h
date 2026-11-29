@@ -260,7 +260,8 @@ const shop_picture_slice* assets_shop_picture(int row);
    (the top half's object drawings), then three streams: the Mode 7 drawings ($7F:0000, the
    unpacked $88:8C7D), the map cleared (the fixed byte at $81:CBF8, $4000 bytes), and the map's
    7 rows of 17 tiles ($7F:0000 + 17 * row, the unpacked $95:8000). Then, each frame, the top
-   half's sprite table and colours as the NMI sends them. */
+   half's sprite table and colours as the NMI sends them, and in two-player games the bottom
+   half's as irq_menu_frame sends them ($81:1100/$81:1500 and $81:0700). */
 #define TICKER_MAP_ROWS 7u
 #define TICKER_MAP_COLS 17u
 #define TICKER_OAM_BYTES 0x0220u
@@ -276,6 +277,10 @@ typedef struct {
     bool has_colours;
     uint8_t oam[TICKER_OAM_BYTES];          /* the top half's sprite table as the NMI sent it */
     uint8_t colours[TICKER_COLOUR_BYTES];   /* the top half's 256 colours as the NMI sent them */
+    bool has_oam2;
+    bool has_colours2;
+    uint8_t oam2[TICKER_OAM_BYTES];         /* the bottom half's (task 2's) sprite table */
+    uint8_t colours2[TICKER_COLOUR_BYTES];  /* the bottom half's 256 colours */
 } ticker_pieces;
 
 bool assets_ticker_loaded(void);
@@ -309,6 +314,7 @@ const ticker_pieces* assets_ticker(void);
 typedef struct {
     uint32_t generation;   /* +1 at each race load seen */
     int tile_set;          /* asset id of the track tile set the BG1/BG2 tiles came from */
+    uint16_t set_candidates; /* bit n: set n still matches every upload of the load so far */
     uint16_t tile_offset;  /* their offset in that unpacked set */
     uint16_t tile_count;   /* 4bpp tiles from BG tile $2FE on */
     int maps_sent;         /* 0..4: BG1 rows 24-31 left, right; BG2's left, right */

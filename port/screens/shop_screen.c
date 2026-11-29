@@ -17,9 +17,12 @@
    - Active when: $0008 == $B97B, the two-task split is on, the shop's four streams were
      unpacked ($8D:8000, $88:8000, $87:8190, $8D:895F, in that order), the top half's BG2 map
      ($87:8000) was sent, and the top half's BG1 map, sprite table and colours were sent.
-   - The top half (task 1, lines 0..107) is the shop; the bottom half (task 2) takes the early
-     leave in one-player games and stays dark ($029B = 0): lines 108..223 are black. A lit
-     bottom half was never measured and stops.
+   - The top half (task 1, lines 0..107) is player 1's shop; the bottom half (task 2) takes the
+     early leave in one-player games and stays dark ($029B = 0): lines 108..223 are black. In
+     two-player games it is player 2's shop (two_race.txt, the decomp's check movie): lines
+     108..115 black, the half on lines 116..223, its own brightness ($029B), colours ($81:0700),
+     sprite table ($81:1100/$1500), maps and item pictures (task 2's, from $7F:8000..), and its
+     scrolls as irq_menu_frame sends them: the vertical ones less $74 (116 lines).
    - The top half's shadow block ($019C..$01C1) is one fixed block while lit (below): Mode 1,
      BG1 + BG2 + objects, BG1 scrolled (4, 5), BG2 (0, -1), no colour maths, and two fixed
      windows on the main screen: BG1 is hidden at x 0..15 (window 2) and 77..85 (window 1),
@@ -57,6 +60,12 @@ static const uint8_t k_top_block[0x26] = {
     0x08, 0x20, 0x40, 0x80, 0x09, 0x4D, 0x55, 0x00, 0x0F, 0x00, 0x00, 0x34, 0x30,
     0x00, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x13, 0x10, 0x11, 0x10, 0x02, 0x00,
 };
+/* The bottom half's block $029C..$02C1 while lit (two_race.txt, every lit frame): the top's
+   but for its own object drawings' gap ($02AD = $19: the name select) and its own maps
+   ($02B4/$02B5 = $54/$50); the drawing takes those by half (task 2's pieces), not by address. */
+static const uint8_t k_bottom_diff_at[3] = {0x11, 0x18, 0x19};
+static const uint8_t k_bottom_diff_val[3] = {0x19, 0x54, 0x50};
+#define SHOP_BOT_START_LINE 116
 /* What that block sets, as this screen draws it. */
 #define SHOP_BG1_HOFS 4
 #define SHOP_BG1_VOFS 5
@@ -80,9 +89,9 @@ static uint16_t g_bg2_map[32 * SHOP_BG2_ROWS];
 static uint8_t g_slice_px[SHOP_MAX_SLICE_ROWS][SHOP_MAX_SLICE_TILES * 64u];
 static bool g_slice_built[SHOP_MAX_SLICE_ROWS];
 
-static uint32_t g_noise_gen = 0;
-static bool g_noise_built = false;
-static uint8_t g_noise[SHOP_BG_NOISE_COUNT * 64u];
+static uint32_t g_noise_gen[SHOP_HALF_COUNT];
+static bool g_noise_built[SHOP_HALF_COUNT];
+static uint8_t g_noise[SHOP_HALF_COUNT][SHOP_BG_NOISE_COUNT * 64u];
 
 static void shop_fatal(const char* what, unsigned v) {
     char msg[160];
@@ -133,11 +142,13 @@ static void shop_build(void) {
         g_built = true;
     }
 
-    const shop_half_pieces* hp = assets_shop_half(0);
-    if (hp->has_noise_tiles && (!g_noise_built || g_noise_gen != hp->noise_gen)) {
-        convert_tiles_4bpp(hp->noise_tiles, SHOP_BG_NOISE_COUNT, g_noise);
-        g_noise_gen = hp->noise_gen;
-        g_noise_built = true;
+    for (int half = 0; half < SHOP_HALF_COUNT; ++half) {
+        const shop_half_pieces* hp = assets_shop_half(half);
+        if (hp->has_noise_tiles && (!g_noise_built[half] || g_noise_gen[half] != hp->noise_gen)) {
+            convert_tiles_4bpp(hp->noise_tiles, SHOP_BG_NOISE_COUNT, g_noise[half]);
+            g_noise_gen[half] = hp->noise_gen;
+            g_noise_built[half] = true;
+        }
     }
 }
 
@@ -171,7 +182,8 @@ static const uint8_t* bg_tile(const shop_half_pieces* hp, uint16_t tile) {
     }
     if (hp->has_noise_tiles && tile >= SHOP_BG_NOISE_FIRST
         && tile < SHOP_BG_NOISE_FIRST + SHOP_BG_NOISE_COUNT) {
-        return &g_noise[(size_t)(tile - SHOP_BG_NOISE_FIRST) * 64u];
+        int half = (hp == assets_shop_half(1)) ? 1 : 0;
+        return &g_noise[half][(size_t)(tile - SHOP_BG_NOISE_FIRST) * 64u];
     }
     return NULL;
 }
@@ -193,14 +205,22 @@ static const uint8_t* obj_tile(const shop_half_pieces* hp, uint16_t tile) {
     return NULL;
 }
 
-static void validate_registers(void) {
+static void validate_registers(int half) {
+    uint16_t base = (half == 0) ? 0x019Cu : 0x029Cu;
     for (unsigned i = 0; i < sizeof(k_top_block); ++i) {
-        if (rd8(0x019Cu + i) != k_top_block[i]) {
-            shop_fatal("unexpected top shadow block byte at $019C +", i);
+        uint8_t want = k_top_block[i];
+        for (unsigned k = 0; half == 1 && k < sizeof(k_bottom_diff_at); ++k) {
+            if (k_bottom_diff_at[k] == i) {
+                want = k_bottom_diff_val[k];
+            }
+        }
+        if (rd8((uint16_t)(base + i)) != want) {
+            shop_fatal(half == 0 ? "unexpected top shadow block byte at $019C +"
+                                 : "unexpected bottom shadow block byte at $029C +", i);
         }
     }
-    if (rd8(0x01C2u) != 0u || rd8(0x01C4u) != 0u) {
-        shop_fatal("unexpected $01C2/$01C4", rd16(0x01C2u));
+    if (rd8((uint16_t)(base + 0x26u)) != 0u || rd8((uint16_t)(base + 0x28u)) != 0u) {
+        shop_fatal("unexpected $01C2/$01C4 (or $02C2/$02C4)", rd16((uint16_t)(base + 0x26u)));
     }
 }
 
@@ -239,8 +259,9 @@ typedef struct {
 
 /* The objects (the sprite table as sent, 8x8 and 16x16): the front object pixel of each point
    (the lowest number wins), with its priority. */
-static void draw_objects(const shop_half_pieces* hp, obj_px L[SHOP_TOP_END_LINE][SCREEN_WIDTH]) {
-    for (int y = 0; y < SHOP_TOP_END_LINE; ++y) {
+static void draw_objects(const shop_half_pieces* hp, int y0, int y1,
+                         obj_px L[SCREEN_HEIGHT][SCREEN_WIDTH]) {
+    for (int y = y0; y < y1; ++y) {
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             L[y][x].prio = -1;
         }
@@ -265,7 +286,8 @@ static void draw_objects(const shop_half_pieces* hp, obj_px L[SHOP_TOP_END_LINE]
         int oy = lo[1];
         bool on_screen = false;
         for (int py = 0; py < dim; ++py) {
-            if (((oy + py) & 255) < SHOP_TOP_END_LINE && ox > -dim && ox < SCREEN_WIDTH) {
+            int ly = (oy + py) & 255;
+            if (ly >= y0 && ly < y1 && ox > -dim && ox < SCREEN_WIDTH) {
                 on_screen = true;
             }
         }
@@ -287,7 +309,7 @@ static void draw_objects(const shop_half_pieces* hp, obj_px L[SHOP_TOP_END_LINE]
         }
         for (int py = 0; py < dim; ++py) {
             int sy = (oy + py) & 255;
-            if (sy >= SHOP_TOP_END_LINE) {
+            if (sy < y0 || sy >= y1) {
                 continue;
             }
             per_line[sy]++;
@@ -308,7 +330,7 @@ static void draw_objects(const shop_half_pieces* hp, obj_px L[SHOP_TOP_END_LINE]
             }
         }
     }
-    for (int y = 0; y < SHOP_TOP_END_LINE; ++y) {
+    for (int y = y0; y < y1; ++y) {
         if (per_line[y] > 32 || slivers[y] > 34) {
             shop_fatal("more objects on a line than measured", (unsigned)y);
         }
@@ -329,32 +351,32 @@ bool shop_screen_active(void) {
     return rd16(0x0008u) == 0xB97Bu && port_split_active() && assets_shop_loaded();
 }
 
-void shop_screen_draw(uint32_t* fb) {
-    if (screen_decode_brightness("shop", rd8(0x029Bu)) != 0u) {
-        port_fatal("shop: the bottom half (player 2's shop) lit: not measured");
+/* One half: lines y0..y1-1, its BG lines counted from y0 (the bottom's vertical scrolls less
+   $74 put its first line at the map's first, as the top's). */
+static void draw_half(uint32_t* fb, int half, int y0, int y1) {
+    const shop_half_pieces* hp = assets_shop_half(half);
+    if (!hp->bg2_map_sent || !hp->has_bg1_map || !hp->has_oam || !hp->has_colours) {
+        shop_fatal("a lit half whose pieces were not all sent", (unsigned)half);
     }
-    uint8_t b = screen_decode_brightness("shop", rd8(0x019Bu));
-    if (b == 0u) {
-        screen_apply_brightness(fb, 0u);
-        return;
+    /* Player 2's item pictures and the panel's static were never measured (two_race.txt never
+       opens an item on controller 2; the two halves share the BG drawings' base, $02B8 = $00). */
+    if (half == 1 && (hp->piece_count != 0 || hp->has_noise_tiles)) {
+        shop_fatal("player 2's item picture or static (not measured)", (unsigned)hp->piece_count);
     }
-    validate_registers();
-    shop_build();
-    const shop_half_pieces* hp = assets_shop_half(0);
+    validate_registers(half);
     validate_bg1(hp);
-    validate_bg2();
 
     uint32_t rgb[256];
     for (unsigned i = 0; i < 256u; ++i) {
         rgb[i] = convert_color((uint16_t)(hp->colours[i * 2u] | (hp->colours[i * 2u + 1u] << 8)));
     }
 
-    static obj_px objs[SHOP_TOP_END_LINE][SCREEN_WIDTH];
-    draw_objects(hp, objs);
+    static obj_px objs[SCREEN_HEIGHT][SCREEN_WIDTH];
+    draw_objects(hp, y0, y1, objs);
 
-    for (int y = 0; y < SHOP_TOP_END_LINE; ++y) {
-        int y1 = y + SHOP_BG1_VOFS + 1;
-        int y2 = y + SHOP_BG2_VOFS + 1;
+    for (int y = y0; y < y1; ++y) {
+        int y1l = (y - y0) + SHOP_BG1_VOFS + 1;
+        int y2l = (y - y0) + SHOP_BG2_VOFS + 1;
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             bool in_win2 = x >= SHOP_WIN2_LEFT && x <= SHOP_WIN2_RIGHT;
             bool in_win1 = x >= SHOP_WIN1_LEFT && x <= SHOP_WIN1_RIGHT;
@@ -370,8 +392,8 @@ void shop_screen_draw(uint32_t* fb) {
             }
             {
                 uint8_t c = 0u;
-                uint16_t e = g_bg2_map[(y2 >> 3) * 32 + (x >> 3)];
-                uint8_t pr = bg_pixel(hp, e, x & 7, y2 & 7, &c);
+                uint16_t e = g_bg2_map[(y2l >> 3) * 32 + (x >> 3)];
+                uint8_t pr = bg_pixel(hp, e, x & 7, y2l & 7, &c);
                 int r = pr ? 6 : 3;
                 if (c != 0u && r > best) {
                     best = r;
@@ -381,9 +403,9 @@ void shop_screen_draw(uint32_t* fb) {
             if (!in_win1 && !in_win2) {
                 int mx = (x + SHOP_BG1_HOFS) & 255;
                 uint8_t c = 0u;
-                const uint8_t* m = &hp->bg1_map[(size_t)((y1 >> 3) * 32 + (mx >> 3)) * 2u];
+                const uint8_t* m = &hp->bg1_map[(size_t)((y1l >> 3) * 32 + (mx >> 3)) * 2u];
                 uint16_t e = (uint16_t)(m[0] | (m[1] << 8));
-                uint8_t pr = bg_pixel(hp, e, mx & 7, y1 & 7, &c);
+                uint8_t pr = bg_pixel(hp, e, mx & 7, y1l & 7, &c);
                 int r = pr ? 7 : 4;
                 if (c != 0u && r > best) {
                     best = r;
@@ -393,8 +415,25 @@ void shop_screen_draw(uint32_t* fb) {
             fb[y * SCREEN_WIDTH + x] = rgb[colour];
         }
     }
-    for (int i = SHOP_TOP_END_LINE * SCREEN_WIDTH; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
+}
+
+void shop_screen_draw(uint32_t* fb) {
+    for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
         fb[i] = 0xFF000000u;
     }
-    screen_apply_brightness(fb, b);
+    uint8_t bt = screen_decode_brightness("shop", rd8(0x019Bu));
+    uint8_t bb = screen_decode_brightness("shop", rd8(0x029Bu));
+    if (bt == 0u && bb == 0u) {
+        return;
+    }
+    shop_build();
+    validate_bg2();
+    if (bt != 0u) {
+        draw_half(fb, 0, 0, SHOP_TOP_END_LINE);
+        screen_apply_brightness_lines(fb, 0, SHOP_TOP_END_LINE, bt);
+    }
+    if (bb != 0u) {
+        draw_half(fb, 1, SHOP_BOT_START_LINE, SCREEN_HEIGHT);
+        screen_apply_brightness_lines(fb, SHOP_BOT_START_LINE, SCREEN_HEIGHT, bb);
+    }
 }
