@@ -101,6 +101,8 @@ static asset_entry g_assets[ASSET_COUNT] = {
        slices ($84:A66C, $85:A346..; never read by the port: the uploads are recognised). */
     [ASSET_RACE_BACKDROP] = {"RACE_BACKDROP", 0x989FEBu, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_RACE_OBJ_TILES] = {"RACE_OBJ_TILES", 0x9D9F2Au, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_RACE_OBJ_TILES_B] = {"RACE_OBJ_TILES_B", 0x9CA04Fu, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_RACE_OBJ_TILES_C] = {"RACE_OBJ_TILES_C", 0x9C9093u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_RACE_OBJ_DOTS] = {"RACE_OBJ_DOTS", 0x99B3D5u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
 };
 
@@ -150,6 +152,7 @@ static const shop_picture_slice g_shop_slices[] = {
     {ASSET_SHOP_LIST_ENGINE, 0x1A00u, 0x0640u, 376u},
     {ASSET_SHOP_LIST_ENGINE, 0x2C00u, 0x0240u, 256u},
     {ASSET_SHOP_LIST_ENGINE, 0x2E40u, 0x0280u, 256u},
+    {ASSET_SHOP_LIST_ENGINE, 0x30C0u, 0x0280u, 256u},  /* explore_pw, port 11610 (2026-11-30) */
     {ASSET_SHOP_LIST_TIRES, 0x0000u, 0x0280u, 274u},
     {ASSET_SHOP_LIST_TIRES, 0x0280u, 0x0480u, 294u},
     {ASSET_SHOP_LIST_TIRES, 0x0700u, 0x04A0u, 294u},
@@ -735,6 +738,8 @@ void assets_note_source(uint32_t rom) {
        (assets_note_upload_at). */
     if (assets_race_vector() && g_race.tile_set != 0) {
         g_race.obj_noted = (rom == 0x9D9F2Au) ? ASSET_RACE_OBJ_TILES
+                         : (rom == 0x9CA04Fu) ? ASSET_RACE_OBJ_TILES_B
+                         : (rom == 0x9C9093u) ? ASSET_RACE_OBJ_TILES_C
                          : (rom == 0x99B3D5u) ? ASSET_RACE_OBJ_DOTS : 0;
     }
     /* The ticker's font starts its load; any other unpacked stream ends the ticker's. */
@@ -1286,7 +1291,8 @@ static void race_obj_fatal(const char* what, uint16_t vram_word, uint32_t src, u
 
 /* The objects' drawings (video words $0000-$1FFF), as measured over three races
    (notes/race/uploads_dest_60k.txt, the load's calls):
-   - the load: $9D:9F2A unpacked to $7F:0000, then sent to $0000 (announced by its source);
+   - the load: $9D:9F2A, $9C:A04F or $9C:9093 (by the car, $01E4: race_load) unpacked to
+     $7F:0000, then sent to $0000 (announced by its source);
      $99:B3D5 likewise to $0EE0 (the minimap dots);
    - words $1000-$13FF: straight from the cartridge (the player's car's drawings, from $87, $88,
      $89 and $8F; $9E's at $1380);
@@ -1308,7 +1314,7 @@ bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
     uint8_t* dst = &g_race.obj_gfx[2u * vram_word];
     if (noted != 0) {
         const asset_entry* e = &g_assets[noted];
-        const uint16_t want = (noted == ASSET_RACE_OBJ_TILES) ? 0x0000u : 0x0EE0u;
+        const uint16_t want = (noted == ASSET_RACE_OBJ_DOTS) ? 0x0EE0u : 0x0000u;
         if (src != 0x7F0000u || vram_word != want || e->data == NULL || size > e->size
             || memcmp(&g_ram[0x10000u], e->data, size) != 0) {
             race_obj_fatal("an announced objects' drawing not sent as unpacked", vram_word, src, size);

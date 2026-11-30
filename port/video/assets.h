@@ -81,7 +81,11 @@ typedef enum {
     ASSET_RACE_TRACK_SET_8,
     ASSET_RACE_BACKDROP,           /* $98:9FEB, 52672 B unpacked (track_backdrop_load: the road's
                                       tiles and map rows 0-23 of every track, slices by track) */
-    ASSET_RACE_OBJ_TILES,          /* $9D:9F2A unpacked: the race load's objects' tiles $000.. */
+    ASSET_RACE_OBJ_TILES,          /* $9D:9F2A unpacked: the race load's objects' tiles $000..
+                                      ($01E4 bit 15); $9C:A04F ($01E4 other, not 0) and
+                                      $9C:9093 ($01E4 = 0) the other two (race_load) */
+    ASSET_RACE_OBJ_TILES_B,
+    ASSET_RACE_OBJ_TILES_C,
     ASSET_RACE_OBJ_DOTS,           /* $99:B3D5 unpacked: objects' tiles $0EE-$0FF (the minimap dots) */
     ASSET_COUNT
 } asset_id;

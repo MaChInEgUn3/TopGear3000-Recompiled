@@ -891,7 +891,17 @@ add_test(NAME game_race_pause_quit
 set_tests_properties(game_race_pause_quit PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
-set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit
+# infra_race.txt (decomp port request U): the race after buying Infra-Red, with another car: the
+# load unpacks its objects' tiles from $9C:A04F or $9C:9093 instead of $9D:9F2A (race_load, by
+# $01E4); until 2026-11-30 the port stopped there (frame 9634). With no stop to 11000.
+add_test(NAME game_infra_race_runs
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/infra_race.txt --movie-offset 150 --fast --frames 11000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_infra_race_runs PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+)
+set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs
   game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

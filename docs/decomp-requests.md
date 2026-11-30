@@ -86,6 +86,14 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
+- **AH. The VS race's own car with its +$31 set, `$82:BFB1` and its copies** (2026-11-30, decomp
+  `7033ed3`). explore_buy.txt run plainly (offset 150) goes on past AG's pause (`015ebb8`) and
+  stops the port at frame 17858 in vs_object_group (`$82:DD69`): "`$82:BFB1` and its copies: the
+  own car with its +`$31` set" (vector `$83:9721`, `$0008` = `$9777`, `$03DC` = `$0012`). Port
+  memory one frame before: `notes/race/probe/stop_ah_wram_17857.bin` (local). Asked: that branch
+  in C.
+- **AG — DONE in decomp `015ebb8` (vs_pause, `$82:9657-$97BD`; vs_pause.txt runs in the port with
+  no stop).**
 - **AF — DONE in decomp `c41cc43` (`$85:8DEC` and the split's `$85:946E` take a bit-15 source
   from bank `$93`; adopted: the port knows `$93:801E`, autopilot_60k.txt runs to 60000).**
   **AF. Mode 1's NMI with a palette source of bit 15, `$85:8DEC`** (2026-11-30, decomp `1ee8577`).

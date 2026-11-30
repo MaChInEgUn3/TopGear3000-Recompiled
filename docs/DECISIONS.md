@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `8538b38`; earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `e2bc2a0`; earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2209,6 +2209,33 @@ race. Measured on the bench (notes/race/probe/ppu_pause, local): `render_check.p
 paused states (steps 8310, 8340, 8370) and 2 fading ones (8402, 8410) with the race's rules, 0
 of 57,344 pixels off each (against `frame_(S+4).png`). So `race_screen.c` drops its pause stop;
 nothing new is drawn. Test `game_race_pause_quit` runs the movie past the quit with no stop.
+
+## A census of the gate movies through the port (2026-11-30)
+
+Every movie in the decomp's `tools/bench/movies` run plainly in the port (offset 150, to its
+"Run it for" count, at most 40000). Fixed on the port's side: `infra_race.txt` stopped in the
+objects' code (frame 9634): race_load unpacks the cars' tiles from `$9D:9F2A`, `$9C:A04F` or
+`$9C:9093` by the car (`$01E4`), and the port knew only the first (now all three; test
+`game_infra_race_runs`). Sent to the decomp: AG (the VS race's pause, done in `015ebb8`) and AH
+(the VS race's shaking own car, `$82:BFB1`), both reached by `explore_buy.txt`. Open:
+`explore_pw.txt` run plainly leaves the bench's path in the shop (the port's cursor a step
+ahead) and opens engine pictures the bench's run never shows (offsets `$0260`, `$2040`+`$21E0`,
+`$3340` of the engine list, and a sprite tile 292): not measured, they stop the port. One, the
+engine list's bought picture at `$30C0` (`$280` bytes, from tile 256 as the others), is added:
+its item picture equals the bench's (explore_pw, port 11640 = bench `frame_11883.png` in that
+area; the rest differs by the purchases).
+
+## Open: the race HUD's black cells (BG3 tile `$157`, 2026-11-30)
+
+The race never sends BG3 tile `$157` (the markers' and unlit lights' cells); the port leaves its
+cells black (not drawn), which a player sees as two black boxes in the HUD (by the minimap and
+the speed). On the bench the tile is the clear's fill (`$8A:8E19` = 0: see-through) in all 47
+video dumps (races 1-3, the pause, mode 1). But it is not left over from the game's 64 KB clear:
+after the last clear the championship's uploads write over it (`$7F:8000` to `$5200`, `$1C00`
+bytes, port frame 3168, and `$7F:BD10` to `$5800`, `$600` bytes, frame 4340, in every movie), so
+a provenance-only rule never applies in play. Next: decide whether those uploads' bytes over
+`$5AB8-$5ABF` (zero on the bench) may be kept as one value for those 8 words (content kept by
+video address: a second exception for the veto list).
 
 ## Open: one unexplained test crash (2026-11-30)
 
