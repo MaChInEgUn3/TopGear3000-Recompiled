@@ -86,7 +86,20 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
-- **AC. The title's mode 1 demo stops at `$82:F65D` (player 2's road shift by place, the apply's
+- **AD. The title's mode 1 demo stops at `$82:F42F` (the second road shift's other handlers)**
+  (2026-11-30, decomp `83bd0bb`). race1.txt (offset 150, no firmware), after request AC: mode 1
+  runs on to port frame 33380, where mode1_road_shift_frame2 meets a handler other than the
+  commit (`$F48F`) or by place (`$F655`): "a handler other than the commit or by place (never
+  run)". The port stops with `$02D9` = `$047E`. On the bench with the firmware (race1.txt run
+  for 35500 steps, past race1_demos.txt's 33000) the handler index `$0313` goes 4 at 32551 and
+  33232, then **6 (`$F764`) at step 34147 with `$02D9` = `$0480`**, then **`$0A` (`$F95D`) at
+  34645**, then 6 again at 35245: the same point as the port's stop (the port about 767 frames
+  earlier, as at AC), so real play reaches `$F764` and, a little later, `$F95D`. (`$82:F4B5`'s
+  table, from the ROM: `$F48F`, `$F5C8`, `$F655`, `$F764`, `$F48F`, `$F95D`.) Asked: convert the
+  handlers `$F764` and `$F95D` (and `$F5C8`, if cheap, since it sits in the same table).
+- **AC — DONE in decomp `83bd0bb` (player 2's apply side of the by-place handler, `$82:F65D`, and
+  mode1_road_shift_apply2 `$F95D` as that side's call; race1 runs on to request AD).**
+  **AC. The title's mode 1 demo stops at `$82:F65D` (player 2's road shift by place, the apply's
   side, `$02D9` bit 6 set)** (2026-11-29, decomp `d6beefc`). race1.txt (offset 150, no firmware),
   after request AB: mode 1 now runs past the negative curve to port frame 31786, where the second
   road shift's by-place handler (`$F655`, `$0313` = 4) traps: "the apply's side (incbin)". The

@@ -807,16 +807,16 @@ set_tests_properties(game_picture_ticker_after_race PROPERTIES
 # $83:9721, its DSP-4 all native; nothing of it drawn), the demo ends, and the title's next demo
 # is mode 1 (a split race against the computer). Since decomp 5a81f9b mode 1 runs in C (nothing
 # of it drawn); since decomp d6beefc (request AB) past the negative curve ($82:E7D4) to player
-# 2's road shift by place, whose apply's side ($82:F65D, $02D9 bit 6 set) is still a trap
-# (decomp request AC), where the port stops by name. The bench passes there with $02D9 = $0180
-# (bit 6 clear, step 32551), the port arrives with $017E; with --race-refreshes 3 the port stops
-# at the same address at 31622: the side taken depends on the race's pacing.
-add_test(NAME game_race1_stops_at_mode1_shift2
-  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --frames 31800
+# 2's road shift by place ($82:F65D, request AC, done in 83bd0bb), on to the second road shift's
+# next handler ($82:F42F: neither the commit nor by place; decomp request AD), where the port
+# stops by name. The bench (firmware) takes handler $F764 (index 6) at step 34147 with $02D9 =
+# $0480; the port stops with $047E: the same point, the port about 767 frames earlier.
+add_test(NAME game_race1_stops_at_mode1_handler
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --frames 33400
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
-set_tests_properties(game_race1_stops_at_mode1_shift2 PROPERTIES
-  PASS_REGULAR_EXPRESSION "FATAL .frame 31786.: the game reached code not converted to C yet: .82:F65D: mode 1.s second road shift by place, the apply.s side"
+set_tests_properties(game_race1_stops_at_mode1_handler PROPERTIES
+  PASS_REGULAR_EXPRESSION "FATAL .frame 33380.: the game reached code not converted to C yet: .82:F42F: mode 1.s second road shift, a handler other than the commit or by place"
 )
 # autopilot_60k.txt as the console ran its race: the original's refresh counts for that race
 # (local file) and its driving inputs re-aligned to the race loop (from port 7800 the movie's
@@ -854,7 +854,7 @@ set_tests_properties(game_picture_ticker_after_race2 PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 29390 picture hash 864abcd8c9dc237c brightness 12 drawn ticker"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
-set_tests_properties(game_picture_ticker_after_race game_race1_stops_at_mode1_shift2
+set_tests_properties(game_picture_ticker_after_race game_race1_stops_at_mode1_handler
   game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
