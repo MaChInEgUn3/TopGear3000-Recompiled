@@ -2183,8 +2183,17 @@ looked 186-1,329 pixels off: that was the pairing.)
   word for word (4,976 and 4,224 words checked with a temporary dump, removed) and its sprite
   table differs in 11 and 26 entries (rival cars and shadows elsewhere), the curve/hill cause;
   pinned at 177 and 41 pixels.
+- **The other tracks, checked on the bench only:** `render_check.py` redrew six pictures of
+  autopilot_60k.txt's races 2 and 3 (bench on the firmware, steps 24000, 25000, 26000, 34000,
+  35500, 36500) from the bench's own video state with these rules: 0 of 57,344 pixels off each.
+  Nothing there that race 1 lacks in the rules: every sprite priority 3, `$01B1` = `$B0`,
+  `$01B2` = `$A1`; palettes 0-3 and flips appear and are drawn right.
+- **A firmware reference does not make the tests exact either:** handing over the bench's
+  firmware-run memory instead (same movie, its own refresh counts) gives 0 at step 2/frame 153
+  and for two frames after step 847, then 137-314 pixels; at step 2453 thousands (that run's
+  race has gone its own way). The stand-in references stay.
 - **Not covered yet:** other
-  tracks' objects run in `race1.txt` (no stop) and in `autopilot_60k.txt` up to frame 34156 (there the port, which left
+  tracks' objects through the port: they run in `race1.txt` (no stop) and in `autopilot_60k.txt` up to frame 34156 (there the port, which left
   the bench's path after race 1 and plays a two-player race, stops: request AF) but are not
   compared; the two-player race (mode 1) is not drawn.
 
