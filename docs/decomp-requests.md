@@ -86,7 +86,9 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
-- **AE. The title's mode 1 demo stops at `$82:F7A8` (a negative row flag in player 2's settle)**
+- **AE — DONE in decomp `27aa5bd` (player 2's settle with a negative row flag, `$82:F7A8`, decoded
+  from its bytes: player 1's front; race1.txt now runs to 100000 in the port with no stop).**
+  **AE. The title's mode 1 demo stops at `$82:F7A8` (a negative row flag in player 2's settle)**
   (2026-11-30, decomp `172b5a2`). race1.txt (offset 150, no firmware), after request AD: mode 1
   runs on to port frame 38921, where the settle's front on player 2's record meets a negative row
   flag (incbin). The port stops in the by-place handler (`$0313` = 4, `$02D9` = `$01BE`, two
