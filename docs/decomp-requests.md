@@ -9,7 +9,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
 - **Decomp holes census (2026-11-29, tools/holes_census.py, after `e597971`): stops real play
   reaches that no gate movie checks.** One-player race: road_rows_project's road edge
   (`$85:B75D`..`$B7D6`, DSP-4 `$8001` rows, "a road edge, never run") can stop an ordinary race
-  whenever the road comes to an edge; done in decomp `3e9e6d3` (dsp4_road_edge, fitted on the TAS's chip tape: 1,230 of 1,233 roads agree, the other 3 one off in one line's right end just after the edge, left open by the decomp; road_rows_project now also writes D+$20, the sign-extended track byte). Mode 1: mode1_road_rows_view2's
+  whenever the road comes to an edge; done in decomp `3e9e6d3` (dsp4_road_edge, fitted on the TAS's chip tape: 1,230 of 1,233 roads agree, the other 3 one off in one line's right end just after the edge, fixed in `122b88d`: the previous row's right end moves by the first offset's own term, every edge road on the TAS's tape (25) and race1_demos (33) agrees; road_rows_project now also writes D+$20, the sign-extended track byte). Mode 1: mode1_road_rows_view2's
   segment code (`$82:E729`, `$82:E9C0`; done in decomp `5a81f9b`, the 60k firmware run reaches
   them; still trapping there, never seen in real play: a segment shape whose handler is not in
   the listing, a negative curve inside a segment `$82:E7D4`, done in decomp `d6beefc`, request AB), mode1_load's other cars' graphics (`$82:8A17`), and the
