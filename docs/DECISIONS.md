@@ -2176,8 +2176,14 @@ looked 186-1,329 pixels off: that was the pairing.)
   the whole race: the sprite tables are mostly the bench's stand-in DSP-4's own (where the port
   differs from it, it mostly equals the firmware run), and the heads read some pads a frame
   apart. Pinned at their counts; not traced further here.
-- **Not covered yet:** none of the ten frames was chosen for its objects (the busy frames were
-  checked with render_check, not through the port: no hand-over file at those steps); other
+- **Through the port since (three more hand-over tests):** `many_sprites` (port frame 153,
+  lines with 33 or more sprites) equals the bench to the pixel, and is 6 pixels off with the
+  first-32 rule taken out. `busy` and `busy_later` (bench pictures 11254 and 14804, 124 of 126
+  sprites on screen): the port's objects' drawings and colours equal the bench's video memory
+  word for word (4,976 and 4,224 words checked with a temporary dump, removed) and its sprite
+  table differs in 11 and 26 entries (rival cars and shadows elsewhere), the curve/hill cause;
+  pinned at 177 and 41 pixels.
+- **Not covered yet:** other
   tracks' objects run in `autopilot_60k.txt` (to 60000, no stop) and `race1.txt` but are not
   compared; the two-player race (mode 1) is not drawn.
 

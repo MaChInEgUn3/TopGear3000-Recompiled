@@ -717,8 +717,13 @@ endforeach()
 # bench's word for word and the sprite table the game built is not (curve: a rival car 1 line
 # lower and a shadow more; hill: a shadow less), as RACE.md section 21 found for the sprite
 # tables over the whole race (the bench's stand-in's own: where the port differs from it, it
-# mostly equals the firmware run); pinned at their counts. Cases: name, hand-over step, F_k, movie
-# offset, frame, bench picture, pixels, differing.
+# mostly equals the firmware run); pinned at their counts. many_sprites has lines with 33 or more
+# sprites (the first 32 in table order show: without that rule it is 6 pixels off). busy and
+# busy_later are the busiest bench pictures (124 of 126 sprites on screen): there the port's
+# objects' drawings and colours equal the bench's video memory word for word (4,976 and 4,224
+# words) and its sprite table differs in 11 and 26 entries (rival cars and shadows placed
+# elsewhere), the curve/hill cause; pinned at their counts. Cases: name, hand-over step, F_k,
+# movie offset, frame, bench picture, pixels, differing.
 foreach(case
     "fade;2;89;8026;145;08175;56448;0"          # brightness 6, the horizon from $1536
     "lit;2;89;8026;400;08430;56448;0"           # the horizon from $153A
@@ -729,7 +734,10 @@ foreach(case
     "straight;1644;4500;8027;4506;12537;56704;0" # the road straight: H 384 on every road row
     "curve;847;2286;8027;2291;10322;56704;36 differ .first at 252,177."  # a sharp curve: road rows' H 144..369
     "second_road;2738;7511;8027;7515;15546;56640;0" # 23 rows of the second road whole (BG2)
-    "few_bands;640;1719;8027;1722;09753;56704;0") # 4 bands from 186; a 19-row horizon under a long sky
+    "few_bands;640;1719;8027;1722;09753;56704;0" # 4 bands from 186; a 19-row horizon under a long sky
+    "many_sprites;2;89;8026;153;08183;56448;0"  # lines with more than 32 sprites
+    "busy;1175;3215;8027;3223;11254;56704;177 differ .first at 127,154."      # 124 sprites on screen
+    "busy_later;2453;6767;8027;6773;14804;56640;41 differ .first at 101,181.") # 124 sprites on screen
   list(GET case 0 name)
   list(GET case 1 step)
   list(GET case 2 at)
