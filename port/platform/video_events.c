@@ -4,12 +4,16 @@
 #include "palette.h"
 #include "platform.h"
 
-/* Nothing is kept by video address: graphics uploads identify a known cartridge block
-   and mark it loaded; palette uploads update the screen's 256-colour palette. */
+/* Graphics uploads identify a known cartridge block and mark it loaded; palette uploads update
+   the screen's 256-colour palette. One exception keeps something by video address: the race's
+   objects' drawings (the cars and roadside objects move through slots the game allocates), and
+   only from recognised sources, into the measured region (assets_note_upload_at). */
 
 void video_upload_vram(uint16_t vram_word, uint32_t src, uint32_t size) {
-    (void)vram_word;
     assets_reset_word_run();
+    if (assets_note_upload_at(vram_word, src, size)) {
+        return;
+    }
     assets_note_upload(src, size);
 }
 

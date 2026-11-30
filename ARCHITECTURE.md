@@ -37,8 +37,10 @@
   each half's Mode 7 picture moved by its task's view block taken when the NMI runs, and the
   scrolling text objects; the bottom half is player 2's in two-player games, lines 117..223), `race_screen.c` (the one-player race, after the NMI: the sky, the
   horizon and the HUD, then the road: BG1's road rows with the band colours and 16x16 tiles from
-  the first band, and the second road (BG2) where the windows show it; the cars and objects not
-  drawn yet, marked in its mask),
+  the first band, and the second road (BG2) where the windows show it; then the objects: the
+  cars, the roadside objects and the minimap dots from the sprite table the NMI sent, their
+  drawings kept by `assets.c` in the one table it keeps by video address, the objects' region
+  $0000-$1FFF, filled only by recognised uploads),
   driven by tables of measured facts per screen. `screens.h` holds the
   shared brightness scaling (the bench's measured rule, `(c * ((b << 16) / 15)) >> 16`).
 - `docs/proposals/` — accepted design proposals (`video-layer.md`, `sound.md`).

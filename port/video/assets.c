@@ -100,7 +100,26 @@ static asset_entry g_assets[ASSET_COUNT] = {
     /* The road's block (track_backdrop_load, $82:A1D3): unpacked whole, the track picks its
        slices ($84:A66C, $85:A346..; never read by the port: the uploads are recognised). */
     [ASSET_RACE_BACKDROP] = {"RACE_BACKDROP", 0x989FEBu, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_RACE_OBJ_TILES] = {"RACE_OBJ_TILES", 0x9D9F2Au, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_RACE_OBJ_DOTS] = {"RACE_OBJ_DOTS", 0x99B3D5u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
 };
+
+/* The race's roadside objects' and cars' drawings (track_setup_load, $82:A7F9): each object kind
+   on a track names an entry of $86:0000 through $86:AE36[kind]: its slot ($7E:6591 + slot holds
+   where in $7F the load unpacked it, $FFFF when not), then the packed block's bank and address.
+   The 77 entries of the table that name a ROM block (the others are not entries: their slot,
+   bank or address cannot be one) are unpacked here once; an upload from $7F is recognised when
+   it lies inside one block the load unpacked and its bytes are that block's. */
+#define RACE_OBJ_BLOCKS_MAX 96
+typedef struct {
+    uint16_t slot;
+    uint8_t bank;
+    uint16_t addr;
+    uint16_t len;
+    uint8_t* data;
+} race_obj_block;
+static race_obj_block g_race_obj_blocks[RACE_OBJ_BLOCKS_MAX];
+static int g_race_obj_block_count = 0;
 
 static int g_current[ROLE_COUNT] = {-1, -1, -1, -1, -1, -1};
 static bool g_intro_pieces_sent[INTRO_PIECE_COUNT];
@@ -217,6 +236,56 @@ static uint32_t fnv1a_32(const uint8_t* data, size_t len) {
         h *= 0x01000193u;
     }
     return h;
+}
+
+static void race_obj_blocks_init(void) {
+    g_race_obj_block_count = 0;
+    for (unsigned kind = 1; kind < 256u; ++kind) {
+        uint16_t x = bus_rd16(0x86AE36u + 2u * kind);
+        if (x == 0u) {
+            continue;
+        }
+        uint16_t slot = bus_rd16(0x860000u + x);
+        uint8_t bank = (uint8_t)bus_rd16(0x860002u + (uint32_t)x);
+        uint16_t addr = bus_rd16(0x860004u + (uint32_t)x);
+        if (slot >= 0x200u || (slot & 1u) != 0u || bank < 0x80u || bank > 0xBFu || addr < 0x8000u) {
+            continue;
+        }
+        bool seen = false;
+        for (int k = 0; k < g_race_obj_block_count; ++k) {
+            if (g_race_obj_blocks[k].slot == slot) {
+                if (g_race_obj_blocks[k].bank != bank || g_race_obj_blocks[k].addr != addr) {
+                    port_fatal("assets_init: two object blocks share one slot");
+                }
+                seen = true;
+            }
+        }
+        if (seen) {
+            continue;
+        }
+        if (g_race_obj_block_count >= RACE_OBJ_BLOCKS_MAX) {
+            port_fatal("assets_init: more object blocks than expected");
+        }
+        uint16_t end = 0;
+        uint16_t len = decompress_near(DP, bank, addr, 0x7Fu, 0x0000u, &end);
+        if (len == 0u) {
+            port_fatal("assets_init: an object block unpacked empty");
+        }
+        uint8_t* buf = (uint8_t*)malloc(len);
+        if (buf == NULL) {
+            port_fatal("assets_init: out of memory");
+        }
+        memcpy(buf, &g_ram[0x10000u], len);
+        race_obj_block* b = &g_race_obj_blocks[g_race_obj_block_count++];
+        b->slot = slot;
+        b->bank = bank;
+        b->addr = addr;
+        b->len = len;
+        b->data = buf;
+    }
+    if (g_race_obj_block_count != 77) {
+        port_fatal("assets_init: the object blocks are not the 77 measured");
+    }
 }
 
 void assets_init(void) {
@@ -393,6 +462,7 @@ void assets_init(void) {
         }
     }
 
+    race_obj_blocks_init();
     memset(g_ram, 0, sizeof(g_ram));
 }
 
@@ -660,6 +730,12 @@ void assets_note_source(uint32_t rom) {
     /* The race's HUD font: its upload follows (race_note_upload). */
     if (rom == 0x8F85F5u && assets_race_vector() && g_race.maps_sent == 4 && !g_race.has_font) {
         g_race.font_noted = true;
+    }
+    /* The race load's objects' tiles and the minimap dots: their uploads follow
+       (assets_note_upload_at). */
+    if (assets_race_vector() && g_race.tile_set != 0) {
+        g_race.obj_noted = (rom == 0x9D9F2Au) ? ASSET_RACE_OBJ_TILES
+                         : (rom == 0x99B3D5u) ? ASSET_RACE_OBJ_DOTS : 0;
     }
     /* The ticker's font starts its load; any other unpacked stream ends the ticker's. */
     memset(&g_ticker, 0, sizeof(g_ticker));
@@ -1201,6 +1277,72 @@ const race_pieces* assets_race(void) {
     return &g_race;
 }
 
+static void race_obj_fatal(const char* what, uint16_t vram_word, uint32_t src, uint32_t size) {
+    char msg[200];
+    snprintf(msg, sizeof(msg), "race: %s (video word $%04X, source $%06X, $%X bytes)", what,
+             (unsigned)vram_word, (unsigned)src, (unsigned)size);
+    port_fatal(msg);
+}
+
+/* The objects' drawings (video words $0000-$1FFF), as measured over three races
+   (notes/race/uploads_dest_60k.txt, the load's calls):
+   - the load: $9D:9F2A unpacked to $7F:0000, then sent to $0000 (announced by its source);
+     $99:B3D5 likewise to $0EE0 (the minimap dots);
+   - words $1000-$13FF: straight from the cartridge (the player's car's drawings, from $87, $88,
+     $89 and $8F; $9E's at $1380);
+   - words $1400-$1FFF: from $7F, inside one object block the load unpacked (the game allocates
+     these slots), its bytes that block's.
+   Anything else sent there stops. */
+bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
+    if (vram_word >= RACE_OBJ_WORDS || !assets_race_vector() || g_race.tile_set == 0) {
+        return false;
+    }
+    const uint32_t end = (uint32_t)vram_word + size / 2u;
+    if ((size & 1u) != 0u || size == 0u || end > RACE_OBJ_WORDS) {
+        race_obj_fatal("an objects' drawing upload of a size not measured", vram_word, src, size);
+    }
+    const uint8_t bank = (uint8_t)(src >> 16);
+    const uint16_t a = (uint16_t)(src & 0xFFFFu);
+    const int noted = g_race.obj_noted;
+    g_race.obj_noted = 0;
+    uint8_t* dst = &g_race.obj_gfx[2u * vram_word];
+    if (noted != 0) {
+        const asset_entry* e = &g_assets[noted];
+        const uint16_t want = (noted == ASSET_RACE_OBJ_TILES) ? 0x0000u : 0x0EE0u;
+        if (src != 0x7F0000u || vram_word != want || e->data == NULL || size > e->size
+            || memcmp(&g_ram[0x10000u], e->data, size) != 0) {
+            race_obj_fatal("an announced objects' drawing not sent as unpacked", vram_word, src, size);
+        }
+        memcpy(dst, e->data, size);
+    } else if (vram_word >= 0x1000u && end <= 0x1400u && bank >= 0x80u && bank != 0xFEu
+               && bank != 0xFFu && (a & 0x8000u) != 0u && ((uint32_t)a + size) <= 0x10000u) {
+        for (uint32_t k = 0; k < size; ++k) {
+            dst[k] = rom8(src + k);
+        }
+    } else if (vram_word >= 0x1400u && bank == 0x7Fu) {
+        bool found = false;
+        for (int k = 0; k < g_race_obj_block_count && !found; ++k) {
+            const race_obj_block* b = &g_race_obj_blocks[k];
+            const uint16_t at = (uint16_t)(g_ram[0x6591u + b->slot] | (g_ram[0x6592u + b->slot] << 8));
+            if (at == 0xFFFFu || a < at || (uint32_t)a + size > (uint32_t)at + b->len) {
+                continue;
+            }
+            if (memcmp(&g_ram[0x10000u + a], &b->data[a - at], size) != 0) {
+                race_obj_fatal("an object's drawing differs from its unpacked block", vram_word, src, size);
+            }
+            found = true;
+        }
+        if (!found) {
+            race_obj_fatal("an object's drawing from outside the unpacked objects", vram_word, src, size);
+        }
+        memcpy(dst, &g_ram[0x10000u + a], size);
+    } else {
+        race_obj_fatal("an objects' drawing upload not measured", vram_word, src, size);
+    }
+    memset(&g_race.obj_have[vram_word], 1, size / 2u);
+    return true;
+}
+
 void assets_note_upload(uint32_t src, uint32_t size) {
     if (race_note_upload(src, size)) {
         return;
@@ -1271,6 +1413,17 @@ void assets_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
         && size == RACE_COLOUR_BYTES) {
         memcpy(g_race.colours, &g_ram[0x6A35u], RACE_COLOUR_BYTES);
         g_race.has_colours = true;
+        return;
+    }
+    /* ...and $F1-$FF, the player's car's, from $7E:($024A) (ROM $93 when its bit 15: never seen). */
+    if (assets_race_vector() && assets_race_loaded() && index == 0xF1u
+        && size == RACE_CAR_COLOUR_BYTES) {
+        const uint16_t from = (uint16_t)(g_ram[0x024Au] | (g_ram[0x024Bu] << 8));
+        if ((from & 0x8000u) != 0u || src != (0x7E0000u | from)) {
+            race_fatal("the car's colours not sent from $7E:($024A)", src);
+        }
+        memcpy(g_race.car_colours, &g_ram[from], RACE_CAR_COLOUR_BYTES);
+        g_race.has_car_colours = true;
         return;
     }
     /* The ticker: the top half's 256 colours as the NMI sends them ($81:0500). */

@@ -16,9 +16,10 @@
 
 /* The one-player race: the sky, the horizon and the HUD (first slice), and the road (second
    slice) (notes/probe/RACE.md §12-24; docs/DECISIONS.md, "The race's sky and HUD drawn" and
-   "The race's road drawn"). The cars and the objects are not drawn yet: their pixels are left
-   black and marked not drawn (race_screen_drawn_mask), so a test compares only what this
-   function draws. Measured facts:
+   "The race's road drawn") and the objects (third slice: the cars, the roadside objects, the
+   minimap dots; DECISIONS "The race's objects drawn"). Pixels this function cannot know (BG3
+   cells never sent) are left black and marked not drawn (race_screen_drawn_mask), so a test
+   compares only what it draws. Measured facts:
    - Active while the race NMI is the vector ($85:8377) and the race's pieces are in (assets.c).
      Drawn after the NMI. A lit picture needs the frame taken at least once in this race (the
      scroll tables are named by the taking NMI) and the full NMI ($83CE) last run; the pause
@@ -71,8 +72,18 @@
      minimap as the taking NMI sent it ($7E:230C, $0F4..$10C). Tile $157 was never sent in the
      race (left-over video memory): its cells are not drawn. Priority 1 everywhere (checked): in front of every other layer, colour
      maths never on it. Colours 0-31: the cartridge's race colours, colour 7 from $00A0.
-   - Objects (the minimap dots, the cars, the scenery) are not drawn: every point an object of
-     the sent sprite table covers is not drawn unless the HUD is opaque there. */
+   - Objects: the sprite table as the NMI last sent it ($81:1576 or $1796), 8x8 and 16x16
+     (OBSEL $00, a constant in the race NMIs: tiles from video word $0000, the second table at
+     $1000), their drawings as recognised uploads filled them (assets.c, assets_note_upload_at;
+     a drawing never sent stops). Per line, the first 32 sprites in table order show (more is
+     common in the race; the rest do not: measured), and the lowest-numbered one's opaque pixel
+     wins; more than 34 eight-pixel slivers among them was never seen and stops. Order,
+     front to back: BG3 (priority 1), objects of priority 3, BG1/BG2 of priority 1, objects of
+     priority 2, BG1/BG2 of priority 0, objects of priority 1 and 0, the backdrop. No window
+     masks them (WOBJSEL $B0 enables none) and no colour maths touches them (CGADSUB $A1).
+     Colours $80-$EF from $7E:6A35 as sent, $F1-$FF (the player's car) from $7E:($024A).
+     Measured: render_check.py redrew 6 busy bench pictures (124 of 126 sprites on screen) with
+     these rules, 0 pixels off (notes/race/OBJECTS.md). */
 
 #define RACE_BG1_FIRST_TILE 0x2FEu
 #define RACE_FONT_FIRST_TILE 0x158u
@@ -473,7 +484,8 @@ static race_row race_row_scroll(const race_rows* r, int y, bool big, const char*
 
 /* A road layer's pixel (layer 0 BG1, 1 BG2) at x on a row. */
 static uint32_t race_road_layer_pixel(const race_pieces* rp, const race_bands* bd, int layer,
-                                      const race_row* row, int band, int x, uint32_t back) {
+                                      const race_row* row, int band, int x, uint32_t back,
+                                      int* prio) {
     uint16_t w;
     unsigned tile;
     int px, py;
@@ -497,9 +509,95 @@ static uint32_t race_road_layer_pixel(const race_pieces* rp, const race_bands* b
         if (road || row->big || layer != 0) {
             race_stop("a see-through pixel on a road row: not measured", tile);
         }
+        *prio = -1;
         return back;
     }
+    *prio = (w & 0x2000u) ? 1 : 0;
     return race_bg_colour(rp, bd, band, layer, (w >> 10) & 7u, c, road);
+}
+
+/* One screen line of the objects: per x the winning sprite's colour index (0: none) and its
+   priority. */
+typedef struct {
+    uint8_t colour;
+    uint8_t prio;
+} race_obj_px;
+
+static void race_obj_line(const race_pieces* rp, int y, race_obj_px line[SCREEN_WIDTH]) {
+    memset(line, 0, sizeof(race_obj_px) * SCREEN_WIDTH);
+    int count = 0, slivers = 0;
+    for (int k = 0; k < 128; ++k) {
+        const uint8_t* b = &rp->oam[k * 4];
+        uint8_t hi = (uint8_t)((rp->oam[0x200 + (k >> 2)] >> ((k & 3) * 2)) & 3u);
+        int dim = (hi & 2u) ? 16 : 8;
+        int row = (y - b[1]) & 0xFF;
+        if (row >= dim) {
+            continue;
+        }
+        int x = b[0] | ((hi & 1u) << 8);
+        if (x >= 256) {
+            x -= 512;
+        }
+        if (x + dim <= 0) {
+            continue;
+        }
+        /* More than 32 on a line (common in the race): the first 32 in table order show, the
+           rest do not (measured: bench steps 8157 and 8179, 0 pixels off; keeping the last 32
+           gives 60 off, keeping all 6). */
+        if (++count > 32) {
+            break;
+        }
+        for (int c = 0; c < dim; c += 8) {
+            if (x + c > -8 && x + c < SCREEN_WIDTH) {
+                ++slivers;
+            }
+        }
+        if (slivers > 34) {
+            race_stop("more than 34 eight-pixel slivers on a line: not measured", (unsigned)y);
+        }
+        unsigned tile = b[2] | ((b[3] & 1u) << 8);
+        unsigned pal = (b[3] >> 1) & 7u;
+        uint8_t prio = (uint8_t)((b[3] >> 4) & 3u);
+        bool hf = (b[3] & 0x40u) != 0u, vf = (b[3] & 0x80u) != 0u;
+        int ry = vf ? dim - 1 - row : row;
+        for (int px = 0; px < dim; ++px) {
+            int sx = x + px;
+            if (sx < 0 || sx >= SCREEN_WIDTH || line[sx].colour != 0u) {
+                continue;
+            }
+            int rx = hf ? dim - 1 - px : px;
+            unsigned t = (tile & 0x100u) | ((tile + (unsigned)(rx >> 3)) & 0x0Fu)
+                       | ((tile + ((unsigned)(ry >> 3) << 4)) & 0xF0u);
+            unsigned w0 = ((t & 0x100u) ? 0x1000u : 0x0000u) + (t & 0xFFu) * 16u + (unsigned)(ry & 7);
+            unsigned w1 = w0 + 8u;
+            if (!rp->obj_have[w0] || !rp->obj_have[w1]) {
+                race_stop("an object's drawing never sent: tile", t);
+            }
+            const uint8_t* g = rp->obj_gfx;
+            int bit = 7 - (rx & 7);
+            unsigned c = ((g[2u * w0] >> bit) & 1u) | (((g[2u * w0 + 1u] >> bit) & 1u) << 1)
+                       | (((g[2u * w1] >> bit) & 1u) << 2) | (((g[2u * w1 + 1u] >> bit) & 1u) << 3);
+            if (c != 0u) {
+                line[sx].colour = (uint8_t)(0x80u + pal * 16u + c);
+                line[sx].prio = prio;
+            }
+        }
+    }
+}
+
+static uint32_t race_obj_colour(const race_pieces* rp, uint8_t index) {
+    if (index >= 0xF1u) {
+        if (!rp->has_car_colours) {
+            race_stop("the car's colours never sent", index);
+        }
+        unsigned k = (unsigned)(index - 0xF1u) * 2u;
+        return convert_color((uint16_t)(rp->car_colours[k] | (rp->car_colours[k + 1u] << 8)));
+    }
+    if (index < 0x80u || index > 0xEFu) {
+        race_stop("an object colour not measured", index);
+    }
+    unsigned k = (unsigned)(index - 0x71u) * 2u;
+    return convert_color((uint16_t)(rp->colours[k] | (rp->colours[k + 1u] << 8)));
 }
 
 void race_screen_draw(uint32_t* fb) {
@@ -582,29 +680,6 @@ void race_screen_draw(uint32_t* fb) {
         memcpy(tile15c, &g_font[(RACE_TILE_15C - RACE_FONT_FIRST_TILE) * 64u], 64u);
     }
 
-    /* Where the objects are (not drawn). */
-    static uint8_t objs[SCREEN_HEIGHT * SCREEN_WIDTH];
-    memset(objs, 0, sizeof(objs));
-    for (int i = 0; i < 128; ++i) {
-        const uint8_t* lo = &rp->oam[i * 4];
-        uint8_t hi = (uint8_t)((rp->oam[0x200 + (i >> 2)] >> ((i & 3) * 2)) & 3u);
-        int dim = (hi & 2u) ? 16 : 8;
-        int x9 = lo[0] | ((hi & 1u) << 8);
-        int ox = x9 >= 256 ? x9 - 512 : x9;
-        for (int py = 0; py < dim; ++py) {
-            int sy = (lo[1] + py) & 255;
-            if (sy >= SCREEN_HEIGHT) {
-                continue;
-            }
-            for (int px = 0; px < dim; ++px) {
-                int sx = ox + px;
-                if (sx >= 0 && sx < SCREEN_WIDTH) {
-                    objs[sy * SCREEN_WIDTH + sx] = 1u;
-                }
-            }
-        }
-    }
-
     uint32_t back = convert_color(palette_get(0));
     if (palette_source_of(0) != PAL_SRC_SINGLE_COLOR) {
         race_stop("colour 0 not set by the NMI", 0);
@@ -638,6 +713,10 @@ void race_screen_draw(uint32_t* fb) {
                 row2 = race_row_scroll(&r2, y, big, "BG2");
             }
         }
+        race_obj_px objs[SCREEN_WIDTH] = {{0u, 0u}};
+        if (bg_row) {
+            race_obj_line(rp, y, objs);
+        }
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             int i = y * SCREEN_WIDTH + x;
             int c3 = race_bg3_pixel(map, minimap, tile15c, x, y);
@@ -649,14 +728,21 @@ void race_screen_draw(uint32_t* fb) {
             if (!bg_row) {
                 race_stop("the HUD's frame not opaque on rows 0-3 or 220-223 at y*256+x", (unsigned)i);
             }
-            if (c3 < 0 || objs[i]) {
+            if (c3 < 0) {
                 fb[i] = 0xFF000000u;
                 g_drawn[i] = 0u;
                 continue;
             }
             bool bg2 = x >= wl && x <= wr;
-            fb[i] = race_road_layer_pixel(rp, &bd, bg2 ? 1 : 0, bg2 ? &row2 : &row1, big ? band : -1,
-                                          x, back);
+            int bp = -1;
+            uint32_t bc = race_road_layer_pixel(rp, &bd, bg2 ? 1 : 0, bg2 ? &row2 : &row1,
+                                                big ? band : -1, x, back, &bp);
+            const race_obj_px* o = &objs[x];
+            if (o->colour != 0u
+                && (o->prio == 3u || (o->prio == 2u && bp < 1) || (o->prio <= 1u && bp < 0))) {
+                bc = race_obj_colour(rp, o->colour);
+            }
+            fb[i] = bc;
             g_drawn[i] = 1u;
         }
     }

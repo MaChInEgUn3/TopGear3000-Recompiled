@@ -174,7 +174,8 @@ estamos fazendo com o DSP-4?".
     BGR555 colours to RGBA), in one file;
   - `port/video/assets.c`: a catalogue of named cartridge blocks, unpacked at start-up with the
     decomp's own `decompress` and recognised by content (hash) or ROM address when the game
-    uploads them; nothing is kept by video address; the game's "clear all graphics" (a 64 KB
+    uploads them; nothing is kept by video address (one exception since 2026-11-30: the
+    race's objects' drawings, "The race's objects drawn"); the game's "clear all graphics" (a 64 KB
     fill) unloads them;
   - `port/video/palette.c`: the screen's 256 colours as the game sets them (named palette blocks
     and the colours it writes one by one; the title card zeroes 48 colours its background
@@ -2131,6 +2132,54 @@ second road (BG2) where the windows show it. **The cars and the objects are stil
   other slices (`$84:A66C` variants 0 and 1) and other track sets are not measured.
 - **Open:** the cars and objects (slice 3); the pause and a lit `$29` (stop); M and T as before;
   tracks other than `$00`.
+
+## The race's objects drawn (step 4, 2026-11-30)
+
+The cars, the roadside objects and the minimap dots of the one-player race, `race_screen.c`
+(third slice), on top of the sky, the HUD and the road. Measured first (notes/race/OBJECTS.md,
+local): on the bench at decomp `27aa5bd`, `render_check.py` redrew busy race pictures (124 of
+126 sprites on screen, bench steps 11249-11251 and 14799-14801) and pictures with more than 32
+sprites on a line (8157, 8179, 9000) from the bench's own video state: 0 of 57,344 pixels off
+each. (The dump tool's state after step S makes `frame_(S+4).png`; read as S+3 the busy frames
+looked 186-1,329 pixels off: that was the pairing.)
+
+- **The one thing kept by video address (veto list, first).** The sprite table names its
+  drawings by their place in video memory, and the game moves the cars' and objects' drawings
+  through slots it allocates (words `$1400-$1FFF`, 24 places over three races, 81 source/size
+  pairs at `$1400` alone). So `assets.c` keeps, for the race only, the objects' region (words
+  `$0000-$1FFF`, the two object tables of OBSEL `$00`) as recognised uploads fill it, and
+  nothing else: the load's `$9D:9F2A` unpacked to `$0000` and `$99:B3D5` to `$0EE0` (both named
+  by `video_note_source` first, bytes checked against the port's own unpack); words
+  `$1000-$13FF` straight from the cartridge (the player's car's drawings from `$87`, `$88`,
+  `$89`, `$8F`; `$9E`'s at `$1380`); words `$1400-$1FFF` from `$7F`, inside one of the object
+  blocks the load unpacked (track_setup_load, `$82:A7F9`: the 77 entries of the `$86:AE36`
+  table that name a ROM block are unpacked at start-up; the game's own `$7E:6591` table says
+  where each went), bytes equal to that block's. Any other upload there stops, and a sprite
+  whose drawing was never sent stops. `video_events.c`'s comment says the same. Keyed on the
+  upload itself (the game's queue drains at later NMIs).
+- **The rules, all measured (veto list):** 8x8 and 16x16; per line the first 32 sprites in
+  table order show and the rest do not (common in the race: about 2,400 of 8,100 bench steps
+  have a line with 33 or more; at step 8179 keeping all gives 6 pixels off, keeping the last 32
+  gives 60, the first 32 gives 0); the lowest-numbered sprite's opaque pixel wins; more than 34
+  eight-pixel slivers among the 32 was never seen and stops. Front to back: BG3 (priority 1),
+  objects 3, BG1/BG2 priority 1, objects 2, BG1/BG2 priority 0, objects 1 and 0, the backdrop.
+  No window masks objects (`$01B1` = `$B0`, checked) and no colour maths touches them (`$01B2`
+  = `$A1`, checked); OBSEL `$00` is a constant in the race NMIs. Colours `$80-$EF` from
+  `$7E:6A35` as sent; `$F1-$FF`, the player's car's, from `$7E:($024A)` as sent (now captured).
+- **Against the bench's pictures (the ten hand-over tests):** the drawn pixels went from
+  50,082-55,190 to 56,448-56,704 of 57,344 (only the BG3 cells never sent stay out). 8 of 10
+  equal the bench to the pixel. At `curve` (36 pixels) and `hill` (22) the objects' drawings
+  and colours equal the bench's video memory word for word, and the sprite table the game built
+  does not: at curve a rival car one line lower and a shadow sprite more (from the first table
+  the port builds after the hand-over, port 2288, with the player's place `$0204` and the cars'
+  table `$FAxx` already different), at hill a shadow less. RACE.md section 21 found the same over
+  the whole race: the sprite tables are mostly the bench's stand-in DSP-4's own (where the port
+  differs from it, it mostly equals the firmware run), and the heads read some pads a frame
+  apart. Pinned at their counts; not traced further here.
+- **Not covered yet:** none of the ten frames was chosen for its objects (the busy frames were
+  checked with render_check, not through the port: no hand-over file at those steps); other
+  tracks' objects run in `autopilot_60k.txt` (to 60000, no stop) and `race1.txt` but are not
+  compared; the two-player race (mode 1) is not drawn.
 
 ## Open: one unexplained test crash (2026-11-30)
 

@@ -81,6 +81,8 @@ typedef enum {
     ASSET_RACE_TRACK_SET_8,
     ASSET_RACE_BACKDROP,           /* $98:9FEB, 52672 B unpacked (track_backdrop_load: the road's
                                       tiles and map rows 0-23 of every track, slices by track) */
+    ASSET_RACE_OBJ_TILES,          /* $9D:9F2A unpacked: the race load's objects' tiles $000.. */
+    ASSET_RACE_OBJ_DOTS,           /* $99:B3D5 unpacked: objects' tiles $0EE-$0FF (the minimap dots) */
     ASSET_COUNT
 } asset_id;
 
@@ -95,6 +97,10 @@ void assets_note_source(uint32_t rom);
 
 /* Note a graphics upload from WRAM $7F:0000 (matched by size+hash) or direct ROM address. */
 void assets_note_upload(uint32_t src, uint32_t size);
+
+/* The race's objects' drawings: an upload to video words $0000-$1FFF while a race is loaded,
+   recognised by source and kept by its destination. True when taken. */
+bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size);
 
 /* Append a word written to VRAM; matches a known "word run" block by length and FNV-1a 32 hash. */
 void assets_note_word(uint16_t value);
@@ -310,6 +316,11 @@ const ticker_pieces* assets_ticker(void);
 #define RACE_COLOUR_BYTES 0x00FEu    /* colours $71..$EF */
 #define RACE_OAM_BYTES 0x0220u
 #define RACE_MARKER_WORDS 4u
+/* The objects' drawings (the cars, the roadside objects, the minimap dots): the two object tile
+   tables, video words $0000-$1FFF (OBSEL $00), as recognised uploads fill them; see
+   race_note_obj_upload in assets.c. Only this screen keeps anything by video address. */
+#define RACE_OBJ_WORDS 0x2000u
+#define RACE_CAR_COLOUR_BYTES 0x001Eu /* colours $F1-$FF (the player's car) */
 
 typedef struct {
     uint32_t generation;   /* +1 at each race load seen */
@@ -343,6 +354,12 @@ typedef struct {
     uint8_t colours[RACE_COLOUR_BYTES];
     bool has_oam;
     uint8_t oam[RACE_OAM_BYTES];
+    /* The objects' drawings and the player's car colours: */
+    int obj_noted;         /* the asset announced (video_note_source) for the next upload, or 0 */
+    uint8_t obj_gfx[RACE_OBJ_WORDS * 2u];
+    uint8_t obj_have[RACE_OBJ_WORDS]; /* 1: the word came from a recognised upload */
+    bool has_car_colours;
+    uint8_t car_colours[RACE_CAR_COLOUR_BYTES];
 } race_pieces;
 
 /* The race NMI is the vector ($0000 = JML $85:8377). */
