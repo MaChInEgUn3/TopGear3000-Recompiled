@@ -12,7 +12,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   whenever the road comes to an edge; done in decomp `3e9e6d3` (dsp4_road_edge, fitted on the TAS's chip tape: 1,230 of 1,233 roads agree, the other 3 one off in one line's right end just after the edge, left open by the decomp; road_rows_project now also writes D+$20, the sign-extended track byte). Mode 1: mode1_road_rows_view2's
   segment code (`$82:E729`, `$82:E9C0`; done in decomp `5a81f9b`, the 60k firmware run reaches
   them; still trapping there, never seen in real play: a segment shape whose handler is not in
-  the listing, a negative curve inside a segment `$82:E7D4`), mode1_load's other cars' graphics (`$82:8A17`), and the
+  the listing, a negative curve inside a segment `$82:E7D4`, done in decomp `d6beefc`, request AB), mode1_load's other cars' graphics (`$82:8A17`), and the
   colour roads (done in decomp `6558276`: each view blends its objects' colours toward its own
   word; its new check movie split_infra.txt, 1 PLAYER SPLIT with Infra-Red, runs in the port
   to 15000 with no stop, mode 1 not drawn).
@@ -86,7 +86,20 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
-- **AB. The title's mode 1 demo stops at `$82:E7D4` (a negative curve inside a segment, view 2's
+- **AC. The title's mode 1 demo stops at `$82:F65D` (player 2's road shift by place, the apply's
+  side, `$02D9` bit 6 set)** (2026-11-29, decomp `d6beefc`). race1.txt (offset 150, no firmware),
+  after request AB: mode 1 now runs past the negative curve to port frame 31786, where the second
+  road shift's by-place handler (`$F655`, `$0313` = 4) traps: "the apply's side (incbin)". The
+  port arrives with `$02D9` = `$017E` (bit 6 set; `$01D9` = 0, `$1E68` = 0). On the bench with
+  the firmware the same handler first runs at step 32551 with `$02D9` = `$0180` (bit 6 clear),
+  so the bench passes. With `--race-refreshes 3` the port stops at the same address at frame
+  31622: which side is taken depends on the race's pacing (the port runs the race at 2 refreshes
+  a step; the console took 2 or 3), so a console can reach it too. Asked: convert the `$82:F65D`
+  side. `$82:F7A8` (a negative row flag in player 2's settle) is also still a trap per the decomp;
+  the port has not reached it.
+- **AB — DONE in decomp `d6beefc` (the negative curve `$82:E7D4`, player 2's road shift by place
+  `$82:F655`, the row list's further pairs `$82:E6DB`; race1 now runs on to request AC).**
+  **AB. The title's mode 1 demo stops at `$82:E7D4` (a negative curve inside a segment, view 2's
   road rows)** (2026-11-29, decomp `5a81f9b`). race1.txt (offset 150, no firmware): after the race,
   the title's VS demo, then its mode 1 demo, which now runs in C until port frame 31722, where
   mode1_road_rows_view2 traps: "a negative curve (its edges by the sign)". So real play (the
