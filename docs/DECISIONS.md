@@ -2132,6 +2132,16 @@ second road (BG2) where the windows show it. **The cars and the objects are stil
 - **Open:** the cars and objects (slice 3); the pause and a lit `$29` (stop); M and T as before;
   tracks other than `$00`.
 
+## Open: one unexplained test crash (2026-11-30)
+
+At decomp `83bd0bb`, `game_picture_shop_infrared` crashed once (a segmentation fault 27 s in,
+Windows). That run overlapped two ctest batches (seven test processes at once, the machine low
+on memory). Not reproduced: alone three times, six copies at once, the first 60 tests again,
+and clean on Linux under the address and undefined-behaviour checkers (`build-asan`, linked
+with `-ldl`). Headless runs open no sound device and the mixer is fed by the main thread (no
+audio callback), so no second thread touches the game's state. Cause not found; left open.
+Test batches are now run one at a time.
+
 ## Steps (2026-11-24)
 
 1. **Skeleton (current):** CMake build, SDL3 dependency fetch, SHA-1 ROM verification, empty 768x672 SDL3 window, CI for Linux and Windows.
