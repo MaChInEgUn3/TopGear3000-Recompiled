@@ -36,6 +36,10 @@ static const palette_entry g_palette_catalogue[] = {
     /* vs_race_load's colours ($82:92BA, a constant source: upload_cgram_now(0, $8E, $8000, $40)):
        colours 0-31 of the VS race, the title's VS demo race included */
     {0x8E8000u, 0x40u,  PAL_SRC_VS_RACE_COLOURS_0_31, "VS race colours 0-31"},
+    /* the player's car's colours ($F1-$FF) while it takes a track object: track_object_money,
+       track_object_count and track_object_random ($83:FAD7, $83:FB15, $83:FB4A) set the source
+       D+$4A to $801E, which both race NMIs read from bank $93 (bit 15 set) */
+    {0x93801Eu, 0x1Eu,  PAL_SRC_CAR_PICKUP_COLOURS, "the car's track-object colours"},
 };
 
 void palette_set(uint8_t index, uint16_t bgr) {

@@ -22,8 +22,10 @@
    compares only what it draws. Measured facts:
    - Active while the race NMI is the vector ($85:8377) and the race's pieces are in (assets.c).
      Drawn after the NMI. A lit picture needs the frame taken at least once in this race (the
-     scroll tables are named by the taking NMI) and the full NMI ($83CE) last run; the pause
-     ($0026 bit 4) was never measured: all three stop.
+     scroll tables are named by the taking NMI) and the full NMI ($83CE) last run; both stop.
+     The pause ($0026 bit 4, race_pause) draws as any race picture: its "PAUSE" line is the
+     HUD's text line, and the quit's fade (L and R held) is $014B; measured on race_quit.txt
+     (bench steps 8310, 8340, 8370 paused, 8402 and 8410 fading): render_check.py 0 pixels off.
    - Brightness: $014B as nmi_race_tail sends it (0 or bit 7: forced blank).
    - Static for the race (the load's screen image, ROM $83:96DD): mode 1 with BG3 in front, BG1
      and BG2 tiles at BG tile 0 = $3000 (the road's from $080, the track's from $2FE), maps
@@ -618,9 +620,6 @@ void race_screen_draw(uint32_t* fb) {
     }
     if (g_last_target != 0x83CEu) {
         race_stop("a lit picture after a race NMI other than $83CE", g_last_target);
-    }
-    if ((rd16(0x0026u) & 0x0010u) != 0u) {
-        race_stop("the pause: not measured", rd16(0x0026u));
     }
     if (rd8(0x01B0u) != 0xC2u || rd8(0x01B1u) != 0xB0u || rd8(0x01B2u) != 0xA1u) {
         race_stop("window or colour-maths settings not measured: $01B0", rd16(0x01B0u));

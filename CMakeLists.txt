@@ -870,7 +870,28 @@ set_tests_properties(game_picture_ticker_after_race2 PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 29390 picture hash 864abcd8c9dc237c brightness 12 drawn ticker"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
-set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos
+# The same movie with the default pacing: the title's demo pick is mode 1 (the random state after
+# the race is the port's own), and that demo runs; in it a car takes a track object
+# (track_object_money/count/random set the colour source $024A to $801E) and mode 1's NMI sends
+# the car's colours from $93:801E (request AF, decomp c41cc43): with no stop to 60000.
+add_test(NAME game_autopilot_runs_mode1_demo
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/autopilot_60k.txt --movie-offset 150 --fast --frames 60000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_autopilot_runs_mode1_demo PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+)
+# race_quit.txt (decomp 5d5c653): race1.txt, Start in the race, then L and R: the pause draws as
+# any race picture (render_check.py 0 pixels off on the bench at 3 paused and 2 fading states),
+# the race is left (port 8170 paused, 8300 back at the menu) with no stop.
+add_test(NAME game_race_pause_quit
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race_quit.txt --movie-offset 150 --fast --frames 9000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_pause_quit PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+)
+set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit
   game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

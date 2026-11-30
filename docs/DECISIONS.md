@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `21ab269`; earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `5d5c653`; earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2165,7 +2165,8 @@ looked 186-1,329 pixels off: that was the pairing.)
   objects 3, BG1/BG2 priority 1, objects 2, BG1/BG2 priority 0, objects 1 and 0, the backdrop.
   No window masks objects (`$01B1` = `$B0`, checked) and no colour maths touches them (`$01B2`
   = `$A1`, checked); OBSEL `$00` is a constant in the race NMIs. Colours `$80-$EF` from
-  `$7E:6A35` as sent; `$F1-$FF`, the player's car's, from `$7E:($024A)` as sent (now captured).
+  `$7E:6A35` as sent; `$F1-$FF`, the player's car's, from `$7E:($024A)` as sent (now captured), or from
+  `$93:801E` when a car takes a track object (request AF; the one ROM source the game writes there).
 - **Against the bench's pictures (the ten hand-over tests):** the drawn pixels went from
   50,082-55,190 to 56,448-56,704 of 57,344 (only the BG3 cells never sent stay out). 8 of 10
   equal the bench to the pixel. At `curve` (36 pixels) and `hill` (22) the objects' drawings
@@ -2190,12 +2191,24 @@ looked 186-1,329 pixels off: that was the pairing.)
   `$01B2` = `$A1`; palettes 0-3 and flips appear and are drawn right.
 - **A firmware reference does not make the tests exact either:** handing over the bench's
   firmware-run memory instead (same movie, its own refresh counts) gives 0 at step 2/frame 153
-  and for two frames after step 847, then 137-314 pixels; at step 2453 thousands (that run's
-  race has gone its own way). The stand-in references stay.
+  and for two frames after step 847, then 137-314 pixels; at step 2453 thousands (not explained: the pairing there,
+  offset 8031, was not checked). So "the stand-in's own tables" does not explain curve, hill and
+  busy either: the cause is open (the hand-over carries game memory only, not the DSP-4 C
+  state). The stand-in references stay.
 - **Not covered yet:** other
-  tracks' objects through the port: they run in `race1.txt` (no stop) and in `autopilot_60k.txt` up to frame 34156 (there the port, which left
-  the bench's path after race 1 and plays a two-player race, stops: request AF) but are not
+  tracks' objects through the port: they run in `race1.txt` (no stop) and in `autopilot_60k.txt` (to 60000 since request AF; with the default pacing
+  the title's demo after race 1 is mode 1, with the console's pacing the bench's VS race) but are not
   compared; the two-player race (mode 1) is not drawn.
+
+## The race's pause drawn (2026-11-30)
+
+race_quit.txt (decomp `5d5c653`) is the first movie to pause a one-player race. The pause
+(`$0026` bit 4, race_pause) keeps the race NMI and shows "PAUSE" blinking on the HUD's text
+line; L and R held fade the picture (`$0146` = `$FF00`, `$014B` stepping down) and leave the
+race. Measured on the bench (notes/race/probe/ppu_pause, local): `render_check.py` redrew 3
+paused states (steps 8310, 8340, 8370) and 2 fading ones (8402, 8410) with the race's rules, 0
+of 57,344 pixels off each (against `frame_(S+4).png`). So `race_screen.c` drops its pause stop;
+nothing new is drawn. Test `game_race_pause_quit` runs the movie past the quit with no stop.
 
 ## Open: one unexplained test crash (2026-11-30)
 

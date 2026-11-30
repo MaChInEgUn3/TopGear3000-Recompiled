@@ -1415,14 +1415,21 @@ void assets_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
         g_race.has_colours = true;
         return;
     }
-    /* ...and $F1-$FF, the player's car's, from $7E:($024A) (ROM $93 when its bit 15: never seen). */
+    /* ...and $F1-$FF, the player's car's, from $7E:($024A), or from $93:801E (bit 15 set: the
+       car taking a track object, track_object_money/count/random; the one ROM source the game
+       writes there). */
     if (assets_race_vector() && assets_race_loaded() && index == 0xF1u
         && size == RACE_CAR_COLOUR_BYTES) {
         const uint16_t from = (uint16_t)(g_ram[0x024Au] | (g_ram[0x024Bu] << 8));
-        if ((from & 0x8000u) != 0u || src != (0x7E0000u | from)) {
-            race_fatal("the car's colours not sent from $7E:($024A)", src);
+        if (from == 0x801Eu && src == 0x93801Eu) {
+            for (uint32_t k = 0; k < RACE_CAR_COLOUR_BYTES; ++k) {
+                g_race.car_colours[k] = rom8(src + k);
+            }
+        } else if ((from & 0x8000u) != 0u || src != (0x7E0000u | from)) {
+            race_fatal("the car's colours not sent from $7E:($024A) or $93:801E", src);
+        } else {
+            memcpy(g_race.car_colours, &g_ram[from], RACE_CAR_COLOUR_BYTES);
         }
-        memcpy(g_race.car_colours, &g_ram[from], RACE_CAR_COLOUR_BYTES);
         g_race.has_car_colours = true;
         return;
     }
