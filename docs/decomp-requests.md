@@ -86,7 +86,20 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
-- **AD. The title's mode 1 demo stops at `$82:F42F` (the second road shift's other handlers)**
+- **AE. The title's mode 1 demo stops at `$82:F7A8` (a negative row flag in player 2's settle)**
+  (2026-11-30, decomp `172b5a2`). race1.txt (offset 150, no firmware), after request AD: mode 1
+  runs on to port frame 38921, where the settle's front on player 2's record meets a negative row
+  flag (incbin). The port stops in the by-place handler (`$0313` = 4, `$02D9` = `$01BE`, two
+  negative words in `$42EC..$436B`). On the bench with the firmware (race1.txt run for 41000
+  steps) the same state, handler 4 with two negative flags there and `$02D9` = `$01A0..$01BF`,
+  holds at steps 40786..40856, so real play reaches it (read from the memory at each step's end,
+  not from the trap itself). Asked: convert `$82:F7A8`. Also noted from the decomp: past step
+  33000 its road model (`src/dsp4.c`) has 2 samples of mode1_road_project_view1 one off in one
+  byte; the port answers with the same code, so the port's road there may be one off too (no
+  stop; mode 1 is not drawn yet).
+- **AD — DONE in decomp `172b5a2` (handlers `$F764`, by the row, and `$F95D`, apply2; `$F5C8`
+  stays a trap, never seen to run; race1 runs on to request AE).**
+  **AD. The title's mode 1 demo stops at `$82:F42F` (the second road shift's other handlers)**
   (2026-11-30, decomp `83bd0bb`). race1.txt (offset 150, no firmware), after request AC: mode 1
   runs on to port frame 33380, where mode1_road_shift_frame2 meets a handler other than the
   commit (`$F48F`) or by place (`$F655`): "a handler other than the commit or by place (never
