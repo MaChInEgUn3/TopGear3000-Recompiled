@@ -86,6 +86,16 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
+- **AF. Mode 1's NMI with a palette source of bit 15, `$85:8DEC`** (2026-11-30, decomp `1ee8577`, still at `21ab269`).
+  autopilot_60k.txt (offset 150, no firmware) stops the port at frame 34156 in
+  nmi_mode1_full (`src/race_frame.c`: "a palette source (`$024A`) with bit 15 set"). The port
+  leaves the bench's path after race 1 (the bench plays three one-player races, vector
+  `$85:8377` at steps 7903, 23260, 33080; the port enters a two-player race, `$85:8AF2`,
+  `$03DC` = `$2001`, from about frame 20000), so no gate movie reaches it. The game's own path:
+  ticker_screen_show (`$80:E5FA`) writes `$FFFE` to `$024A` (D = `$0200`) while mode 1's NMI
+  still runs (the one write of `$FFFE` to D+`$4A` in `src`; not traced at the frame), and the NMI takes the car's colours from ROM when bit 15 is set. Port memory one
+  frame before: `notes/race/probe/stop34156/wram_port_34155.bin` (local). Asked: that branch in
+  C (the port then also takes the car's colours from that source).
 - **AE — DONE in decomp `27aa5bd` (player 2's settle with a negative row flag, `$82:F7A8`, decoded
   from its bytes: player 1's front; race1.txt now runs to 100000 in the port with no stop).**
   **AE. The title's mode 1 demo stops at `$82:F7A8` (a negative row flag in player 2's settle)**
