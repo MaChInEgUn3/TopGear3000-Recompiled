@@ -114,8 +114,7 @@ void video_note_source(uint32_t rom, uint16_t vram_word) {
    pre-race meter). Not used yet: the race's HUD is drawn from its own cells (race_screen.c,
    k_hud_cells) and the pre-race meter by race_start_screen.c, both from game memory. */
 void video_note_hud_run(uint8_t run, uint16_t vram_word) {
-    (void)run;
-    (void)vram_word;
+    assets_note_hud_run(run, vram_word);
 }
 
 void video_note_vs_panels(uint16_t vram_word, uint32_t rows) {

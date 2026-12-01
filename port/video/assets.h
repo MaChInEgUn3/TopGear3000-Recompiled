@@ -338,7 +338,11 @@ typedef struct {
     bool has_font;
     bool has_hud_map;
     uint8_t hud_map[RACE_HUD_MAP_BYTES];
-    bool has_markers;      /* the 4 words $0157 at $7C57.. (all markers unset: measured) */
+    bool has_markers;      /* hud_markers_put ran (its note, then its words checked) */
+    uint8_t marker_set[4]; /* $0398-$039B at that note: a set marker's cell keeps the load's word */
+    bool badge;            /* $03A7 at that note: the badge's 4 words at $7F45 */
+    uint16_t badge_words[4]; /* $83:A4FC.. */
+    int marker_words_due;  /* the words that note announced, still to come */
     int road_sent;         /* 0..5: track_backdrop_load's uploads seen (tiles, 2 maps, BG2's 2) */
     uint16_t road_tile_offset; /* the road's tiles: their offset in the unpacked $98:9FEB */
     uint16_t road_tile_count;  /* 4bpp tiles from BG tile $080 on */
@@ -370,6 +374,8 @@ typedef struct {
 bool assets_race_vector(void);
 bool assets_race_loaded(void);
 const race_pieces* assets_race(void);
+/* The race HUD's named runs (video_note_hud_run): hud_markers_put's markers. */
+void assets_note_hud_run(uint8_t run, uint16_t vram_word);
 
 bool assets_racestart_shutter_loaded(void);
 bool assets_racestart_loaded(void);

@@ -68,7 +68,8 @@
    - M guard: the band list's first line ($0486 + $00BE) within 109..188, the lines lit
      pictures showed over three whole races; outside it the BG mode above the first band was
      never seen lit (the register-only $29 would give BG2 16x16 tiles).
-   - BG3 (the HUD): the load's map as sent, then the markers' 4 words, the 52 words of the last
+   - BG3 (the HUD): the load's map as sent, then the markers' words (a clear marker $0157, a set
+     one the load's word; the badge's 4 at $7F45 when set: read at hud_markers_put's note), the 52 words of the last
      HUD draw (race_hud_draw's fixed order, request T) and its two strips (rows 15-16, columns
      9-21). Tiles: the font $8F:85F5 ($158..$1EF; $15C is the 8 words each HUD draw sends), the
      minimap as the taking NMI sent it ($7E:230C, $0F4..$10C). Tile $157 was never sent in the
@@ -115,6 +116,7 @@ static const int16_t k_hud_cells[RACE_HUD_WORDS] = {
     827, 855, 856, 857, 858, 859,         /* $7F3B, $7F57-5B: the gauge */
     118, 119, 120, 121, 122,              /* $7C76-7A: the five lights */
 };
+static const int k_badge_cell = 0x345;   /* $7F45..$7F48: the badge's 4 words (hud_markers_at) */
 static const int k_marker_cell = 87;      /* $7C57..$7C5A: hud_markers_put's 4 words */
 static const int k_strip_cell[2] = {489, 521}; /* $7DE9, $7E09: 13 words each */
 
@@ -281,7 +283,14 @@ static void race_hud_words(const race_pieces* rp, uint16_t map[32 * 28]) {
         map[i] = (uint16_t)(rp->hud_map[2u * i] | (rp->hud_map[2u * i + 1u] << 8));
     }
     for (unsigned k = 0; k < RACE_MARKER_WORDS; ++k) {
-        map[k_marker_cell + (int)k] = 0x0157u;
+        if (rp->marker_set[k] == 0u) {
+            map[k_marker_cell + (int)k] = 0x0157u;  /* a clear marker; a set one keeps the load's */
+        }
+    }
+    if (rp->badge) {
+        for (unsigned k = 0; k < 4u; ++k) {
+            map[k_badge_cell + (int)k] = rp->badge_words[k];
+        }
     }
     if (rp->has_hud) {
         for (unsigned k = 0; k < RACE_HUD_WORDS; ++k) {

@@ -8,6 +8,7 @@
 
 #include "convert.h"
 #include "decompress.h"
+#include "platform.h"
 #include "port.h"
 #include "tg3000.h"
 
@@ -146,13 +147,17 @@ static shop_half_pieces g_shop_half[SHOP_HALF_COUNT];
 static const shop_picture_slice g_shop_slices[] = {
     {ASSET_SHOP_LIST_PAINT, 0x0000u, 0x0680u, 256u},
     {ASSET_SHOP_LIST_ENGINE, 0x0000u, 0x0260u, 286u},
+    {ASSET_SHOP_LIST_ENGINE, 0x0260u, 0x06A0u, 286u},  /* shop_engine_pw: at object tile 286 on the bench (word $41E0) */
     {ASSET_SHOP_LIST_ENGINE, 0x0900u, 0x0580u, 376u},
     {ASSET_SHOP_LIST_ENGINE, 0x0E80u, 0x05C0u, 376u},
     {ASSET_SHOP_LIST_ENGINE, 0x1440u, 0x05C0u, 376u},
     {ASSET_SHOP_LIST_ENGINE, 0x1A00u, 0x0640u, 376u},
+    {ASSET_SHOP_LIST_ENGINE, 0x2040u, 0x05E0u, 376u},  /* explore_pw (sent as $1A0 + $440) */
     {ASSET_SHOP_LIST_ENGINE, 0x2C00u, 0x0240u, 256u},
     {ASSET_SHOP_LIST_ENGINE, 0x2E40u, 0x0280u, 256u},
     {ASSET_SHOP_LIST_ENGINE, 0x30C0u, 0x0280u, 256u},  /* explore_pw, port 11610 (2026-11-30) */
+    {ASSET_SHOP_LIST_ENGINE, 0x3340u, 0x0300u, 256u},  /* shop_engine_pw: tile 256 on the bench */
+    {ASSET_SHOP_LIST_ENGINE, 0x3640u, 0x03C0u, 256u},  /* shop_engine_pw: tile 256 on the bench */
     {ASSET_SHOP_LIST_TIRES, 0x0000u, 0x0280u, 274u},
     {ASSET_SHOP_LIST_TIRES, 0x0280u, 0x0480u, 294u},
     {ASSET_SHOP_LIST_TIRES, 0x0700u, 0x04A0u, 294u},
@@ -899,7 +904,12 @@ static bool capture_shop_piece(uint32_t src, uint32_t size) {
             const asset_entry* b = &g_assets[sl->block];
             if (off < sl->offset || (uint32_t)off + size > (uint32_t)sl->offset + sl->size
                 || ((off - sl->offset) & 0x1Fu) != 0u || (size & 0x1Fu) != 0u
-                || memcmp(ptr, &b->data[off], size) != 0) {
+                || memcmp(ptr, &b->data[off], size) != 0
+                /* the whole slice as this half's list holds it: equal bytes in another list's
+                   block (a blank stretch) do not make it this list's */
+                || (uint32_t)(half ? 0x8900u : 0x0900u) + sl->offset + sl->size > 0x10000u
+                || memcmp(&g_ram[0x10000u + (half ? 0x8900u : 0x0900u) + sl->offset],
+                          &b->data[sl->offset], sl->size) != 0) {
                 continue;
             }
             uint16_t first = (uint16_t)(sl->first_tile + (off - sl->offset) / 32u);
@@ -1248,9 +1258,34 @@ static bool race_note_upload(uint32_t src, uint32_t size) {
     return false;
 }
 
-/* A finished run of video_write_vram_word calls while a race is loaded: the markers' 4 words
-   (hud_markers_put, once, all markers unset: measured) or race_hud_draw's 52 (taken when its
-   strip follows). Nothing else in the race writes words (decomp 17dab56). */
+/* hud_markers_put's note (HUD_RUN_MARKERS at $7C57): its words follow, one $0157 for each
+   clear marker byte $0398-$039B (a set marker's cell is stepped over: it keeps the load's word),
+   then the badge's 4 words from $83:A4FC when $03A7 is set (hud_markers_at, decomp). Read here
+   from game memory; the words that follow are checked against it (race_word_run_done). */
+void assets_note_hud_run(uint8_t run, uint16_t vram_word) {
+    if (run != HUD_RUN_MARKERS || !assets_race_vector() || !g_race.has_hud_map || g_race.has_markers) {
+        return;
+    }
+    if (vram_word != 0x7C57u) {
+        race_fatal("the markers' note at a place not measured", vram_word);
+    }
+    int due = 0;
+    for (unsigned k = 0; k < 4u; ++k) {
+        g_race.marker_set[k] = g_ram[0x0398u + k];
+        due += g_race.marker_set[k] == 0u ? 1 : 0;
+    }
+    g_race.badge = g_ram[0x03A7u] != 0u;
+    for (unsigned k = 0; k < 4u; ++k) {
+        g_race.badge_words[k] = bus_rd16(0x83A4FCu + 2u * k);
+    }
+    due += g_race.badge ? 4 : 0;
+    g_race.marker_words_due = due;
+    g_race.has_markers = true;
+}
+
+/* A finished run of video_write_vram_word calls while a race is loaded: the markers' words
+   (announced by hud_markers_put's note) or race_hud_draw's 52 (taken when its strip follows).
+   Nothing else in the race writes words (decomp 17dab56). */
 static void race_word_run_done(void) {
     if (!assets_race_vector() || !g_race.has_hud_map) {
         return;
@@ -1260,9 +1295,21 @@ static void race_word_run_done(void) {
     for (size_t k = 0; k < n && k < RACE_HUD_WORDS; ++k) {
         w[k] = (uint16_t)(g_word_run_buf[2u * k] | ((uint16_t)g_word_run_buf[2u * k + 1u] << 8));
     }
-    if (!g_race.has_markers && n == RACE_MARKER_WORDS && w[0] == 0x0157u && w[1] == 0x0157u
-        && w[2] == 0x0157u && w[3] == 0x0157u) {
-        g_race.has_markers = true;
+    if (g_race.marker_words_due > 0) {
+        bool ok = n == (size_t)g_race.marker_words_due;
+        size_t at = 0;
+        for (unsigned k = 0; k < 4u && ok; ++k) {
+            if (g_race.marker_set[k] == 0u) {
+                ok = w[at++] == 0x0157u;
+            }
+        }
+        for (unsigned k = 0; k < 4u && ok && g_race.badge; ++k) {
+            ok = w[at++] == g_race.badge_words[k];
+        }
+        if (!ok) {
+            race_fatal("the markers' words not as their note said: words", (unsigned)n);
+        }
+        g_race.marker_words_due = 0;
         return;
     }
     if (g_race.has_markers && n == RACE_HUD_WORDS) {

@@ -914,6 +914,27 @@ set_tests_properties(game_picture_race_paused_from_boot PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 8180 drawn race compared 57344 of 57344 pixels"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
+# The shop's engine list past level 3 (notes/movies/shop_engine_pw.txt, local: explore_pw.txt to
+# its shop, then each engine item shown and bought; docs/DECISIONS.md "A census of the gate
+# movies"): item 5 shown (port 10206 = bench frame_10359.png) and level 5 bought (port 10500 =
+# frame_10652.png), 0 pixels each; lines with more than 32 sprites there.
+foreach(case "engine_item5;10206;10359" "engine_bought5;10500;10652")
+  list(GET case 0 name)
+  list(GET case 1 frame)
+  list(GET case 2 picture)
+  math(EXPR stop "${frame} + 1")
+  add_test(NAME game_picture_shop_${name}
+    COMMAND tg3000 --movie notes/movies/shop_engine_pw.txt --movie-offset 150 --fast --frames ${stop}
+            --compare ${frame} notes/shop/engine/frame_${picture}.png
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_picture_shop_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "frame ${frame} drawn shop compared 57344 of 57344 pixels with the reference: 0 differ"
+    FAIL_REGULAR_EXPRESSION "FATAL|unported"
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+    SKIP_RETURN_CODE 77
+  )
+endforeach()
 set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs game_picture_race_paused_from_boot
   game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"

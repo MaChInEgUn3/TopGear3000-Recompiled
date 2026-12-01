@@ -84,7 +84,7 @@ static uint8_t g_obj_icons[SHOP_OBJ_ICONS_COUNT * 64u];
 static uint8_t g_blank_tile[64];
 static uint16_t g_bg2_map[32 * SHOP_BG2_ROWS];
 
-#define SHOP_MAX_SLICE_ROWS 48
+#define SHOP_MAX_SLICE_ROWS 64 /* the rows of g_shop_slices (assets.c): 51 since 2026-11-30 */
 #define SHOP_MAX_SLICE_TILES 134u /* the largest measured slice: Attractor, $10C0 bytes */
 static uint8_t g_slice_px[SHOP_MAX_SLICE_ROWS][SHOP_MAX_SLICE_TILES * 64u];
 static bool g_slice_built[SHOP_MAX_SLICE_ROWS];
@@ -271,6 +271,29 @@ static void draw_objects(const shop_half_pieces* hp, int y0, int y1,
     memset(per_line, 0, sizeof(per_line));
     memset(slivers, 0, sizeof(slivers));
     const uint8_t* oam = hp->oam;
+    /* Per line, the first 32 sprites in table order show and the rest do not (the race's
+       measured rule, race_screen.c; in the shop checked on shop_engine_pw.txt, DECISIONS):
+       cut[y] is the first sprite that does not. */
+    int cut[SCREEN_HEIGHT];
+    for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+        cut[y] = SHOP_SPRITES;
+    }
+    for (int i = 0; i < SHOP_SPRITES; ++i) {
+        const uint8_t* lo = &oam[(size_t)i * 4u];
+        uint8_t hi = (uint8_t)((oam[0x200u + ((unsigned)i >> 2)] >> (((unsigned)i & 3u) * 2u)) & 3u);
+        int dim = (hi & 2u) ? 16 : 8;
+        int x9 = (int)(lo[0] | ((unsigned)(hi & 1u) << 8));
+        int ox = (x9 >= 256) ? x9 - 512 : x9;
+        if (ox + dim <= 0) {
+            continue;
+        }
+        for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+            if (((y - lo[1]) & 0xFF) < dim && cut[y] == SHOP_SPRITES && ++per_line[y] > 32) {
+                cut[y] = i;
+            }
+        }
+    }
+    memset(per_line, 0, sizeof(per_line));
     for (int i = SHOP_SPRITES - 1; i >= 0; --i) {
         const uint8_t* lo = &oam[(size_t)i * 4u];
         uint8_t hi = (uint8_t)((oam[0x200u + ((unsigned)i >> 2)] >> (((unsigned)i & 3u) * 2u)) & 3u);
@@ -309,7 +332,7 @@ static void draw_objects(const shop_half_pieces* hp, int y0, int y1,
         }
         for (int py = 0; py < dim; ++py) {
             int sy = (oy + py) & 255;
-            if (sy < y0 || sy >= y1) {
+            if (sy < y0 || sy >= y1 || i >= cut[sy]) {
                 continue;
             }
             per_line[sy]++;
@@ -331,7 +354,11 @@ static void draw_objects(const shop_half_pieces* hp, int y0, int y1,
         }
     }
     for (int y = y0; y < y1; ++y) {
-        if (per_line[y] > 32 || slivers[y] > 34) {
+        /* More than 34 eight-pixel slivers among the 32 (the engine list's item 5): drawn whole;
+           the bench's pictures are the same with either sliver drop (lowest- or highest-numbered
+           first) or none (shop_engine_pw.txt, DECISIONS), so no drop rule is applied. */
+        (void)slivers;
+        if (per_line[y] > 32) {
             shop_fatal("more objects on a line than measured", (unsigned)y);
         }
     }

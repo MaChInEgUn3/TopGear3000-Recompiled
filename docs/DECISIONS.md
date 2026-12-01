@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `abd0622`; earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `19a0c85`; earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2218,13 +2218,29 @@ Every movie in the decomp's `tools/bench/movies` run plainly in the port (offset
 objects' code (frame 9634): race_load unpacks the cars' tiles from `$9D:9F2A`, `$9C:A04F` or
 `$9C:9093` by the car (`$01E4`), and the port knew only the first (now all three; test
 `game_infra_race_runs`). Sent to the decomp: AG (the VS race's pause, done in `015ebb8`) and AH
-(the VS race's shaking own car, `$82:BFB1`), both reached by `explore_buy.txt`. Open:
-`explore_pw.txt` run plainly leaves the bench's path in the shop (the port's cursor a step
-ahead) and opens engine pictures the bench's run never shows (offsets `$0260`, `$2040`+`$21E0`,
-`$3340` of the engine list, and a sprite tile 292): not measured, they stop the port. One, the
-engine list's bought picture at `$30C0` (`$280` bytes, from tile 256 as the others), is added:
-its item picture equals the bench's (explore_pw, port 11640 = bench `frame_11883.png` in that
-area; the rest differs by the purchases).
+(the VS race's shaking own car, `$82:BFB1`), both reached by `explore_buy.txt`. `explore_pw.txt` run
+plainly leaves the bench's path in the shop (the port's cursor a step ahead) and opened engine
+pictures no measured run showed; they stopped the port, as they would for any player buying
+engine levels. Measured with a port movie (`notes/movies/shop_engine_pw.txt`, local:
+explore_pw.txt to its shop, then the engine list, each item shown and bought) on the bench: each
+picture's bytes found in the bench's video memory (`notes/movies/ppu_engine`, object tiles from
+word `$4000` = tile 256): `+$0260/$6A0` at tile 286 (as `+$0000`), `+$2040/$5E0` at 376 (sent as
+`$1A0` + `$440`), the bought pictures `+$30C0/$280`, `+$3340/$300`, `+$3640/$3C0` at 256. With
+them every port picture from 9796 to 10550 equals a bench picture (378 of 378; tests
+`game_picture_shop_engine_item5` and `_bought5`). Item 5's picture puts more than 32 sprites on
+some lines: the race's first-32 rule now also applies in the shop; more than 34 slivers there
+show the same with either drop order or none, so no drop is applied (the stop removed: unmeasured,
+invisible in the one case seen). Seen, not chased: before the list opens (port 9702-9794) the
+panel's graph animation is a step ahead of the bench's (4-43 pixels).
+Recognising a picture now also needs the whole slice to equal this half's list at `$7F:0900`
+(`$8900`): equal bytes of another list's block (a blank stretch) no longer match. Past the shop,
+explore_pw.txt's port path races on the password's later track: hud_markers_put there wrote one
+word (three markers set), where the port knew only the four of none set. The markers are now
+read at its note (`HUD_RUN_MARKERS`: the clear bytes `$0398-$039B` get `$0157`, a set marker's
+cell keeps the load's word, the badge's 4 words from `$83:A4FC` at `$7F45` when `$03A7`), the
+words that follow checked against it. That race then stops at "BG2 not a copy of BG1 on the sky
+and horizon rows" (port frame 17975): another track's sky, not measured (open; the bench's
+explore_pw never leaves the shop).
 
 ## The race HUD's left-over tile (2026-11-30)
 
