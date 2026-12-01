@@ -36,7 +36,21 @@ You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
 
 ## Status
 
-The project is currently at **step 4 of 4** (pre-alpha). **The game is not playable yet** and **no releases exist yet**. Today, the executable builds on Linux and Windows x86-64, verifies your ROM (size and SHA-1), and runs a few of the game's screens from the decomp's C at the console's frame rate, with keyboard and gamepad input wired in (not yet usable: nothing is shown). The first screens are drawn natively, identical to the original pixel for pixel: the title card, the password display, the main options menu (with its glowing cursor), the password entry and the VS screen. Other screens stay black for now. No saves, settings file (one command-line setting, see [Settings](#settings)), mods, widescreen, or gameplay exist yet.
+The project is currently at **step 4 of 4** (pre-alpha). **The game is not playable yet** and **no releases exist yet**. Today, the executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the game from the decomp's C at the console's frame rate, with native sound and with keyboard and gamepad input.
+
+Drawn natively, and checked pixel for pixel against the original:
+- the intro, the title, the menus, the options, the password screens, the VS screen;
+- the shop (one and two players), the ticker, the results and the championship screens;
+- the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks.
+
+Not drawn yet (they run, but the screen stays black):
+- the split-screen race (1 PLAYER SPLIT, and two players in mode 1);
+- the VS race;
+- the game's ending.
+
+Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
+
+No saves, settings file (one command-line setting, see [Settings](#settings)), mods or widescreen exist yet.
 
 | Step | Milestone | State |
 |---|---|---|
