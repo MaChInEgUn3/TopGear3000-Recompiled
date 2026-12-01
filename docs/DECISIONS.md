@@ -2288,6 +2288,24 @@ mode1_load order before any code.
   - `game_autopilot_runs_mode1_demo` now also requires mode 1's load (it runs 4).
   - 160/160 on Windows and Linux.
 
+## Open: the last track's race ends differently from the bench (ending.txt, 2026-12-01)
+
+Decomp `cbf3fc9` (not pinned yet) adds `ending.txt`, which reaches the game's ending on the bench
+(`$8A:D017` at step 31632). It runs on the DSP-4 firmware and uses a password for the last track
+`$2E`.
+
+**In the port** (movie file taken from that commit, local tools in notes/movies/tools):
+- The port reaches that race.
+- Its race starts at port 6945, against bench 7227: the console's load is longer.
+- With `--movie-offset-from 6930 282` and the bench's own refreshes per step replayed (10002
+  steps, `race_pacing_any.sh`), the race still diverges: the player ends 5th in the port and
+  3rd on the bench (`$03A8` `$FFFF` against 3), so the port takes "championship over".
+- With the bench's memory handed over on the screen after the race (`--wram-at 31000`), the
+  port reaches the ending's stop at port 31351 (= bench 31632).
+
+**Cause not found.** A lead: the bench's native DSP-4 fails on this track's road (the decomp
+says so), and the port runs that native C. Told to the decomp session.
+
 ## Open: the INFODATA debug track select (2026-12-01)
 
 Decomp `bdd54f6` ports race_debug_select (`$82:878A`): with the INFODATA code on, Select in a
