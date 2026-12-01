@@ -86,7 +86,8 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
-- **AH. The VS race's own car with its +$31 set, `$82:BFB1` and its copies** (2026-11-30, decomp
+- **AH — DONE in decomp `64aa82f` (vs_car_shake_sprites; explore_buy.txt runs to its end in the
+  port).** **AH. The VS race's own car with its +$31 set, `$82:BFB1` and its copies** (2026-11-30, decomp
   `7033ed3`). explore_buy.txt run plainly (offset 150) goes on past AG's pause (`015ebb8`) and
   stops the port at frame 17858 in vs_object_group (`$82:DD69`): "`$82:BFB1` and its copies: the
   own car with its +`$31` set" (vector `$83:9721`, `$0008` = `$9777`, `$03DC` = `$0012`). Port
