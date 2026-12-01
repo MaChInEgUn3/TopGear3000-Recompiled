@@ -357,6 +357,25 @@ static uint32_t race_colour(uint8_t index) {
     return convert_color(palette_get(index));
 }
 
+/* Where one view's pieces come from: the one-player race has one view, the whole screen. The
+   game's sources by name (its WRAM homes and the pieces assets.c captured); mode 1 (the two-view
+   race) will give its bottom view its own (notes/race/MODE1.md). */
+typedef struct {
+    const uint8_t* oam;          /* the sprite table as sent */
+    uint16_t obj_second;         /* video word of the second object table ($1000, OBSEL $00) */
+    const uint8_t* colours;      /* colours $71-$EF as sent */
+    const uint8_t* car_colours;  /* $F1-$FF, or NULL: never sent */
+    uint16_t band_first_at;      /* the first band's offset ($00BE) */
+    uint16_t band_lines;         /* the band list ($0486) */
+    uint16_t band_masks;         /* its masks ($0596) */
+    uint16_t stream1_at;         /* BG1's band colours' pointer ($00C8) */
+    uint16_t stream3_at;         /* BG2's ($00CC) */
+    uint16_t mode_at;            /* the first band's BG mode byte ($047E or $0480 by $00B4) */
+    uint16_t c21_above;          /* colour $21 above the first band ($003A, set by the NMI) */
+    uint16_t table1, table2;     /* BG1's and BG2's scroll tables ($83:(1E46), $83:(1E48)) */
+    uint16_t win_at;             /* the window table's first part ($7E:4CD0's word) */
+} race_view;
+
 /* The road's bands, read in bands_merge's layout from the first band the taking NMI named
    ($00BE): each band's line, and the 4 colours $21-$24 it sends (its chunk of $7E:(00C8)). */
 typedef struct {
@@ -366,20 +385,20 @@ typedef struct {
     uint16_t c31[RACE_MAX_BANDS][4];   /* BG2's (stream 3, after stream 2's fixed address $31) */
 } race_bands;
 
-static void race_bands_read(race_bands* bd) {
-    uint16_t first = rd16(0x00BEu);
-    uint16_t s1 = rd16(0x00C8u);
-    uint16_t s3 = rd16(0x00CCu);
+static void race_bands_read(race_bands* bd, const race_view* v) {
+    uint16_t first = rd16(v->band_first_at);
+    uint16_t s1 = rd16(v->stream1_at);
+    uint16_t s3 = rd16(v->stream3_at);
     int n = 0;
     for (;;) {
-        uint8_t line = rd8(0x0486u + (uint32_t)first + (uint32_t)n);
+        uint8_t line = rd8((uint32_t)v->band_lines + (uint32_t)first + (uint32_t)n);
         if (line == 0u) {
             break;
         }
         if (n >= RACE_MAX_BANDS) {
             race_stop("more road bands than the port keeps", (unsigned)n);
         }
-        uint8_t mask = rd8(0x0596u + (uint32_t)first + (uint32_t)n);
+        uint8_t mask = rd8((uint32_t)v->band_masks + (uint32_t)first + (uint32_t)n);
         if (mask != (n == 0 ? 0x8Eu : 0x0Eu)) {
             race_stop("a road band's streams not measured: mask", mask);
         }
@@ -396,7 +415,7 @@ static void race_bands_read(race_bands* bd) {
         ++n;
     }
     bd->n = n;
-    uint8_t mode = rd8(rd16(0x00B4u) ? 0x047Eu : 0x0480u);
+    uint8_t mode = rd8(v->mode_at);
     if (mode != RACE_BAND_MODE) {
         race_stop("the first road band's BG mode byte not measured", mode);
     }
@@ -405,7 +424,7 @@ static void race_bands_read(race_bands* bd) {
 /* A road layer's pixel colour from its tile's colour index c (1..15) and palette, in a row
    whose last band is `band` (-1: above the first band). BG1's road tiles use palette 2 (colours
    $21-$24 from the bands), BG2's palette 3 ($31-$34), the horizon's palette 7. */
-static uint32_t race_bg_colour(const race_pieces* rp, const race_bands* bd, int band, int layer,
+static uint32_t race_bg_colour(const race_view* v, const race_bands* bd, int band, int layer,
                                unsigned palette, uint8_t c, bool road_tile) {
     if (road_tile) {
         if (palette != (layer == 0 ? 2u : 3u) || c > 4u) {
@@ -418,13 +437,13 @@ static uint32_t race_bg_colour(const race_pieces* rp, const race_bands* bd, int 
         if (c != 1u || layer != 0) {
             race_stop("a road colour above the first band other than $21 (the last picture's)", c);
         }
-        return convert_color(rd16(0x003Au));
+        return convert_color(v->c21_above);
     }
     if (palette != 7u) {  /* BG1's, or BG2's behind it above the first band: the same colours */
         race_stop("a horizon tile of a palette other than 7", palette);
     }
     unsigned k = (0x70u + c - 0x71u) * 2u;
-    return convert_color((uint16_t)(rp->colours[k] | (rp->colours[k + 1u] << 8)));
+    return convert_color((uint16_t)(v->colours[k] | (v->colours[k + 1u] << 8)));
 }
 
 /* A road layer's map word (layer 0 BG1, 1 BG2) at map column col (0..63) and row (0..31): rows
@@ -504,9 +523,9 @@ static race_row race_row_scroll(const race_rows* r, int y, bool big, const char*
 }
 
 /* A road layer's pixel (layer 0 BG1, 1 BG2) at x on a row. */
-static uint32_t race_road_layer_pixel(const race_pieces* rp, const race_bands* bd, int layer,
-                                      const race_row* row, int band, int x, uint32_t back,
-                                      int* prio) {
+static uint32_t race_road_layer_pixel(const race_pieces* rp, const race_view* v,
+                                      const race_bands* bd, int layer, const race_row* row,
+                                      int band, int x, uint32_t back, int* prio) {
     uint16_t w;
     unsigned tile;
     int px, py;
@@ -534,7 +553,7 @@ static uint32_t race_road_layer_pixel(const race_pieces* rp, const race_bands* b
         return back;
     }
     *prio = (w & 0x2000u) ? 1 : 0;
-    return race_bg_colour(rp, bd, band, layer, (w >> 10) & 7u, c, road);
+    return race_bg_colour(v, bd, band, layer, (w >> 10) & 7u, c, road);
 }
 
 /* One screen line of the objects: per x the winning sprite's colour index (0: none) and its
@@ -544,12 +563,13 @@ typedef struct {
     uint8_t prio;
 } race_obj_px;
 
-static void race_obj_line(const race_pieces* rp, int y, race_obj_px line[SCREEN_WIDTH]) {
+static void race_obj_line(const race_pieces* rp, const race_view* v, int y,
+                          race_obj_px line[SCREEN_WIDTH]) {
     memset(line, 0, sizeof(race_obj_px) * SCREEN_WIDTH);
     int count = 0, slivers = 0;
     for (int k = 0; k < 128; ++k) {
-        const uint8_t* b = &rp->oam[k * 4];
-        uint8_t hi = (uint8_t)((rp->oam[0x200 + (k >> 2)] >> ((k & 3) * 2)) & 3u);
+        const uint8_t* b = &v->oam[k * 4];
+        uint8_t hi = (uint8_t)((v->oam[0x200 + (k >> 2)] >> ((k & 3) * 2)) & 3u);
         int dim = (hi & 2u) ? 16 : 8;
         int row = (y - b[1]) & 0xFF;
         if (row >= dim) {
@@ -589,7 +609,7 @@ static void race_obj_line(const race_pieces* rp, int y, race_obj_px line[SCREEN_
             int rx = hf ? dim - 1 - px : px;
             unsigned t = (tile & 0x100u) | ((tile + (unsigned)(rx >> 3)) & 0x0Fu)
                        | ((tile + ((unsigned)(ry >> 3) << 4)) & 0xF0u);
-            unsigned w0 = ((t & 0x100u) ? 0x1000u : 0x0000u) + (t & 0xFFu) * 16u + (unsigned)(ry & 7);
+            unsigned w0 = ((t & 0x100u) ? v->obj_second : 0x0000u) + (t & 0xFFu) * 16u + (unsigned)(ry & 7);
             unsigned w1 = w0 + 8u;
             if (!rp->obj_have[w0] || !rp->obj_have[w1]) {
                 race_stop("an object's drawing never sent: tile", t);
@@ -606,19 +626,19 @@ static void race_obj_line(const race_pieces* rp, int y, race_obj_px line[SCREEN_
     }
 }
 
-static uint32_t race_obj_colour(const race_pieces* rp, uint8_t index) {
+static uint32_t race_obj_colour(const race_view* v, uint8_t index) {
     if (index >= 0xF1u) {
-        if (!rp->has_car_colours) {
+        if (v->car_colours == NULL) {
             race_stop("the car's colours never sent", index);
         }
         unsigned k = (unsigned)(index - 0xF1u) * 2u;
-        return convert_color((uint16_t)(rp->car_colours[k] | (rp->car_colours[k + 1u] << 8)));
+        return convert_color((uint16_t)(v->car_colours[k] | (v->car_colours[k + 1u] << 8)));
     }
     if (index < 0x80u || index > 0xEFu) {
         race_stop("an object colour not measured", index);
     }
     unsigned k = (unsigned)(index - 0x71u) * 2u;
-    return convert_color((uint16_t)(rp->colours[k] | (rp->colours[k + 1u] << 8)));
+    return convert_color((uint16_t)(v->colours[k] | (v->colours[k + 1u] << 8)));
 }
 
 void race_screen_draw(uint32_t* fb) {
@@ -651,15 +671,32 @@ void race_screen_draw(uint32_t* fb) {
         race_stop("the road's first band line outside 1..219, where the rows above take mode $09 (request M)", first_band);
     }
     race_build(rp);
+    race_view view = {
+        .oam = rp->oam,
+        .obj_second = 0x1000u,
+        .colours = rp->colours,
+        .car_colours = rp->has_car_colours ? rp->car_colours : NULL,
+        .band_first_at = 0x00BEu,
+        .band_lines = 0x0486u,
+        .band_masks = 0x0596u,
+        .stream1_at = 0x00C8u,
+        .stream3_at = 0x00CCu,
+        .mode_at = rd16(0x00B4u) ? 0x047Eu : 0x0480u,
+        .c21_above = rd16(0x003Au),
+        .table1 = rd16(0x1E46u),
+        .table2 = rd16(0x1E48u),
+        .win_at = rd16(0x4CD0u),
+    };
+    const race_view* v = &view;
     static race_bands bd;
-    race_bands_read(&bd);
+    race_bands_read(&bd, v);
 
     /* The rows: BG1's table and BG2's. Above the first band BG2 shows inside window 2 (W12SEL
        $C2), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0): drawn there from its own rows
        (on SUBRAT and TOYGETA BG2's horizon scroll differs, $1556 against $1536; on the autopilot
        race BG2 is BG1's copy; render_check.py 0 pixels, DECISIONS "The star-name track census"). */
-    race_rows r1 = race_table(rd16(0x1E46u), 0x1536u, "BG1");
-    race_rows r2 = race_table(rd16(0x1E48u), 0x1556u, "BG2");
+    race_rows r1 = race_table(v->table1, 0x1536u, "BG1");
+    race_rows r2 = race_table(v->table2, 0x1556u, "BG2");
 
     /* The windows' table (HDMA 4). */
     static const uint8_t k_win_fixed[4] = {0x04u, 0xB7u, 0x8Au, 0xECu};
@@ -668,7 +705,7 @@ void race_screen_draw(uint32_t* fb) {
             race_stop("the windows' table header not measured at $7E:4CCC +", i);
         }
     }
-    uint16_t win_a = rd16(0x4CD0u);
+    uint16_t win_a = v->win_at;
     uint16_t win_b = rd16(0x4CD3u);
     if (rd8(0x4CD2u) != 0xECu || rd8(0x4CD5u) != 0x00u || win_b != (uint16_t)(win_a + 0x01B0u)
         || (win_a != 0x2E2Cu && win_a != 0x318Cu)) {
@@ -734,7 +771,7 @@ void race_screen_draw(uint32_t* fb) {
         }
         race_obj_px objs[SCREEN_WIDTH] = {{0u, 0u}};
         if (bg_row) {
-            race_obj_line(rp, y, objs);
+            race_obj_line(rp, v, y, objs);
         }
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             int i = y * SCREEN_WIDTH + x;
@@ -754,13 +791,13 @@ void race_screen_draw(uint32_t* fb) {
             }
             bool bg2 = x >= wl && x <= wr;
             int bp = -1;
-            uint32_t bc = race_road_layer_pixel(rp, &bd, bg2 ? 1 : 0, bg2 ? &row2 : &row1,
+            uint32_t bc = race_road_layer_pixel(rp, v, &bd, bg2 ? 1 : 0, bg2 ? &row2 : &row1,
                                                 big ? band : -1, x, back, &bp);
             if (!big && bp < 1 && x >= sl && x <= sr) {
                 /* BG2 behind BG1 above the first band: in front of BG1 only where BG1 is of
                    priority 0 (or see-through) and BG2 of 1, or BG1 see-through */
                 int bp2 = -1;
-                uint32_t bc2 = race_road_layer_pixel(rp, &bd, 1, &row2s, -1, x, back, &bp2);
+                uint32_t bc2 = race_road_layer_pixel(rp, v, &bd, 1, &row2s, -1, x, back, &bp2);
                 if (bp2 > bp) {
                     bc = bc2;
                     bp = bp2;
@@ -769,7 +806,7 @@ void race_screen_draw(uint32_t* fb) {
             const race_obj_px* o = &objs[x];
             if (o->colour != 0u
                 && (o->prio == 3u || (o->prio == 2u && bp < 1) || (o->prio <= 1u && bp < 0))) {
-                bc = race_obj_colour(rp, o->colour);
+                bc = race_obj_colour(v, o->colour);
             }
             fb[i] = bc;
             g_drawn[i] = 1u;
