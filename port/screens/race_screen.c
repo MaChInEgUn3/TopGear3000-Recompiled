@@ -65,8 +65,11 @@
      BG2's own scroll table row ($1E48, the same layout), its map rows 0-23 as sent (BG1's words,
      priority 0, palette 3), colours $31-$34 from the bands. The colour window ((not W1) or W2)
      is then the whole line: no colour maths. Any other window stops.
-   - M guard: the band list's first line ($0486 + $00BE) within 109..188, the lines lit
-     pictures showed over three whole races; outside it the BG mode above the first band was
+   - M guard: the band list's first line ($0486 + $00BE) within 1..219, where the rows above
+     it take BG mode $09 (the race NMI's raster test: the band IRQ and mode $09 while its top,
+     the first line - 4, is above $D8, else mode $29 and no IRQ; decomp src/race_frame.c); the twelve star-name tracks' races showed 105..191
+     lit, both ends redrawn by render_check.py at 0 pixels (DECISIONS "The star-name track
+     census"); outside it the BG mode above the first band was
      never seen lit (the register-only $29 would give BG2 16x16 tiles).
    - BG3 (the HUD): the load's map as sent, then the markers' words (a clear marker $0157, a set
      one the load's word; the badge's 4 at $7F45 when set: read at hud_markers_put's note), the 52 words of the last
@@ -417,8 +420,8 @@ static uint32_t race_bg_colour(const race_pieces* rp, const race_bands* bd, int 
         }
         return convert_color(rd16(0x003Au));
     }
-    if (palette != 7u || layer != 0) {
-        race_stop("a horizon tile of a palette other than 7, or on BG2", palette);
+    if (palette != 7u) {  /* BG1's, or BG2's behind it above the first band: the same colours */
+        race_stop("a horizon tile of a palette other than 7", palette);
     }
     unsigned k = (0x70u + c - 0x71u) * 2u;
     return convert_color((uint16_t)(rp->colours[k] | (rp->colours[k + 1u] << 8)));
@@ -523,8 +526,8 @@ static uint32_t race_road_layer_pixel(const race_pieces* rp, const race_bands* b
     bool road = false;
     uint8_t c = race_bg_tile_pixel(rp, tile, px & 7, py & 7, &road);
     if (c == 0u) {
-        /* only the horizon's tiles are see-through: the backdrop (BG2, a copy, hides behind) */
-        if (road || row->big || layer != 0) {
+        /* only the horizon's tiles are see-through: BG2 or the backdrop behind */
+        if (road || row->big) {
             race_stop("a see-through pixel on a road row: not measured", tile);
         }
         *prio = -1;
@@ -644,25 +647,19 @@ void race_screen_draw(uint32_t* fb) {
         race_stop("the NMI's sprite table, colours or minimap missing", 0);
     }
     uint8_t first_band = rd8(0x0486u + rd16(0x00BEu));
-    if (first_band < 109u || first_band > 188u) {
-        race_stop("the road's first band line outside the measured 109..188 (request M)", first_band);
+    if (first_band < 1u || first_band > 219u) {
+        race_stop("the road's first band line outside 1..219, where the rows above take mode $09 (request M)", first_band);
     }
     race_build(rp);
     static race_bands bd;
     race_bands_read(&bd);
 
-    /* The rows: BG1's table and BG2's, which must give the same sky and horizon rows (BG2
-       hidden behind). */
+    /* The rows: BG1's table and BG2's. Above the first band BG2 shows inside window 2 (W12SEL
+       $C2), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0): drawn there from its own rows
+       (on SUBRAT and TOYGETA BG2's horizon scroll differs, $1556 against $1536; on the autopilot
+       race BG2 is BG1's copy; render_check.py 0 pixels, DECISIONS "The star-name track census"). */
     race_rows r1 = race_table(rd16(0x1E46u), 0x1536u, "BG1");
     race_rows r2 = race_table(rd16(0x1E48u), 0x1556u, "BG2");
-    if (r1.sky != r2.sky || r1.horizon != r2.horizon
-        || (r1.horizon > 0 && (rd16(r1.horizon_at) != rd16(r2.horizon_at)
-                               || rd16((uint16_t)(r1.horizon_at + 2u))
-                                      != rd16((uint16_t)(r2.horizon_at + 2u))))
-        || memcmp(rp->map[0], rp->map[2], RACE_MAP_SLICE_BYTES) != 0
-        || memcmp(rp->map[1], rp->map[3], RACE_MAP_SLICE_BYTES) != 0) {
-        race_stop("BG2 not a copy of BG1 on the sky and horizon rows: not measured", r1.horizon_at);
-    }
 
     /* The windows' table (HDMA 4). */
     static const uint8_t k_win_fixed[4] = {0x04u, 0xB7u, 0x8Au, 0xECu};
@@ -709,12 +706,19 @@ void race_screen_draw(uint32_t* fb) {
         }
         race_row row1 = {0, 0, false}, row2 = {0, 0, false};
         int wl = 1, wr = 0; /* window 1 (= window 2) on this row: BG2 shows inside, BG1 outside */
+        int sl = 1, sr = 0; /* above the first band: window 2, where BG2 shows behind BG1 */
+        race_row row2s = {0, 0, false};
         if (bg_row) {
             row1 = race_row_scroll(&r1, y, big, "BG1");
             uint16_t wa = (y < 112) ? (uint16_t)(win_a + 4u * (unsigned)(y - 4))
                                     : (uint16_t)(win_b + 4u * (unsigned)(y - 112));
             uint8_t w1l = rd8(wa), w1r = rd8((uint32_t)wa + 1u);
             uint8_t w2l = rd8((uint32_t)wa + 2u), w2r = rd8((uint32_t)wa + 3u);
+            if (!big) {
+                sl = w2l;
+                sr = w2r;
+                row2s = race_row_scroll(&r2, y, false, "BG2");
+            }
             if (w1l <= w1r) {
                 /* Measured on the road rows only, and always with window 2 the same span: BG1
                    masked and BG2 shown inside it; the colour window ((not W1) or W2) is then the
@@ -752,6 +756,16 @@ void race_screen_draw(uint32_t* fb) {
             int bp = -1;
             uint32_t bc = race_road_layer_pixel(rp, &bd, bg2 ? 1 : 0, bg2 ? &row2 : &row1,
                                                 big ? band : -1, x, back, &bp);
+            if (!big && bp < 1 && x >= sl && x <= sr) {
+                /* BG2 behind BG1 above the first band: in front of BG1 only where BG1 is of
+                   priority 0 (or see-through) and BG2 of 1, or BG1 see-through */
+                int bp2 = -1;
+                uint32_t bc2 = race_road_layer_pixel(rp, &bd, 1, &row2s, -1, x, back, &bp2);
+                if (bp2 > bp) {
+                    bc = bc2;
+                    bp = bp2;
+                }
+            }
             const race_obj_px* o = &objs[x];
             if (o->colour != 0u
                 && (o->prio == 3u || (o->prio == 2u && bp < 1) || (o->prio <= 1u && bp < 0))) {

@@ -2211,6 +2211,34 @@ paused states (steps 8310, 8340, 8370) and 2 fading ones (8402, 8410) with the r
 of 57,344 pixels off each (against `frame_(S+4).png`). So `race_screen.c` drops its pause stop;
 nothing new is drawn. Test `game_race_pause_quit` runs the movie past the quit with no stop.
 
+## The star-name track census (2026-12-01)
+
+The one-player race had been drawn through the port on one track (`$00`). The password screen's
+12 star names (`$8A:CDAB` XOR `$9A`: MERAK, ZOSMAR, SARIN, ALDERAM, KAJAM, LESATH, MIRAM, SUBRAT,
+TOYGETA, VEGA 5, NAOSPHEIN, KRAZ) each start the first track of a system. For each, a movie
+(`notes/movies/tools/star_census.py`: mkshop.sh's KRAZ prefix with the name typed, the tail
+shifted by the typing) and the bench's autopilot from the shop recorded (`star_record.sh`,
+firmware DSP-4) give a race; the port ran each about 6,300 frames past the shop.
+
+- **Before:** 8 of 12 raced with no stop; ALDERAM and KAJAM stopped on the road's first band
+  line (104/190: the guard allowed 109..188), SUBRAT and TOYGETA on "BG2 not a copy of BG1 on
+  the sky and horizon rows".
+- **The first band (request M's guard):** on the bench the 12 races show first bands 105..191
+  (`band_range.py`); render_check.py redrew 105 and 191 (ALDERAM steps 10571, 10727, 11870) at 0
+  pixels from the bench's per-line state. The rule above the first band is the race NMI's raster test
+  (decomp `src/race_frame.c`: the band IRQ and BG mode `$09` while the first line - 4 is above
+  `$D8`, else `$29`), the same for any line 1..219: the guard is now that range.
+- **BG2 above the first band:** window 2 covers the whole line there (W2 0..255) and BG2 shows
+  inside it (W12SEL `$C2`), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0). On track `$00` BG2
+  is BG1's copy, so it never showed; on SUBRAT and TOYGETA its horizon scroll differs (`$1556` =
+  `$FF98` against `$1536` = `$DF71`). render_check.py (which draws BG2 by the windows) redrew
+  SUBRAT steps 10500 and 12000 at 0 pixels. race_screen.c now draws BG2 there from its own rows
+  (its horizon tiles palette 7, the same colours) instead of requiring a copy; the 14 race
+  picture tests are unchanged.
+- **After:** all 12 race with no stop (tests `game_star_race_*`, local movies). Not compared
+  pixel by pixel through the port (the port's race is not the bench's from boot); the classes
+  were checked on the bench with render_check.py.
+
 ## A census of the gate movies through the port (2026-11-30)
 
 Every movie in the decomp's `tools/bench/movies` run plainly in the port (offset 150, to its

@@ -935,6 +935,20 @@ foreach(case "engine_item5;10206;10359" "engine_bought5;10500;10652")
     SKIP_RETURN_CODE 77
   )
 endforeach()
+# The star-name track census (notes/movies/stars, local: mkshop.sh's KRAZ prefix with each star
+# name typed, then the bench's autopilot recorded; DECISIONS "The star-name track census"): the
+# first track of each of the 12 systems races to about 6,300 frames past its shop with no stop.
+foreach(star MERAK ZOSMAR SARIN ALDERAM KAJAM LESATH MIRAM SUBRAT TOYGETA VEGA5 NAOSPHEIN KRAZ)
+  add_test(NAME game_star_race_${star}
+    COMMAND tg3000 --movie notes/movies/stars/${star}.txt --movie-offset 150 --fast --frames 14600
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_star_race_${star} PROPERTIES
+    FAIL_REGULAR_EXPRESSION "FATAL|unported"
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+    SKIP_RETURN_CODE 77
+  )
+endforeach()
 set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs game_picture_race_paused_from_boot
   game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
