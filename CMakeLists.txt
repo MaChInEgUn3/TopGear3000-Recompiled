@@ -838,8 +838,9 @@ set_tests_properties(game_race1_runs_title_demos PROPERTIES
 # (local file) and its driving inputs re-aligned to the race loop (from port 7800 the movie's
 # step is the port's frame + 271). The random state before the title's demo pick then equals
 # the bench's ($0110 = $2965/$EF30 at port 20031, bench step 20301), the pick is the bench's VS
-# race ($03DC = $2002), and since decomp 9b02d0e the VS demo runs. It is not left as on the bench
-# (request AI: with the held button the port runs the whole demo race blank, to about 29000).
+# race ($03DC = $2002), and since decomp 9b02d0e the VS demo runs; since 121b542 (request AI) the
+# held button leaves it as on the bench (port back at the menu by 20300). The movie's later presses
+# then fall elsewhere: the port does not reach the championship's race 2.
 # With no stop to frame 62000 (checked once); the test runs past the demo's start. (With the default pacing the pick differs: mode 1, $82:89B5, at port 20214.)
 add_test(NAME game_autopilot_runs_vs_demo
   COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/autopilot_60k.txt --movie-offset 150 --movie-offset-from 7800 271 --race-refresh-replay notes/race/race_refreshes.txt --fast --frames 21000
@@ -871,9 +872,9 @@ set_tests_properties(game_picture_ticker_after_race2 PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
 # The same movie with the default pacing: the title's demo pick is mode 1 (the random state after
-# the race is the port's own), and that demo runs; in it a car takes a track object
-# (track_object_money/count/random set the colour source $024A to $801E) and mode 1's NMI sends
-# the car's colours from $93:801E (request AF, decomp c41cc43): with no stop to 60000.
+# the race is the port's own). Until decomp 121b542 (request AI) that demo ran whole with X held
+# and a car took a track object ($93:801E, request AF); since then the held button ends it at
+# once, as on the console, and no movie reaches $93:801E (DECISIONS "Race pacing"). No stop to 60000.
 add_test(NAME game_autopilot_runs_mode1_demo
   COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/autopilot_60k.txt --movie-offset 150 --fast --frames 60000
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

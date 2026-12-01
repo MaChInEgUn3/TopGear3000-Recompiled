@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `19a0c85`; earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `285154e`; earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2210,6 +2210,24 @@ race. Measured on the bench (notes/race/probe/ppu_pause, local): `render_check.p
 paused states (steps 8310, 8340, 8370) and 2 fading ones (8402, 8410) with the race's rules, 0
 of 57,344 pixels off each (against `frame_(S+4).png`). So `race_screen.c` drops its pause stop;
 nothing new is drawn. Test `game_race_pause_quit` runs the movie past the quit with no stop.
+
+## Race pacing: the way-out test's hook (request AI, 2026-12-01)
+
+Decomp `121b542` calls `platform_frame_overrun()` right before the race loops' way-out test
+(race_frame_rest, mode1_frame_rest_at, vs_race_frame_body: `$0146` == 0 and `$014A`'s bits 8-11
+clear). On the console a step's non-taking NMIs run after the frame tail's write of `$0146`; the
+port runs a step's NMIs at its wait, before it. The fade steps per loop step are the same; the
+one effect lost is a finished fade's `$0146` cleared again after the tail rewrote it, so a demo
+left with a held button never ended (the console-paced autopilot ran the title's VS demo race
+blank to about port 29000; the bench leaves it 11 steps in). The port's hook runs no NMI (one
+would take the frame: `$00B8` is already set there, and every hand-over frame would shift) and
+does not step the fade: platform code writing one game word, only where nmi_race_tail's step
+cannot change the brightness: `$0146` non-zero and `$014A` == `$0148` clears `$0146`. A held
+button now ends a demo at most one loop step later than on the console (the VS demo: the port
+is back at the menu by 20300). Since then no movie takes a track object in mode 1: `$93:801E`
+(request AF) is kept from the decomp's code but no test reaches it (checked with it removed:
+autopilot_60k, race1, demo_mode1, two_race and the 12 star races run on). A lead, not chased:
+the same NMI ordering may be why the heads read pads a frame apart (RACE.md section 21).
 
 ## The star-name track census (2026-12-01)
 

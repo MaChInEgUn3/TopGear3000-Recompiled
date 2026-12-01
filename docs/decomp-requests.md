@@ -86,7 +86,9 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
-- **AI. A demo left with a held button never ends in C** (2026-12-01, decomp `19a0c85`).
+- **AI — DONE in decomp `121b542` (platform_frame_overrun before the loops' way-out test; the
+  port's: see DECISIONS "Race pacing"; the console-paced VS demo now ends by port 20300).**
+  **AI. A demo left with a held button never ends in C** (2026-12-01, decomp `19a0c85`).
   autopilot_60k.txt with the console's pacing (CMakeLists game_autopilot_runs_vs_demo) reaches the
   title's VS demo as the bench does (port ~20091 = bench 20362), but the bench leaves it 11 steps
   into its NMI (`$83:9721` at 20454, `$80:8807` at 20465) and the port runs the whole VS race blank

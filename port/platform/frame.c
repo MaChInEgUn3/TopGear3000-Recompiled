@@ -789,6 +789,20 @@ static int race_wait_refreshes(void) {
 
 static void refresh(void);
 
+/* Port request AI (decomp 121b542): the race loops' way-out test ($0146 == 0, $014A's bits 8-11
+   clear). On the console the step's non-taking NMIs run after the frame tail's write of $0146;
+   this port runs a step's NMIs at its wait, before that write. The fade steps per loop step are
+   the same either way; the one effect lost is a finished fade's $0146 cleared again after the
+   tail rewrote it (a demo left with a held button). So: no NMI here (one would take the frame
+   and shift every hand-over), and nmi_race_tail's step only in the state where it cannot change
+   the brightness: $014A already at $0148 clears $0146 (docs/DECISIONS.md, "Race pacing"). A
+   held-button demo ends at most one loop step later than on the console. */
+void platform_frame_overrun(void) {
+    if (rd16(0x0146u) != 0u && rd16(0x014Au) == rd16(0x0148u)) {
+        wr16(0x0146u, 0u);
+    }
+}
+
 void platform_wait_vblank(void) {
     if (g_split_active && SDL_GetCurrentThreadID() != g_task1_thread_id) {
         SDL_SignalSemaphore(g_sem_task1);
