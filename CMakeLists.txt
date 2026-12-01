@@ -918,15 +918,23 @@ set_tests_properties(game_picture_race_paused_from_boot PROPERTIES
 # The shop's engine list past level 3 (notes/movies/shop_engine_pw.txt, local: explore_pw.txt to
 # its shop, then each engine item shown and bought; docs/DECISIONS.md "A census of the gate
 # movies"): item 5 shown (port 10206 = bench frame_10359.png) and level 5 bought (port 10500 =
-# frame_10652.png), 0 pixels each; lines with more than 32 sprites there.
-foreach(case "engine_item5;10206;10359" "engine_bought5;10500;10652")
+# frame_10652.png), 0 pixels each; lines with more than 32 sprites there. The other lists the same
+# way (notes/movies/shop_{tires,gearbox,armor,boost}_pw.txt, local): each item shown and bought.
+foreach(case "engine_item5;10206;10359;shop_engine_pw;engine/frame_10359"
+             "engine_bought5;10500;10652;shop_engine_pw;engine/frame_10652"
+             "tires_list;10560;10700;shop_tires_pw;lists/tires_10700"
+             "gearbox_list;10560;10708;shop_gearbox_pw;lists/gearbox_10708"
+             "armor_list;10560;10712;shop_armor_pw;lists/armor_10712"
+             "boost_list;10560;10712;shop_boost_pw;lists/boost_10712")
   list(GET case 0 name)
   list(GET case 1 frame)
   list(GET case 2 picture)
+  list(GET case 3 movie)
+  list(GET case 4 ref)
   math(EXPR stop "${frame} + 1")
   add_test(NAME game_picture_shop_${name}
-    COMMAND tg3000 --movie notes/movies/shop_engine_pw.txt --movie-offset 150 --fast --frames ${stop}
-            --compare ${frame} notes/shop/engine/frame_${picture}.png
+    COMMAND tg3000 --movie notes/movies/${movie}.txt --movie-offset 150 --fast --frames ${stop}
+            --compare ${frame} notes/shop/${ref}.png
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   )
   set_tests_properties(game_picture_shop_${name} PROPERTIES

@@ -2297,7 +2297,12 @@ some lines: the race's first-32 rule now also applies in the shop; more than 34 
 show the same with either drop order or none, so no drop is applied (the stop removed: unmeasured,
 invisible in the one case seen). Seen, not chased: before the list opens (port 9702-9794) the
 panel's graph animation is a step ahead of the bench's (4-43 pixels).
-Recognising a picture now also needs the whole slice to equal this half's list at `$7F:0900`
+The other lists the same way (shop_tires/gearbox/armor/boost_pw.txt, local, explore_pw's
+password state): tires and gearbox opened no unknown picture; armor's bought `+$20A0/$240` and
+boost's bought `+$2880/$280` and `+$2B00/$280` found at object tile 256 in the bench's video
+memory. Every port picture after each list opens equals a bench picture (tests
+`game_picture_shop_{tires,gearbox,armor,boost}_list`); before, the panel's graph and the typed
+text's cursor colour cycle a step ahead of the bench's (up to 42 pixels). Recognising a picture now also needs the whole slice to equal this half's list at `$7F:0900`
 (`$8900`): equal bytes of another list's block (a blank stretch) no longer match. Past the shop,
 explore_pw.txt's port path races on the password's later track: hud_markers_put there wrote one
 word (three markers set), where the port knew only the four of none set. The markers are now

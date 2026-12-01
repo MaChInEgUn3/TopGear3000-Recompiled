@@ -181,11 +181,14 @@ static const shop_picture_slice g_shop_slices[] = {
     {ASSET_SHOP_LIST_ARMOR, 0x0C60u, 0x0340u, 342u},
     {ASSET_SHOP_LIST_ARMOR, 0x15A0u, 0x0240u, 256u},
     {ASSET_SHOP_LIST_ARMOR, 0x1B20u, 0x0240u, 256u},
+    {ASSET_SHOP_LIST_ARMOR, 0x20A0u, 0x0240u, 256u},  /* shop_armor_pw: tile 256 on the bench */
     {ASSET_SHOP_LIST_BOOST, 0x0000u, 0x0400u, 276u},
     {ASSET_SHOP_LIST_BOOST, 0x0400u, 0x0580u, 308u},
     {ASSET_SHOP_LIST_BOOST, 0x0980u, 0x0580u, 308u},
     {ASSET_SHOP_LIST_BOOST, 0x0F00u, 0x0580u, 308u},
     {ASSET_SHOP_LIST_BOOST, 0x2600u, 0x0280u, 256u},
+    {ASSET_SHOP_LIST_BOOST, 0x2880u, 0x0280u, 256u},  /* shop_boost_pw: tile 256 on the bench */
+    {ASSET_SHOP_LIST_BOOST, 0x2B00u, 0x0280u, 256u},  /* shop_boost_pw: tile 256 on the bench */
     /* Lists 6-8 (Jump, Attractor, Warp): the bench's upload queue in the port's movies
        notes/movies/shop_buy_*.txt (docs/DECISIONS.md, "Closing the unmeasured stops"): each
        item's picture (sent in two parts, $840 bytes and the rest) and, once bought, its level
