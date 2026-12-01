@@ -316,7 +316,14 @@ static int race_bg3_pixel(const uint16_t* map, const uint8_t* minimap, const uin
     } else if (tile >= RACE_MINIMAP_FIRST_TILE && tile < RACE_MINIMAP_FIRST_TILE + RACE_MINIMAP_TILES) {
         c = minimap[(tile - RACE_MINIMAP_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
     } else if (tile == RACE_TILE_LEFT_OVER) {
-        return -1;
+        /* never sent in the race: what the game last wrote there (video_left_over_157), when
+           known; otherwise not drawn */
+        const uint8_t* lb = NULL;
+        if (!video_left_over_157(&lb)) {
+            return -1;
+        }
+        unsigned bit = 7u - (unsigned)px;
+        c = (uint8_t)(((lb[py * 2] >> bit) & 1u) | (((lb[py * 2 + 1] >> bit) & 1u) << 1));
     } else {
         race_stop("a HUD tile never sent in the race", tile);
         return -1;

@@ -26,7 +26,6 @@ void video_set_window_logic_obj(uint8_t value) { (void)value; }
 void video_set_main_window_mask(uint8_t value) { (void)value; }
 void video_set_sub_window_mask(uint8_t value) { (void)value; }
 void video_set_screen_init(uint8_t value) { (void)value; }
-void video_set_vram_address(uint16_t word) { (void)word; }
 void video_set_bg_mode(uint8_t value) { (void)value; }
 void video_set_bg_map(int bg, uint8_t value) { (void)bg; (void)value; }
 void video_set_bg_tiles(int pair, uint8_t value) { (void)pair; (void)value; }

@@ -58,6 +58,9 @@ bool port_set_race_refreshes(int n);
 bool port_set_race_refresh_replay(const char* path);
 /* Print a summary of the currently loaded sound set (slots, sizes, total PCM samples). */
 void port_sound_print_set_summary(void);
+/* The race HUD's BG3 tile $157 (never sent in the race): true, with its 16 bytes as the game
+   last wrote them, when every write over it since the 64 KB clear was seen (video_events.c). */
+bool video_left_over_157(const uint8_t** bytes);
 /* Two-task split state: whether the split is active, and which task half (0=top, 1=bottom) is running. */
 bool port_split_active(void);
 int port_current_task_half(void);

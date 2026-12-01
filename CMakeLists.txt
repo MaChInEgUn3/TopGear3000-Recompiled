@@ -901,7 +901,20 @@ add_test(NAME game_infra_race_runs
 set_tests_properties(game_infra_race_runs PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
-set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs
+# The race from boot, paused (race_quit.txt): every pixel drawn, the HUD's tile $157 included
+# (what the game last wrote there: video_events.c; DECISIONS "The race HUD's left-over tile").
+# Against the bench's paused picture (notes/race/probe/ppu_pause, local): the backdrop differs (the
+# horizon accumulator counts NMIs: the console's longer load, DECISIONS "Race pacing"), so only
+# the drawn count is pinned.
+add_test(NAME game_picture_race_paused_from_boot
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race_quit.txt --movie-offset 150 --fast --frames 8181 --compare 8180 notes/race/probe/ppu_pause/frame_08314.png
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_race_paused_from_boot PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 8180 drawn race compared 57344 of 57344 pixels"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+)
+set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs game_picture_race_paused_from_boot
   game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

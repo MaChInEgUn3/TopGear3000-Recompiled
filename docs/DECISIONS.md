@@ -174,8 +174,9 @@ estamos fazendo com o DSP-4?".
     BGR555 colours to RGBA), in one file;
   - `port/video/assets.c`: a catalogue of named cartridge blocks, unpacked at start-up with the
     decomp's own `decompress` and recognised by content (hash) or ROM address when the game
-    uploads them; nothing is kept by video address (one exception since 2026-11-30: the
-    race's objects' drawings, "The race's objects drawn"); the game's "clear all graphics" (a 64 KB
+    uploads them; nothing is kept by video address (two exceptions since 2026-11-30: the
+    race's objects' drawings, "The race's objects drawn", and the race HUD's tile `$157`, "The
+    race HUD's left-over tile"); the game's "clear all graphics" (a 64 KB
     fill) unloads them;
   - `port/video/palette.c`: the screen's 256 colours as the game sets them (named palette blocks
     and the colours it writes one by one; the title card zeroes 48 colours its background
@@ -2225,17 +2226,31 @@ engine list's bought picture at `$30C0` (`$280` bytes, from tile 256 as the othe
 its item picture equals the bench's (explore_pw, port 11640 = bench `frame_11883.png` in that
 area; the rest differs by the purchases).
 
-## Open: the race HUD's black cells (BG3 tile `$157`, 2026-11-30)
+## The race HUD's left-over tile (2026-11-30)
 
-The race never sends BG3 tile `$157` (the markers' and unlit lights' cells); the port leaves its
-cells black (not drawn), which a player sees as two black boxes in the HUD (by the minimap and
-the speed). On the bench the tile is the clear's fill (`$8A:8E19` = 0: see-through) in all 47
-video dumps (races 1-3, the pause, mode 1). But it is not left over from the game's 64 KB clear:
-after the last clear the championship's uploads write over it (`$7F:8000` to `$5200`, `$1C00`
-bytes, port frame 3168, and `$7F:BD10` to `$5800`, `$600` bytes, frame 4340, in every movie), so
-a provenance-only rule never applies in play. Next: decide whether those uploads' bytes over
-`$5AB8-$5ABF` (zero on the bench) may be kept as one value for those 8 words (content kept by
-video address: a second exception for the veto list).
+The race never sends BG3 tile `$157` (the markers' and unlit lights' cells); the port left its
+cells black (not drawn), two black boxes a player saw in the HUD (by the minimap and the speed).
+On the bench the tile is zero (see-through) in all 47 video dumps (races 1-3, the pause, mode 1),
+but not because nothing wrote it: after the game's last 64 KB clear the championship's uploads
+write over it (`$7F:8000` to `$5200`, port frame 3168; `$7F:BD10` to `$5800`, frame 4340, its
+bytes there zero).
+
+- **Kept by video address (veto list: the second exception, after the race's objects).**
+  `video_events.c` keeps the tile's 16 bytes (words `$5AB8-$5ABF`) as the game last wrote them:
+  the clear's fill byte, or each upload's, fill's or word write's bytes over it, taken from the
+  source the write names, at the write. Unknown at boot, on a `--wram` start, after a partial
+  write over an unknown tile, and after a stream into video memory (`$2118/$2119`) that may reach
+  it: its start is a range from the address the game set (`video_set_vram_address`), moved on by
+  half to all of each stream's size. Unknown: not drawn (as before); known: drawn from those
+  bytes. Nothing else of video memory is kept.
+- **Checked:** race_quit.txt from boot, paused at port 8180: 57,344 of 57,344 pixels drawn
+  (before: 56,448); the HUD equals the bench's `frame_08314.png`; the 6,006 that differ are rows
+  115-170, the backdrop (the horizon accumulator `$00D4-$00D6` counts NMIs: the console's longer
+  load, RACE.md section 21, "Race pacing"; `$1536` = `$0092` against the bench's `$003D`): a
+  visible difference of every race from boot. autopilot_60k (console pacing) races 1 and 3: all
+  57,344 drawn. The 13 hand-over tests start from `--wram`: the tile stays unknown, counts
+  unchanged. The title's demo races are VS or mode 1 (not drawn), so no other path was seen.
+  Test `game_picture_race_paused_from_boot`.
 
 ## Open: one unexplained test crash (2026-11-30)
 
