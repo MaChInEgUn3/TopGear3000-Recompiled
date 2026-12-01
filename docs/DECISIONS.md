@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `285154e`; earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `2a2adcb`; earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2211,6 +2211,14 @@ paused states (steps 8310, 8340, 8370) and 2 fading ones (8402, 8410) with the r
 of 57,344 pixels off each (against `frame_(S+4).png`). So `race_screen.c` drops its pause stop;
 nothing new is drawn. Test `game_race_pause_quit` runs the movie past the quit with no stop.
 
+## Open: the RELAX code's mosaic (2026-12-01)
+
+Decomp `285154e` runs the password screen's RELAX code (`$8A:BD9D`): 9 steps of 6 frames with
+the mosaic register `$2106` = (x << 4) | `$0F`, x = 8 down to 0, then a fade. The port ignores
+the mosaic (`video_set_mosaic` in ignored.c), so for about 54 frames the screen shows without
+it, then fades as the original. password_relax.txt runs with no stop. Drawing it would be a
+screen effect for the veto list (the password screen's layers in blocks of x+1 pixels).
+
 ## Race pacing: the way-out test's hook (request AI, 2026-12-01)
 
 Decomp `121b542` calls `platform_frame_overrun()` right before the race loops' way-out test
@@ -2253,7 +2261,18 @@ firmware DSP-4) give a race; the port ran each about 6,300 frames past the shop.
   SUBRAT steps 10500 and 12000 at 0 pixels. race_screen.c now draws BG2 there from its own rows
   (its horizon tiles palette 7, the same colours) instead of requiring a copy; the 14 race
   picture tests are unchanged.
-- **After:** all 12 race with no stop (tests `game_star_race_*`, local movies). Not compared
+- **After:** all 12 race with no stop (tests `game_star_race_*`, local movies); their tracks
+  are 0, 3, 7, 11, 15, 20, 24, 28, 32, 35, 39 and 42 (`$0444`).
+- **All 47 tracks.** The game has 47 (0..46: the championship lists at `$8A:CAC4`, `$CADE`,
+  `$CB01` hold 25, 34 and 47 of them, by difficulty). The memory before the race with `$0444` and
+  `$047B` set to each (notes/race/tracks_poke, local) and X held from frame 100: every track
+  loads and draws 4,000 frames with no stop (tests `game_track_race_NN`). The car drives
+  straight, so each run covers the track's start, not a lap.
+- **The markers checked:** `notes/movies/engine_race.txt` (local: shop_engine_pw.txt, then the
+  bench's autopilot from 10500 recorded) races on the password's track with three markers set:
+  the marker cells (row 2, columns 23-26) equal the bench's picture (port 13900 against
+  `frame_14050.png`), 0 of 256 pixels. explore_pw.txt now runs to 29,000 with no stop (test
+  `game_explore_pw_runs`). Not compared
   pixel by pixel through the port (the port's race is not the bench's from boot); the classes
   were checked on the bench with render_check.py.
 
@@ -2309,8 +2328,8 @@ bytes there zero).
   (before: 56,448); the HUD equals the bench's `frame_08314.png`; the 6,006 that differ are rows
   115-170, the backdrop (the horizon accumulator `$00D4-$00D6` counts NMIs: the console's longer
   load, RACE.md section 21, "Race pacing"; `$1536` = `$0092` against the bench's `$003D`): a
-  visible difference of every race from boot. autopilot_60k (console pacing): race 1 and a later
-  one-player title demo race (port 35000: not the championship's race 3, request AI) all 57,344 drawn. The 13 hand-over tests start from `--wram`: the tile stays unknown, counts
+  visible difference of every race from boot. the 12 star-name races (from boot, through the
+  championship's screens): 57,344 of 57,344 drawn at their last frame each. The 13 hand-over tests start from `--wram`: the tile stays unknown, counts
   unchanged. The title's demo races are VS or mode 1 (not drawn), so no other path was seen.
   Test `game_picture_race_paused_from_boot`.
 

@@ -950,7 +950,37 @@ foreach(star MERAK ZOSMAR SARIN ALDERAM KAJAM LESATH MIRAM SUBRAT TOYGETA VEGA5 
     SKIP_RETURN_CODE 77
   )
 endforeach()
-set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs game_picture_race_paused_from_boot
+# Every track (0..46, the game's three championship lists at $8A:CAC4/$CADE/$CB01): the memory
+# before the race (notes/race/wram_before_race.bin) with the track words $0444/$047B set to it
+# (notes/race/tracks_poke, local), X held from frame 100: 4,000 frames drawn with no stop
+# (DECISIONS "The star-name track census").
+foreach(t RANGE 0 46)
+  if(t LESS 10)
+    set(tt "0${t}")
+  else()
+    set(tt "${t}")
+  endif()
+  add_test(NAME game_track_race_${tt}
+    COMMAND tg3000 --wram notes/race/tracks_poke/wram_track${tt}.bin --screen race --fast --frames 4000
+            --movie notes/race/tracks_poke/hold_x.txt
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_track_race_${tt} PROPERTIES
+    FAIL_REGULAR_EXPRESSION "FATAL|unported"
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+    SKIP_RETURN_CODE 77
+  )
+endforeach()
+# explore_pw.txt run plainly (offset 150): the port leaves the bench's path in the shop and races
+# on the password's later track with markers set (DECISIONS "A census of the gate movies"): no stop.
+add_test(NAME game_explore_pw_runs
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/explore_pw.txt --movie-offset 150 --fast --frames 29000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_explore_pw_runs PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+)
+set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_explore_pw_runs game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs game_picture_race_paused_from_boot
   game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
