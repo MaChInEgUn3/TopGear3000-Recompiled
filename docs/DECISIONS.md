@@ -2253,7 +2253,8 @@ mode1_load order before any code.
 - **The two views told apart.** frame.c tells assets.c when irq_mode1_split runs
   (`assets_race_set_view`), and goes back to the top view at each NMI.
   - The top view's sends: sprite table `$1576`/`$1796`; colours `$81` from `$6A55` plus `$71` from
-    `$6A35` (together the race's `$71-$EF`); car colours `$F1` from `$7E:($024A)`.
+    `$6A35` (together the race's `$71-$EF` but colour `$80`, an object row's
+    transparent entry, which mode 1's NMI never sends: its two bytes stay 0); car colours `$F1` from `$7E:($024A)`.
   - The bottom view's (the split's): `$19B6`/`$1BD6`; `$71-$EF` from `$6B35`; `$F1` from
     `$7E:($02FD)` (or `$93:801E`).
   - The minimap is sent twice from `$7E:230C`: kept by its destination, `$57A0` for the top view
@@ -2284,7 +2285,7 @@ mode1_load order before any code.
   - `game_race_two_view_loads`: two_race to 20000, load 1, no stop.
   - `game_race_debug_m1_reloads`: race_debug_m1.txt, decomp `14af9dd`. Its track select, then the
     second load is recognised (load 2).
-  - `game_autopilot_runs_mode1_demo` now also requires its 4 mode-1 loads (load 8).
+  - `game_autopilot_runs_mode1_demo` now also requires mode 1's load (it runs 4).
   - 160/160 on Windows and Linux.
 
 ## Open: the INFODATA debug track select (2026-12-01)

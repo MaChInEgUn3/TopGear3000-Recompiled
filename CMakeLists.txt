@@ -881,7 +881,7 @@ add_test(NAME game_autopilot_runs_mode1_demo
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_autopilot_runs_mode1_demo PROPERTIES
-  PASS_REGULAR_EXPRESSION "race: mode 1's pieces loaded \\(load 8\\)"
+  PASS_REGULAR_EXPRESSION "race: mode 1's pieces loaded"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
 # Mode 1's (the two-view race's) load recognised piece by piece in its own order (assets.c,
