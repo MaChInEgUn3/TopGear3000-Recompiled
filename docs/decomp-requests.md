@@ -86,6 +86,18 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
+- **AI. A demo left with a held button never ends in C** (2026-12-01, decomp `19a0c85`).
+  autopilot_60k.txt with the console's pacing (CMakeLists game_autopilot_runs_vs_demo) reaches the
+  title's VS demo as the bench does (port ~20091 = bench 20362), but the bench leaves it 11 steps
+  into its NMI (`$83:9721` at 20454, `$80:8807` at 20465) and the port runs the whole VS race blank
+  to about frame 29000. The movie holds X (`$000C` = `$0040`): vs_race_frame_tail's demo test
+  ("any button ends it", from the bytes, never run) writes `$0146` = `$FF80` on every frame;
+  nmi_race_tail's fade then clears it, but vs_race_frame_body's exit test (`$0146` == 0) runs
+  after the tail's next write with no NMI between, so it is never 0 there (port memory at 20100 to
+  28000: `$0146` = `$FF80`, `$014A` = 0, `$00B8` = 1). On the console the NMI lands inside the
+  body. race_frame_rest's and mode1_frame_start's demo ends have the same shape. Asked: where the
+  NMI lands relative to that test (as the fade waits got platform_wait_vblank), so a held button
+  ends the demo as on the bench.
 - **AH — DONE in decomp `64aa82f` (vs_car_shake_sprites; explore_buy.txt runs to its end in the
   port).** **AH. The VS race's own car with its +$31 set, `$82:BFB1` and its copies** (2026-11-30, decomp
   `7033ed3`). explore_buy.txt run plainly (offset 150) goes on past AG's pause (`015ebb8`) and

@@ -139,6 +139,9 @@ static void shop_build(void) {
         for (int i = 0; i < 5; ++i) {
             g_gens[i] = asset_generation(ids[i]);
         }
+        if (assets_shop_picture(SHOP_MAX_SLICE_ROWS) != NULL) {
+            shop_fatal("more item pictures in assets.c than SHOP_MAX_SLICE_ROWS", SHOP_MAX_SLICE_ROWS);
+        }
         g_built = true;
     }
 

@@ -2263,8 +2263,8 @@ bytes there zero).
   (before: 56,448); the HUD equals the bench's `frame_08314.png`; the 6,006 that differ are rows
   115-170, the backdrop (the horizon accumulator `$00D4-$00D6` counts NMIs: the console's longer
   load, RACE.md section 21, "Race pacing"; `$1536` = `$0092` against the bench's `$003D`): a
-  visible difference of every race from boot. autopilot_60k (console pacing) races 1 and 3: all
-  57,344 drawn. The 13 hand-over tests start from `--wram`: the tile stays unknown, counts
+  visible difference of every race from boot. autopilot_60k (console pacing): race 1 and a later
+  one-player title demo race (port 35000: not the championship's race 3, request AI) all 57,344 drawn. The 13 hand-over tests start from `--wram`: the tile stays unknown, counts
   unchanged. The title's demo races are VS or mode 1 (not drawn), so no other path was seen.
   Test `game_picture_race_paused_from_boot`.
 

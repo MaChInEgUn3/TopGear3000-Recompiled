@@ -838,9 +838,9 @@ set_tests_properties(game_race1_runs_title_demos PROPERTIES
 # (local file) and its driving inputs re-aligned to the race loop (from port 7800 the movie's
 # step is the port's frame + 271). The random state before the title's demo pick then equals
 # the bench's ($0110 = $2965/$EF30 at port 20031, bench step 20301), the pick is the bench's VS
-# race ($03DC = $2002), and since decomp 9b02d0e the VS demo runs and is left as on the bench
-# (the autopilot holds buttons). With no stop to frame 62000 (checked once); the test runs past
-# the demo's end. (With the default pacing the pick differs: mode 1, $82:89B5, at port 20214.)
+# race ($03DC = $2002), and since decomp 9b02d0e the VS demo runs. It is not left as on the bench
+# (request AI: with the held button the port runs the whole demo race blank, to about 29000).
+# With no stop to frame 62000 (checked once); the test runs past the demo's start. (With the default pacing the pick differs: mode 1, $82:89B5, at port 20214.)
 add_test(NAME game_autopilot_runs_vs_demo
   COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/autopilot_60k.txt --movie-offset 150 --movie-offset-from 7800 271 --race-refresh-replay notes/race/race_refreshes.txt --fast --frames 21000
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
