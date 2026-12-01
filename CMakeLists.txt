@@ -509,14 +509,15 @@ set_tests_properties(game_picture_shop_two_players PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 9040 picture hash dc05bfea35bc9405 brightness 15 drawn shop"
 )
 # The two-player ticker after the race, both halves lit (two_race.txt again, through the race to
-# its end): port 19580 = bench frame_19773.png, 0 pixels in each half (docs/DECISIONS.md, "The
-# two-player ticker").
+# its end): port 19330 = bench frame_19773.png, 0 pixels (docs/DECISIONS.md, "The two-player
+# ticker"; port 19580 until mode 1's race took the race pacing's 2 refreshes a step: the race
+# then ends 250 port frames earlier, the same picture).
 add_test(NAME game_picture_ticker_two_players
-  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 19581 --shot 19580 -
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 19331 --shot 19330 -
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_picture_ticker_two_players PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 19580 picture hash 1c8d9924019cb1c8 brightness 15 drawn ticker"
+  PASS_REGULAR_EXPRESSION "frame 19330 picture hash 1c8d9924019cb1c8 brightness 15 drawn ticker"
 )
 set_tests_properties(game_picture_ticker_two_players game_picture_racestart_kraz_moving game_picture_shop_two_players game_picture_racestart_kraz game_picture_racestart_vega5 game_picture_shop_jump game_picture_shop_attractor game_picture_shop_warp game_picture_shop_infrared_view game_picture_shop_infrared game_picture_champ_two_players PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
@@ -880,6 +881,28 @@ add_test(NAME game_autopilot_runs_mode1_demo
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_autopilot_runs_mode1_demo PROPERTIES
+  PASS_REGULAR_EXPRESSION "race: mode 1's pieces loaded \\(load 8\\)"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+)
+# Mode 1's (the two-view race's) load recognised piece by piece in its own order (assets.c,
+# race2_note_upload: font, HUD map halves from $8F:852E, road, dots, then the track's tiles; the
+# markers' run), then its NMIs' and the split's sends checked to the race's end (two_race.txt:
+# the race, the two-player ticker after it). race_debug_m1.txt (decomp 14af9dd): INFODATA, mode 1,
+# Select in the race: the track select, then the race again on the chosen track, a second load.
+add_test(NAME game_race_two_view_loads
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 20000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_two_view_loads PROPERTIES
+  PASS_REGULAR_EXPRESSION "race: mode 1's pieces loaded \\(load 1\\)"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|load 2"
+)
+add_test(NAME game_race_debug_m1_reloads
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race_debug_m1.txt --movie-offset 150 --fast --frames 20000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_debug_m1_reloads PROPERTIES
+  PASS_REGULAR_EXPRESSION "race: mode 1's pieces loaded \\(load 2\\)"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
 # race_quit.txt (decomp 5d5c653): race1.txt, Start in the race, then L and R: the pause draws as
@@ -989,7 +1012,7 @@ set_tests_properties(game_explore_pw_runs PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
 set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_explore_pw_runs game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs game_picture_race_paused_from_boot
-  game_autopilot_runs_vs_demo game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
+  game_autopilot_runs_vs_demo game_race_two_view_loads game_race_debug_m1_reloads game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )

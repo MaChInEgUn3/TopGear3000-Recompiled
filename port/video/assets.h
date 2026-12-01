@@ -87,6 +87,8 @@ typedef enum {
     ASSET_RACE_OBJ_TILES_B,
     ASSET_RACE_OBJ_TILES_C,
     ASSET_RACE_OBJ_DOTS,           /* $99:B3D5 unpacked: objects' tiles $0EE-$0FF (the minimap dots) */
+    ASSET_RACE_HUD_MAP_M1,         /* $8F:852E unpacked: mode 1's HUD map, 14 rows sent twice
+                                      (mode1_load: $7C00 the top view's, $7DC0 the bottom's) */
     ASSET_COUNT
 } asset_id;
 
@@ -320,15 +322,21 @@ const ticker_pieces* assets_ticker(void);
 #define RACE_COLOUR_BYTES 0x00FEu    /* colours $71..$EF */
 #define RACE_OAM_BYTES 0x0220u
 #define RACE_MARKER_WORDS 4u
+/* Mode 1 (the two-view race): player 2's HUD words (mode1_hud_draw: player 1's run is 52 like
+   the race's, the word at $1E94 first; player 2's 49 follow its strips). */
+#define RACE_HUD2_WORDS 49u
 /* The objects' drawings (the cars, the roadside objects, the minimap dots): the two object tile
    tables, video words $0000-$1FFF (OBSEL $00), as recognised uploads fill them; see
-   race_note_obj_upload in assets.c. Only this screen keeps anything by video address. */
-#define RACE_OBJ_WORDS 0x2000u
+   race_note_obj_upload in assets.c. Mode 1 adds the bottom view's second table, words
+   $2000-$2FFF (its OBSEL $08). Only this screen keeps anything by video address. */
+#define RACE_OBJ_WORDS 0x3000u
+#define RACE_OBJ_WORDS_ONE 0x2000u
 #define RACE_CAR_COLOUR_BYTES 0x001Eu /* colours $F1-$FF (the player's car) */
 
 typedef struct {
     uint32_t generation;   /* +1 at each race load seen */
-    int tile_set;          /* asset id of the track tile set the BG1/BG2 tiles came from */
+    int mode;              /* 1: the one-player race's load ($85:8377); 2: mode 1's ($85:8AF2) */
+    int tile_set;         /* asset id of the track tile set the BG1/BG2 tiles came from */
     uint16_t set_candidates; /* bit n: set n still matches every upload of the load so far */
     uint16_t tile_offset;  /* their offset in that unpacked set */
     uint16_t tile_count;   /* 4bpp tiles from BG tile $2FE on */
@@ -368,10 +376,38 @@ typedef struct {
     uint8_t obj_have[RACE_OBJ_WORDS]; /* 1: the word came from a recognised upload */
     bool has_car_colours;
     uint8_t car_colours[RACE_CAR_COLOUR_BYTES];
+    /* Mode 1 only (mode 2): the load's HUD map halves (the unpacked $8F:852E patched as the
+       race's, sent to $7C00 then $7DC0: hud_map's rows 0-13 and 14-27), player 2's markers, the
+       HUD's per-frame order, and the bottom view's pieces (its NMI sends and irq_mode1_split's,
+       told apart by assets_race_set_view). */
+    int hud_maps_sent;     /* 0..2 */
+    uint8_t marker_set2[4];/* $03C7-$03CA at the markers' run */
+    bool badge2;           /* $03D6: the badge's 4 words at $7F45 */
+    int hud_step;          /* 0: player 1's words due; 1/2: its strips; 3: player 2's words; 4/5 */
+    uint16_t hud2_pending_words[RACE_HUD2_WORDS];
+    bool has_hud2;
+    uint16_t hud2[RACE_HUD2_WORDS];
+    bool has_strips2;
+    uint8_t strip2[2][RACE_STRIP_BYTES];
+    bool has_minimap2;     /* the bottom view's copy ($5930) */
+    uint8_t minimap2[RACE_MINIMAP_BYTES];
+    uint8_t colour_parts;  /* the top's colours in two sends: bit 0 $71-$7F, bit 1 $81-$EF */
+    bool has_colours2;     /* the bottom view's $71-$EF ($7E:6B35) */
+    uint8_t colours2[RACE_COLOUR_BYTES];
+    bool has_oam2;         /* the bottom view's sprite table ($81:19B6 or $81:1BD6) */
+    uint8_t oam2[RACE_OAM_BYTES];
+    bool has_car_colours2; /* player 2's car, colours $F1-$FF from $7E:($02FD) or $93:801E */
+    uint8_t car_colours2[RACE_CAR_COLOUR_BYTES];
 } race_pieces;
 
 /* The race NMI is the vector ($0000 = JML $85:8377). */
 bool assets_race_vector(void);
+/* Mode 1's NMI is ($0000 = JML $85:8AF2): the two-view race (assets_race() then holds its
+   pieces, mode 2). */
+bool assets_race_two_view(void);
+/* Mode 1: the sends that follow are the top view's (0: the NMI's) or the bottom view's (1:
+   irq_mode1_split's); frame.c says so around the split. */
+void assets_race_set_view(int view);
 bool assets_race_loaded(void);
 const race_pieces* assets_race(void);
 /* The race HUD's named runs (video_note_hud_run): hud_markers_put's markers. */

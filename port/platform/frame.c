@@ -309,7 +309,7 @@ static void run_nmi_dispatch(void) {
         nmi_mode1_prologue();
         switch (sub) {
             case 0x8B05: nmi_mode1_tail(); break;
-            case 0x8B49: nmi_mode1_full(); run_mode1_irqs(); break;
+            case 0x8B49: assets_race_set_view(0); nmi_mode1_full(); run_mode1_irqs(); assets_race_set_view(0); break;
             default: {
                 char msg[128];
                 snprintf(msg, sizeof(msg), "unknown mode 1 NMI target 0x%04X", sub);
@@ -771,12 +771,24 @@ bool port_set_race_refresh_replay(const char* path) {
    over: race_frame_rest's own end test, $0146 = 0 and no brightness in $014A, still holds; no NMI
    runs between the rest and the next wait in the port) and race_track_start_tail's before step 1
    (the frame not requested). So step 1 takes 1 refresh in the port: the console's step 1 counts
-   from that frame wait, which the port cannot stretch. */
+   from that frame wait, which the port cannot stretch.
+   Mode 1 (the two-view race, vector $85:8AF2, $0008 = $8B49) likewise: its loop's first wait
+   (mode1_frame_wait, the top view requested) is the one the port reaches with the frame
+   requested; its first NMI takes both views, the others are the HUD's (nmi_mode1_full draws the
+   HUD only with its transfer budget untouched, so with 1 refresh a step it never would); the
+   second wait (mode1_frame_wait2) finds the bottom view already taken. Its pause and end are the
+   race's ($0026 bit 4; mode1_frame_rest_at's end test is race_frame_rest's). The replay file is
+   the one-player race's recording: mode 1 takes the setting. */
 static int race_wait_refreshes(void) {
-    if (!nmi_enabled || rd8(0x0000) != 0x5C || rd16(0x0001) != 0x8377 || rd8(0x0003) != 0x85
-        || rd16(0x0008) != 0x83CE || (rd16(0x00B8) & 0x0001) == 0 || (rd16(0x0026) & 0x0010) != 0
+    const bool one = rd16(0x0001) == 0x8377 && rd16(0x0008) == 0x83CE;
+    const bool two_view = rd16(0x0001) == 0x8AF2 && rd16(0x0008) == 0x8B49;
+    if (!nmi_enabled || rd8(0x0000) != 0x5C || rd8(0x0003) != 0x85 || (!one && !two_view)
+        || (rd16(0x00B8) & 0x0001) == 0 || (rd16(0x0026) & 0x0010) != 0
         || (rd16(0x0146) == 0 && (rd16(0x014A) & 0x0F00) == 0)) {
         return 1;
+    }
+    if (two_view) {
+        return g_race_refreshes;
     }
     if (g_rr_replay != NULL && g_rr_at < g_rr_len) {
         int n = g_rr_replay[g_rr_at++];
@@ -813,6 +825,7 @@ static void run_mode1_irqs(void) {
         } else if (h == 0x9405u && !split) {
             /* once a frame: the next one after it (its own $0036 on the load's first frames)
                would come at the next frame's line */
+            assets_race_set_view(1); /* its sends are the bottom view's */
             irq_mode1_split();
             split = true;
         } else if (h == 0x956Bu && split) {

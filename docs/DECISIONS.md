@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `bdd54f6`; earlier `2a2adcb`, earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `14af9dd`; earlier `bdd54f6`, earlier `2a2adcb`, earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -175,8 +175,8 @@ estamos fazendo com o DSP-4?".
   - `port/video/assets.c`: a catalogue of named cartridge blocks, unpacked at start-up with the
     decomp's own `decompress` and recognised by content (hash) or ROM address when the game
     uploads them; nothing is kept by video address (two exceptions since 2026-11-30: the
-    race's objects' drawings, "The race's objects drawn", and the race HUD's tile `$157`, "The
-    race HUD's left-over tile"); the game's "clear all graphics" (a 64 KB
+    race's objects' drawings, "The race's objects drawn", words `$0000-$1FFF`, `$0000-$2FFF` in
+    mode 1 since 2026-12-01, and the race HUD's tile `$157`, "The race HUD's left-over tile"); the game's "clear all graphics" (a 64 KB
     fill) unloads them;
   - `port/video/palette.c`: the screen's 256 colours as the game sets them (named palette blocks
     and the colours it writes one by one; the title card zeroes 48 colours its background
@@ -2221,6 +2221,71 @@ first frames its `$0036` names the split again: the next one belongs to the next
 the bottom view's band IRQs (`$956B`) while the game leaves a line set (`platform_set_irq_v` now
 kept). At no raster line: nothing of mode 1 is drawn yet. All 158 tests unchanged; two_race,
 two_quit, split_infra, demo_mode1 and race1 run with no stop.
+
+## Mode 1's pieces recognised; the race pacing in mode 1 (2026-12-01)
+
+Mode 1 (1 PLAYER SPLIT and the two-player race, vector `$85:8AF2`) is still not drawn. Its
+pieces are now recognised and checked the way the one-player race's are, so the drawing step can
+read them (`assets.c`, `race2_note_upload`; `assets_race()` with `mode` 2). Upload log of
+two_race.txt and race_debug_m1.txt (a logging build, not kept) confirmed the decomp's
+mode1_load order before any code.
+
+- **The load, in mode1_load's order** (not race_load's: the track's tiles come last): the font
+  (its note starts the load), the objects' tiles, the HUD map, track_backdrop_load's five
+  uploads, the two minimap copies from `$7E:217C` (not kept), the dots, then the track's tile set
+  and its four map slices.
+  - The HUD map is the unpacked `$8F:852E` (a new asset), 14 rows sent twice (`$7C00`, then
+    `$7DC0`: one per view).
+  - Each half is checked like the race's `$87:8B3D`, with the same two patches (the laps digit and
+    the minimap block).
+  - It is kept as the HUD map's rows 0-13 and 14-27.
+- **The markers: one run with no note.** mode1_hud_markers writes both players' markers: player
+  1's from `$0398`, then player 2's from `$03C7`, each with its badge when `$03A7`/`$03D6` is set.
+  - The run is the first after the load, and it is checked against game memory at its end (8 words
+    at a race's start).
+  - The decomp's note would let the port read them at the run's start, as for one player:
+    request AJ.
+  - "race: mode 1's pieces loaded (load N)" is printed at that point.
+- **The HUD: mode1_hud_draw.** Player 1's 52 words come first (the word at `$1E94`, then its
+  own), with its strips (`$7E:4E61`/`$4E7B`). Then come player 2's 49 words and its strips
+  (`$7E:4E95`/`$4EAF`); either pair is `$83:A5A4`/`$A5BE` while that player's message flashes.
+  They are taken in that order; anything else stops.
+- **The two views told apart.** frame.c tells assets.c when irq_mode1_split runs
+  (`assets_race_set_view`), and goes back to the top view at each NMI.
+  - The top view's sends: sprite table `$1576`/`$1796`; colours `$81` from `$6A55` plus `$71` from
+    `$6A35` (together the race's `$71-$EF`); car colours `$F1` from `$7E:($024A)`.
+  - The bottom view's (the split's): `$19B6`/`$1BD6`; `$71-$EF` from `$6B35`; `$F1` from
+    `$7E:($02FD)` (or `$93:801E`).
+  - The minimap is sent twice from `$7E:230C`: kept by its destination, `$57A0` for the top view
+    and `$5930` for the bottom.
+- **The objects' region grows to words `$0000-$2FFF` in mode 1** (the exception to "nothing kept
+  by video address", line 177). The bottom view's second table (OBSEL `$08`) uses the same
+  rules shifted by `$1000`:
+  - `$2000-$23FF` from the cartridge (player 2's car; its item at `$2380`);
+  - `$2400-$2FFF` from the unpacked objects (mode1_track_objects_stream2).
+  - In the one-player race the region stays `$0000-$1FFF`.
+- **The race pacing applies to mode 1** ("Race pacing" below; frame.c, `race_wait_refreshes`).
+  - Without it, mode 1 ran 1 refresh a step. nmi_mode1_full draws the HUD only when no view took
+    a transfer that frame, so the HUD never came.
+  - Now the loop's first wait (mode1_frame_wait, top view requested) takes N refreshes. The first
+    NMI takes both views; the others draw the HUD. The second wait finds the bottom view already
+    taken.
+  - Checked: `$1E9E` = 2 throughout two_race's race in the port.
+  - The one-player replay file is not used in mode 1.
+  - **Measured on the bench** (two_race.txt with the DSP-4 firmware,
+    notes/movies/tools/m1_refresh.py): the console takes 4 to 7 refreshes a step in mode 1, mean
+    4.86 (steps of 4: 465, of 5: 975, of 6: 230, of 7: 22; about 1706 steps over 8294 frames).
+    Neither 2 nor 3 is close to that in mode 1. An "original-like" value for mode 1 is left to
+    the owner.
+  - The race's length in frames hardly depends on N, because the motion scales by `$1E9E`.
+    two_race's race now ends 250 port frames earlier. The two-player ticker's picture is unchanged
+    (port 19330 = bench frame_19773, 0 pixels; test re-pinned from 19580).
+- **Tests.**
+  - `game_race_two_view_loads`: two_race to 20000, load 1, no stop.
+  - `game_race_debug_m1_reloads`: race_debug_m1.txt, decomp `14af9dd`. Its track select, then the
+    second load is recognised (load 2).
+  - `game_autopilot_runs_mode1_demo` now also requires its 4 mode-1 loads (load 8).
+  - 160/160 on Windows and Linux.
 
 ## Open: the INFODATA debug track select (2026-12-01)
 

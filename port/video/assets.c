@@ -105,6 +105,7 @@ static asset_entry g_assets[ASSET_COUNT] = {
     [ASSET_RACE_OBJ_TILES_B] = {"RACE_OBJ_TILES_B", 0x9CA04Fu, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_RACE_OBJ_TILES_C] = {"RACE_OBJ_TILES_C", 0x9C9093u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_RACE_OBJ_DOTS] = {"RACE_OBJ_DOTS", 0x99B3D5u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_RACE_HUD_MAP_M1] = {"RACE_HUD_MAP_M1", 0x8F852Eu, ASSET_KIND_MAP_16, ROLE_NONE, 0, NULL, 0, 0, 0},
 };
 
 /* The race's roadside objects' and cars' drawings (track_setup_load, $82:A7F9): each object kind
@@ -622,7 +623,26 @@ void assets_note_stream(uint32_t src, uint32_t size) {
 
 /* The sprite table the NMI sends ($81:0900, $220 bytes), kept while the pre-race screen's
    pieces are in. */
+static void race_fatal(const char* what, unsigned v);
+static int g_race_view; /* mode 1: 0 the top view's sends, 1 the bottom view's (the split's) */
+
 void assets_note_oam(uint32_t src, uint32_t size) {
+    /* Mode 1: the top view's table as its NMI sends it ($81:1576 or $81:1796 by $00B4), the
+       bottom view's as irq_mode1_split does ($81:19B6 or $81:1BD6 by $00B6). */
+    if (assets_race_two_view() && g_race.mode == 2 && assets_race_loaded() && size == RACE_OAM_BYTES) {
+        const bool top = g_race_view == 0 && (src == 0x811576u || src == 0x811796u);
+        const bool bottom = g_race_view == 1 && (src == 0x8119B6u || src == 0x811BD6u);
+        if (!top && !bottom) {
+            race_fatal("mode 1: a sprite table not sent as measured: source", src);
+        }
+        memcpy(top ? g_race.oam : g_race.oam2, &g_ram[src & 0xFFFFu], RACE_OAM_BYTES);
+        if (top) {
+            g_race.has_oam = true;
+        } else {
+            g_race.has_oam2 = true;
+        }
+        return;
+    }
     /* The race: the sprite table nmi_race_full sends ($81:1576 or $81:1796 by $00B4). */
     if (assets_race_vector() && assets_race_loaded() && size == RACE_OAM_BYTES
         && (src == 0x811576u || src == 0x811796u)) {
@@ -742,9 +762,18 @@ void assets_note_source(uint32_t rom) {
     if (rom == 0x8F85F5u && assets_race_vector() && g_race.maps_sent == 4 && !g_race.has_font) {
         g_race.font_noted = true;
     }
+    /* Mode 1's load starts with it (mode1_load: the track's tiles come last): the last race's
+       pieces go. */
+    if (rom == 0x8F85F5u && assets_race_two_view()) {
+        memset(&g_race, 0, sizeof(g_race));
+        g_race.generation = ++g_race_generation;
+        g_race.mode = 2;
+        g_race.font_noted = true;
+    }
     /* The race load's objects' tiles and the minimap dots: their uploads follow
        (assets_note_upload_at). */
-    if (assets_race_vector() && g_race.tile_set != 0) {
+    if ((assets_race_vector() && g_race.tile_set != 0)
+        || (assets_race_two_view() && g_race.mode == 2 && g_race.has_font)) {
         g_race.obj_noted = (rom == 0x9D9F2Au) ? ASSET_RACE_OBJ_TILES
                          : (rom == 0x9CA04Fu) ? ASSET_RACE_OBJ_TILES_B
                          : (rom == 0x9C9093u) ? ASSET_RACE_OBJ_TILES_C
@@ -1045,9 +1074,31 @@ static bool capture_champ_piece(uint32_t src, uint32_t size) {
 
 /* ---- The one-player race (assets.h, race_pieces) ---- */
 
+/* Which race's NMI the vector names: 1 the one-player race's ($85:8377), 2 mode 1's ($85:8AF2,
+   the two-view race), 0 neither. */
+static int race_vec(void) {
+    if (g_ram[0x0000u] != 0x5Cu || g_ram[0x0003u] != 0x85u) {
+        return 0;
+    }
+    if (g_ram[0x0001u] == 0x77u && g_ram[0x0002u] == 0x83u) {
+        return 1;
+    }
+    if (g_ram[0x0001u] == 0xF2u && g_ram[0x0002u] == 0x8Au) {
+        return 2;
+    }
+    return 0;
+}
+
 bool assets_race_vector(void) {
-    return g_ram[0x0000u] == 0x5Cu && g_ram[0x0001u] == 0x77u && g_ram[0x0002u] == 0x83u
-        && g_ram[0x0003u] == 0x85u;
+    return race_vec() == 1;
+}
+
+bool assets_race_two_view(void) {
+    return race_vec() == 2;
+}
+
+void assets_race_set_view(int view) {
+    g_race_view = view;
 }
 
 static void race_fatal(const char* what, unsigned v) {
@@ -1059,8 +1110,9 @@ static void race_fatal(const char* what, unsigned v) {
 /* The track's tile set made planar (tiles_planar_upload_5fe0): an upload from $7F whose pixels
    equal the 9 unpacked sets' (packed, two pixels a byte) at the same offset. More than one set
    can match (KRAZ, track $2A: one tile at $420, the same in sets 0 and 6), so every matching set
-   stays a candidate and the map slices after it narrow them (race_note_upload). */
-static bool race_match_tile_set(uint16_t addr, uint32_t size) {
+   stays a candidate and the map slices after it narrow them (race_note_upload). `fresh`: the
+   one-player load starts here (the last race's pieces go); mode 1's started at its font. */
+static bool race_match_tile_set(uint16_t addr, uint32_t size, bool fresh) {
     static uint8_t sent[0x2000u * 2u];
     static uint8_t want[0x2000u * 2u];
     if ((size & 0x1Fu) != 0u || size == 0u || size > 0x2000u || (addr & 0x1Fu) != 0u) {
@@ -1086,8 +1138,11 @@ static bool race_match_tile_set(uint16_t addr, uint32_t size) {
     if (candidates == 0u) {
         return false;
     }
-    memset(&g_race, 0, sizeof(g_race));
-    g_race.generation = ++g_race_generation;
+    if (fresh) {
+        memset(&g_race, 0, sizeof(g_race));
+        g_race.generation = ++g_race_generation;
+        g_race.mode = 1;
+    }
     g_race.tile_set = first;
     g_race.set_candidates = candidates;
     g_race.tile_offset = addr;
@@ -1141,27 +1196,11 @@ static bool race_note_road(uint32_t src, uint32_t size) {
     return true;
 }
 
-static bool race_note_upload(uint32_t src, uint32_t size) {
-    if (!assets_race_vector()) {
-        /* Not in a race (an upload under another screen's NMI): the last race's pieces go. */
-        if (g_race.tile_set != 0) {
-            memset(&g_race, 0, sizeof(g_race));
-        }
-        return false;
-    }
-    uint32_t wi = 0;
-    const bool wram = bus_wram(src, &wi);
+/* track_tiles_load's four uploads after the tile set: the map slices, in its order; each keeps
+   the candidate sets it matches. */
+static bool race_note_map_slice(uint32_t src, uint32_t size) {
     const uint16_t addr = (uint16_t)(src & 0xFFFFu);
-    if (g_race.tile_set == 0) {
-        /* A race's load starts with its track's tile set (track_tiles_load's first upload). */
-        if ((src >> 16) == 0x7Fu && (uint32_t)addr + size <= 0x10000u) {
-            return race_match_tile_set(addr, size);
-        }
-        return false;
-    }
-    if (g_race.maps_sent < 4) {
-        /* track_tiles_load's next four uploads: the map slices, in its order; each keeps the
-           candidate sets it matches. */
+    {
         if ((src >> 16) != 0x7Fu || size != RACE_MAP_SLICE_BYTES) {
             race_fatal("the track's map rows not sent as measured: $7F upload of size", size);
         }
@@ -1191,29 +1230,167 @@ static bool race_note_upload(uint32_t src, uint32_t size) {
         g_race.maps_sent++;
         return true;
     }
-    if (g_race.font_noted && !g_race.has_font) {
-        g_race.font_noted = false;
-        if (src != 0x7F0000u || size != g_assets[ASSET_RACE_HUD_FONT].size
-            || fnv1a_32(&g_ram[0x10000u], size) != g_assets[ASSET_RACE_HUD_FONT].hash) {
-            race_fatal("the HUD font $8F:85F5 not sent as unpacked: size", size);
+}
+
+/* The HUD font sent from $7F:0000 after its note: the unpacked $8F:85F5. */
+static void race_note_font(uint32_t src, uint32_t size) {
+    g_race.font_noted = false;
+    if (src != 0x7F0000u || size != g_assets[ASSET_RACE_HUD_FONT].size
+        || fnv1a_32(&g_ram[0x10000u], size) != g_assets[ASSET_RACE_HUD_FONT].hash) {
+        race_fatal("the HUD font $8F:85F5 not sent as unpacked: size", size);
+    }
+    g_race.has_font = true;
+}
+
+/* An unpacked HUD map block as sent from $7F:0000, `words` of it from word 0: all but the
+   load's patches (the laps-total digit at word $3C, the minimap's 5x5 block at rows 4-8,
+   columns 24-28: race_load's and mode1_load's) checked against the block. */
+static void race_check_hud_map(int asset, uint32_t words, const char* what) {
+    const asset_entry* a = &g_assets[asset];
+    if (a->data == NULL || a->size < 2u * words) {
+        race_fatal("the HUD map block is short", a->data == NULL ? 0u : (unsigned)a->size);
+    }
+    for (unsigned w = 0; w < words; ++w) {
+        unsigned r = w / 32u, c = w % 32u;
+        bool patched = (w == 0x3Cu) || (r >= 4u && r <= 8u && c >= 24u && c <= 28u);
+        if (!patched && memcmp(&g_ram[0x10000u + 2u * w], &a->data[2u * w], 2u) != 0) {
+            race_fatal(what, w);
         }
-        g_race.has_font = true;
+    }
+}
+
+static bool race_note_road(uint32_t src, uint32_t size);
+
+/* Mode 1's load (mode1_load, after its font's note: notes/race/MODE1.md), in its order: the font;
+   the objects' tiles (assets_note_upload_at); the HUD map's two halves (the unpacked $8F:852E,
+   14 rows, patched as the race's, to $7C00 then $7DC0); track_backdrop_load's five; the two
+   minimap copies from $7E:217C (not kept: the NMIs send the minimap); the dots
+   (assets_note_upload_at); then track_tiles_load (the tile set, its four map slices). Then the
+   markers' run (race_word_run_done). After it, as the NMIs and the split send them: the HUD's two
+   players (52 words and two strips, 49 words and two strips), the colours, the sprite tables.
+   Anything else stops. */
+static bool race2_note_upload(uint32_t src, uint32_t size) {
+    if (g_race.mode != 2) {
+        return false; /* before its font's note (the screen's image) */
+    }
+    uint32_t wi = 0;
+    const bool wram = bus_wram(src, &wi);
+    const uint16_t addr = (uint16_t)(src & 0xFFFFu);
+    if (!g_race.has_font) {
+        if (!g_race.font_noted) {
+            race_fatal("mode 1's load: an upload before its font: source", src);
+        }
+        race_note_font(src, size);
+        return true;
+    }
+    if (g_race.hud_maps_sent < 2) {
+        if (src != 0x7F0000u || size != RACE_HUD_MAP_BYTES / 2u) {
+            race_fatal("mode 1's load: not its HUD map half after the font: size", size);
+        }
+        race_check_hud_map(ASSET_RACE_HUD_MAP_M1, RACE_HUD_MAP_BYTES / 4u,
+                           "mode 1's HUD map sent differs from $8F:852E at word");
+        memcpy(&g_race.hud_map[g_race.hud_maps_sent * (RACE_HUD_MAP_BYTES / 2u)], &g_ram[0x10000u],
+               RACE_HUD_MAP_BYTES / 2u);
+        if (++g_race.hud_maps_sent == 2) {
+            g_race.has_hud_map = true;
+        }
+        return true;
+    }
+    if (g_race.road_sent < 5) {
+        return race_note_road(src, size);
+    }
+    if (g_race.tile_set == 0) {
+        if (src == 0x7E217Cu && size == RACE_MINIMAP_BYTES) {
+            return true;
+        }
+        if ((src >> 16) == 0x7Fu && (uint32_t)addr + size <= 0x10000u
+            && race_match_tile_set(addr, size, false)) {
+            return true;
+        }
+        race_fatal("mode 1's load: not its track's tile set after the road: source", src);
+    }
+    if (g_race.maps_sent < 4) {
+        return race_note_map_slice(src, size);
+    }
+    if (!g_race.has_markers) {
+        race_fatal("mode 1's load: an upload before its markers: source", src);
+    }
+    /* mode1_hud_draw: player 1's strips ($7E:4E61/$4E7B), player 2's ($7E:4E95/$4EAF), each
+       pair $83:A5A4/$A5BE while that player's message flashes; each after its words. */
+    const int step = g_race.hud_step;
+    if (size == RACE_STRIP_BYTES && (step == 1 || step == 4)
+        && (src == (step == 1 ? 0x7E4E61u : 0x7E4E95u) || src == 0x83A5A4u)) {
+        uint8_t* dst = (step == 1) ? g_race.strip[0] : g_race.strip2[0];
+        for (uint32_t k = 0; k < RACE_STRIP_BYTES; ++k) {
+            dst[k] = wram ? g_ram[wi + k] : rom8(src + k);
+        }
+        if (step == 1) {
+            memcpy(g_race.hud, g_race.hud_pending_words, sizeof(g_race.hud));
+            g_race.has_hud = true;
+        } else {
+            memcpy(g_race.hud2, g_race.hud2_pending_words, sizeof(g_race.hud2));
+            g_race.has_hud2 = true;
+        }
+        g_race.hud_step = step + 1;
+        return true;
+    }
+    if (size == RACE_STRIP_BYTES && (step == 2 || step == 5)
+        && (src == (step == 2 ? 0x7E4E7Bu : 0x7E4EAFu) || src == 0x83A5BEu)) {
+        uint8_t* dst = (step == 2) ? g_race.strip[1] : g_race.strip2[1];
+        for (uint32_t k = 0; k < RACE_STRIP_BYTES; ++k) {
+            dst[k] = wram ? g_ram[wi + k] : rom8(src + k);
+        }
+        if (step == 2) {
+            g_race.has_strips = true;
+            g_race.hud_step = 3;
+        } else {
+            g_race.has_strips2 = true;
+            g_race.hud_step = 0;
+        }
+        return true;
+    }
+    if (step != 0) {
+        race_fatal("mode 1's HUD: its runs and strips not in their order: source", src);
+    }
+    return false;
+}
+
+static bool race_note_upload(uint32_t src, uint32_t size) {
+    const int vec = race_vec();
+    if (vec == 0 || (g_race.mode != 0 && g_race.mode != vec)) {
+        /* Not in a race (an upload under another screen's NMI), or the other race's: the last
+           race's pieces go. */
+        if (g_race.mode != 0) {
+            memset(&g_race, 0, sizeof(g_race));
+        }
+        if (vec == 0) {
+            return false;
+        }
+    }
+    if (vec == 2) {
+        return race2_note_upload(src, size);
+    }
+    uint32_t wi = 0;
+    const bool wram = bus_wram(src, &wi);
+    const uint16_t addr = (uint16_t)(src & 0xFFFFu);
+    if (g_race.tile_set == 0) {
+        /* A race's load starts with its track's tile set (track_tiles_load's first upload). */
+        if ((src >> 16) == 0x7Fu && (uint32_t)addr + size <= 0x10000u) {
+            return race_match_tile_set(addr, size, true);
+        }
+        return false;
+    }
+    if (g_race.maps_sent < 4) {
+        return race_note_map_slice(src, size);
+    }
+    if (g_race.font_noted && !g_race.has_font) {
+        race_note_font(src, size);
         return true;
     }
     if (g_race.has_font && !g_race.has_hud_map && src == 0x7F0000u && size == RACE_HUD_MAP_BYTES) {
-        /* The unpacked $87:8B3D, patched by race_load (the laps-total digit at word $3C, the
-           minimap's 5x5 block at rows 4-8, columns 24-28): every other word checked. */
-        const asset_entry* a = &g_assets[ASSET_RACE_HUD_MAP];
-        if (a->size < RACE_HUD_MAP_BYTES) {
-            race_fatal("the HUD map block is short", (unsigned)a->size);
-        }
-        for (unsigned w = 0; w < RACE_HUD_MAP_BYTES / 2u; ++w) {
-            unsigned r = w / 32u, c = w % 32u;
-            bool patched = (w == 0x3Cu) || (r >= 4u && r <= 8u && c >= 24u && c <= 28u);
-            if (!patched && memcmp(&g_ram[0x10000u + 2u * w], &a->data[2u * w], 2u) != 0) {
-                race_fatal("the HUD map sent differs from $87:8B3D at word", w);
-            }
-        }
+        /* The unpacked $87:8B3D, patched by race_load. */
+        race_check_hud_map(ASSET_RACE_HUD_MAP, RACE_HUD_MAP_BYTES / 2u,
+                           "the HUD map sent differs from $87:8B3D at word");
         memcpy(g_race.hud_map, &g_ram[0x10000u], RACE_HUD_MAP_BYTES);
         g_race.has_hud_map = true;
         return true;
@@ -1289,14 +1466,76 @@ void assets_note_hud_run(uint8_t run, uint16_t vram_word) {
 /* A finished run of video_write_vram_word calls while a race is loaded: the markers' words
    (announced by hud_markers_put's note) or race_hud_draw's 52 (taken when its strip follows).
    Nothing else in the race writes words (decomp 17dab56). */
+/* Mode 1's runs: first, once, mode1_hud_markers' (no note: hud_markers_at for player 1, then
+   player 2, each a $0157 for every clear marker byte, $0398-$039B / $03C7-$03CA, then its
+   badge's 4 words from $83:A4FC when $03A7 / $03D6 is set), checked against game memory at the
+   run's end; then mode1_hud_draw's, each followed by its strips (race2_note_upload): player 1's
+   52 words, player 2's 49. */
+static void race2_word_run_done(size_t n, const uint16_t* w) {
+    if (g_race.maps_sent != 4) {
+        race_fatal("mode 1's load: a run of video words before its track's tiles: words", (unsigned)n);
+    }
+    if (!g_race.has_markers) {
+        static const uint16_t flags[2] = {0x0398u, 0x03C7u};
+        static const uint16_t badge[2] = {0x03A7u, 0x03D6u};
+        size_t at = 0;
+        bool ok = n <= RACE_HUD_WORDS;
+        for (unsigned p = 0; p < 2u && ok; ++p) {
+            uint8_t* set = (p == 0u) ? g_race.marker_set : g_race.marker_set2;
+            for (unsigned k = 0; k < 4u; ++k) {
+                set[k] = g_ram[flags[p] + k];
+                if (set[k] == 0u) {
+                    ok = ok && at < n && w[at++] == 0x0157u;
+                }
+            }
+            const bool b = g_ram[badge[p]] != 0u;
+            if (p == 0u) {
+                g_race.badge = b;
+            } else {
+                g_race.badge2 = b;
+            }
+            for (unsigned k = 0; k < 4u && b; ++k) {
+                const uint16_t want = bus_rd16(0x83A4FCu + 2u * k);
+                if (p == 0u) {
+                    g_race.badge_words[k] = want;
+                }
+                ok = ok && at < n && w[at++] == want;
+            }
+        }
+        if (!ok || at != n) {
+            race_fatal("mode 1's markers' words not as game memory says: words", (unsigned)n);
+        }
+        g_race.has_markers = true;
+        printf("race: mode 1's pieces loaded (load %u)\n", (unsigned)g_race.generation);
+        fflush(stdout);
+        return;
+    }
+    if (n == RACE_HUD_WORDS && g_race.hud_step == 0) {
+        memcpy(g_race.hud_pending_words, w, RACE_HUD_WORDS * sizeof(uint16_t));
+        g_race.hud_step = 1;
+        return;
+    }
+    if (n == RACE_HUD2_WORDS && g_race.hud_step == 3) {
+        memcpy(g_race.hud2_pending_words, w, RACE_HUD2_WORDS * sizeof(uint16_t));
+        g_race.hud_step = 4;
+        return;
+    }
+    race_fatal("mode 1: a run of video words not measured: words", (unsigned)n);
+}
+
 static void race_word_run_done(void) {
-    if (!assets_race_vector() || !g_race.has_hud_map) {
+    const int vec = race_vec();
+    if (vec == 0 || g_race.mode != vec || !g_race.has_hud_map) {
         return;
     }
     size_t n = g_word_run_words;
     uint16_t w[RACE_HUD_WORDS];
     for (size_t k = 0; k < n && k < RACE_HUD_WORDS; ++k) {
         w[k] = (uint16_t)(g_word_run_buf[2u * k] | ((uint16_t)g_word_run_buf[2u * k + 1u] << 8));
+    }
+    if (vec == 2) {
+        race2_word_run_done(n, w);
+        return;
     }
     if (g_race.marker_words_due > 0) {
         bool ok = n == (size_t)g_race.marker_words_due;
@@ -1348,13 +1587,35 @@ static void race_obj_fatal(const char* what, uint16_t vram_word, uint32_t src, u
      $89 and $8F; $9E's at $1380);
    - words $1400-$1FFF: from $7F, inside one object block the load unpacked (the game allocates
      these slots), its bytes that block's.
+   Mode 1 (the two-view race) adds the bottom view's table, words $2000-$2FFF (its OBSEL $08), by
+   the same rules $1000 on: $2000-$23FF from the cartridge (player 2's car; $9E's item at $2380),
+   $2400-$2FFF from the unpacked objects (mode1_track_objects_stream2: the same slots + $1000).
+   It also sends the minimap twice ($7E:230C: $57A0 the top view's, $5930 the bottom's), kept
+   by view.
    Anything else sent there stops. */
 bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
-    if (vram_word >= RACE_OBJ_WORDS || !assets_race_vector() || g_race.tile_set == 0) {
+    const int vec = race_vec();
+    if (vec == 0 || g_race.mode != vec || (vec == 1 && g_race.tile_set == 0)
+        || (vec == 2 && !g_race.has_font)) {
+        return false;
+    }
+    if (vec == 2 && src == 0x7E230Cu && size == RACE_MINIMAP_BYTES && assets_race_loaded()
+        && (vram_word == 0x57A0u || vram_word == 0x5930u)) {
+        const bool bottom = vram_word == 0x5930u;
+        memcpy(bottom ? g_race.minimap2 : g_race.minimap, &g_ram[0x230Cu], RACE_MINIMAP_BYTES);
+        if (bottom) {
+            g_race.has_minimap2 = true;
+        } else {
+            g_race.has_minimap = true;
+        }
+        return true;
+    }
+    const uint32_t limit = (vec == 2) ? RACE_OBJ_WORDS : RACE_OBJ_WORDS_ONE;
+    if (vram_word >= limit) {
         return false;
     }
     const uint32_t end = (uint32_t)vram_word + size / 2u;
-    if ((size & 1u) != 0u || size == 0u || end > RACE_OBJ_WORDS) {
+    if ((size & 1u) != 0u || size == 0u || end > limit) {
         race_obj_fatal("an objects' drawing upload of a size not measured", vram_word, src, size);
     }
     const uint8_t bank = (uint8_t)(src >> 16);
@@ -1370,12 +1631,15 @@ bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
             race_obj_fatal("an announced objects' drawing not sent as unpacked", vram_word, src, size);
         }
         memcpy(dst, e->data, size);
-    } else if (vram_word >= 0x1000u && end <= 0x1400u && bank >= 0x80u && bank != 0xFEu
+    } else if (((vram_word >= 0x1000u && end <= 0x1400u)
+                || (vec == 2 && vram_word >= 0x2000u && end <= 0x2400u))
+               && bank >= 0x80u && bank != 0xFEu
                && bank != 0xFFu && (a & 0x8000u) != 0u && ((uint32_t)a + size) <= 0x10000u) {
         for (uint32_t k = 0; k < size; ++k) {
             dst[k] = rom8(src + k);
         }
-    } else if (vram_word >= 0x1400u && bank == 0x7Fu) {
+    } else if (((vram_word >= 0x1400u && end <= 0x2000u) || (vec == 2 && vram_word >= 0x2400u))
+               && bank == 0x7Fu) {
         bool found = false;
         for (int k = 0; k < g_race_obj_block_count && !found; ++k) {
             const race_obj_block* b = &g_race_obj_blocks[k];
@@ -1462,7 +1726,58 @@ void assets_note_upload(uint32_t src, uint32_t size) {
 
 /* The shop: each half's 256 colours as the frame code sends them ($81:0500 task 1's, $81:0700
    task 2's, 512 bytes from colour 0). */
+/* A car's colours $F1-$FF as sent: from $7E:(from), or from $93:801E (bit 15 set: the car taking
+   a track object; the one ROM source the game writes there). */
+static void race_take_car_colours(uint16_t from, uint32_t src, uint8_t* dst, const char* what) {
+    if (from == 0x801Eu && src == 0x93801Eu) {
+        for (uint32_t k = 0; k < RACE_CAR_COLOUR_BYTES; ++k) {
+            dst[k] = rom8(src + k);
+        }
+    } else if ((from & 0x8000u) != 0u || src != (0x7E0000u | from)) {
+        race_fatal(what, src);
+    } else {
+        memcpy(dst, &g_ram[from], RACE_CAR_COLOUR_BYTES);
+    }
+}
+
+/* Mode 1's colours: the top view's as its NMI sends them ($81 from $7E:6A55, $DE bytes, then $71
+   from $7E:6A35, $1E bytes: together the race's $71-$EF from $6A35; $F1 from $7E:($024A)), the
+   bottom view's as irq_mode1_split does ($71-$EF from $7E:6B35; $F1 from $7E:($02FD)). Returns
+   true if taken. */
+static bool race2_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
+    if (!assets_race_two_view() || g_race.mode != 2 || !assets_race_loaded()) {
+        return false;
+    }
+    if (g_race_view == 0 && index == 0x81u && src == 0x7E6A55u && size == 0x00DEu) {
+        memcpy(&g_race.colours[0x20u], &g_ram[0x6A55u], 0x00DEu);
+        g_race.colour_parts = (uint8_t)(g_race.colour_parts | 2u);
+    } else if (g_race_view == 0 && index == 0x71u && src == 0x7E6A35u && size == 0x001Eu) {
+        memcpy(g_race.colours, &g_ram[0x6A35u], 0x001Eu);
+        g_race.colour_parts = (uint8_t)(g_race.colour_parts | 1u);
+    } else if (g_race_view == 1 && index == 0x71u && src == 0x7E6B35u && size == RACE_COLOUR_BYTES) {
+        memcpy(g_race.colours2, &g_ram[0x6B35u], RACE_COLOUR_BYTES);
+        g_race.has_colours2 = true;
+    } else if (index == 0xF1u && size == RACE_CAR_COLOUR_BYTES) {
+        if (g_race_view == 0) {
+            race_take_car_colours((uint16_t)(g_ram[0x024Au] | (g_ram[0x024Bu] << 8)), src, g_race.car_colours,
+                                  "mode 1: the top car's colours not from $7E:($024A) or $93:801E");
+            g_race.has_car_colours = true;
+        } else {
+            race_take_car_colours((uint16_t)(g_ram[0x02FDu] | (g_ram[0x02FEu] << 8)), src, g_race.car_colours2,
+                                  "mode 1: the bottom car's colours not from $7E:($02FD) or $93:801E");
+            g_race.has_car_colours2 = true;
+        }
+    } else {
+        race_fatal("mode 1: colours not sent as measured: source", src);
+    }
+    g_race.has_colours = g_race.colour_parts == 3u;
+    return true;
+}
+
 void assets_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
+    if (race2_note_cgram(index, src, size)) {
+        return;
+    }
     /* The race: colours $71-$EF as nmi_race_full sends them ($7E:6A35, the track's row and the
        objects' and cars' rows). */
     if (assets_race_vector() && assets_race_loaded() && index == 0x71u && src == 0x7E6A35u

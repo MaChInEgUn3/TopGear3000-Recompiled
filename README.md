@@ -101,6 +101,9 @@ Settings are command-line options for now (there is no settings file yet).
   * `3`: the console's heavy-scene rate (about 20 pictures a second), closer to how the original
     feels.
 
+  It applies to both races: the one-player race and the split-screen one (1 PLAYER SPLIT and the
+  two-player race), where the console is slower still (4 to 7 refreshes a step).
+
   Other values are refused (1 would need changes to the game's logic). Drawing at 60 pictures a
   second between steps is planned for later. The race cannot be played yet.
 

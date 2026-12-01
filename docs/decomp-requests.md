@@ -86,6 +86,15 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
+- **AJ — OPEN (2026-12-01): a note before mode 1's markers.** mode1_hud_markers (`$82:B234`,
+  misc.c) writes both players' markers through `hud_markers_at` with no `video_note_hud_run`.
+  The one-player `hud_markers_put` notes `HUD_RUN_MARKERS` at `$7C57` (request T), plus
+  `HUD_RUN_BADGE`. The port now recognises mode 1's run as the first run after the load, and
+  checks it against `$0398-$039B`, `$03A7`, `$03C7-$03CA` and `$03D6` read at the run's end
+  (DECISIONS, "Mode 1's pieces recognised"). The same notes for player 2 (for example
+  `HUD_RUN_MARKERS` at `$7E17` and `HUD_RUN_BADGE` at `$7F45`), called before each player's
+  words, would let the port read them where the game decides them, as it does for one player.
+  Not blocking.
 - **AI — DONE in decomp `121b542` (platform_frame_overrun before the loops' way-out test; the
   port's: see DECISIONS "Race pacing"; the console-paced VS demo now ends by port 20300).**
   **AI. A demo left with a held button never ends in C** (2026-12-01, decomp `19a0c85`).
