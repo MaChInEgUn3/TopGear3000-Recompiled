@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `2a2adcb`; earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `bdd54f6`; earlier `2a2adcb`, earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2210,6 +2210,25 @@ race. Measured on the bench (notes/race/probe/ppu_pause, local): `render_check.p
 paused states (steps 8310, 8340, 8370) and 2 fading ones (8402, 8410) with the race's rules, 0
 of 57,344 pixels off each (against `frame_(S+4).png`). So `race_screen.c` drops its pause stop;
 nothing new is drawn. Test `game_race_pause_quit` runs the movie past the quit with no stop.
+
+## Mode 1's raster IRQs run (2026-12-01)
+
+The port ran no raster IRQ in the races. Mode 1 needs its split (irq_mode1_split, `$85:9405`):
+it sends the bottom view's sprite table and colours and puts `$02FD` back to `$215E` every frame
+(notes/race/MODE1.md). frame.c now runs, after each full mode-1 NMI (`$8B49`), the chain the game
+sets in its trampoline `$0005`: the top view's band IRQs (`$93A7`), the split once (on the load's
+first frames its `$0036` names the split again: the next one belongs to the next frame), then
+the bottom view's band IRQs (`$956B`) while the game leaves a line set (`platform_set_irq_v` now
+kept). At no raster line: nothing of mode 1 is drawn yet. All 158 tests unchanged; two_race,
+two_quit, split_infra, demo_mode1 and race1 run with no stop.
+
+## Open: the INFODATA debug track select (2026-12-01)
+
+Decomp `bdd54f6` ports race_debug_select (`$82:878A`): with the INFODATA code on, Select in a
+one-player race opens a track select (R/L step the track, X shows the number, Select restarts the
+race there). It calls race_hud_digits once a frame outside the NMI's HUD draw, a run of 4 words
+the port does not recognise: race_debug.txt stops the port at frame 11040 ("a run of video words
+not measured in the race"). A debug feature reached only by typing INFODATA; not drawn yet.
 
 ## Open: the RELAX code's mosaic (2026-12-01)
 

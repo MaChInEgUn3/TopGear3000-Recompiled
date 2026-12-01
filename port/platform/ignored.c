@@ -60,11 +60,8 @@ void dma_hdma_set_mode(int slot, uint8_t mode, uint8_t target) {
 }
 void dma_hdma_set_bank(int slot, uint8_t bank) { (void)slot; (void)bank; }
 void video_hdma_enable(uint8_t slots) { (void)slots; }
-void platform_set_irq_v(uint16_t line) { (void)line; }
 void platform_set_irq_h(uint16_t dot) { (void)dot; }
 void platform_set_irq_h_low(uint8_t dot) { (void)dot; }
-void platform_set_irq_v_low(uint8_t line) { (void)line; }
-void platform_set_irq_v_high(uint8_t line) { (void)line; }
 
 // Added by the decomp at 49b5583 (VS race work).
 // The Mode 7 vertical offset alone: a screen register, ignored like the others.

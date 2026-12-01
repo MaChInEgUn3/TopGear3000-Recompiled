@@ -228,6 +228,8 @@ void port_fatal(const char* what) {
     exit(1);
 }
 
+static void run_mode1_irqs(void);
+
 static void run_nmi_dispatch(void) {
     uint8_t op = rd8(0x0000);
     if (op != 0x5C) {
@@ -307,7 +309,7 @@ static void run_nmi_dispatch(void) {
         nmi_mode1_prologue();
         switch (sub) {
             case 0x8B05: nmi_mode1_tail(); break;
-            case 0x8B49: nmi_mode1_full(); break;
+            case 0x8B49: nmi_mode1_full(); run_mode1_irqs(); break;
             default: {
                 char msg[128];
                 snprintf(msg, sizeof(msg), "unknown mode 1 NMI target 0x%04X", sub);
@@ -788,6 +790,42 @@ static int race_wait_refreshes(void) {
 }
 
 static void refresh(void);
+
+/* The raster IRQ's line as the game last set it (the port runs the IRQ code at no line: only
+   whether the game left one set matters, for mode 1's chain below). */
+static uint16_t g_irq_v = 0;
+void platform_set_irq_v(uint16_t line) { g_irq_v = line; }
+void platform_set_irq_v_low(uint8_t line) { g_irq_v = (uint16_t)((g_irq_v & 0xFF00u) | line); }
+void platform_set_irq_v_high(uint8_t line) { g_irq_v = (uint16_t)((g_irq_v & 0x00FFu) | ((uint16_t)line << 8)); }
+
+/* Mode 1's raster IRQs, run once after each full NMI as the game chains them through its
+   trampoline $0005: the top view's band IRQs ($85:93A7, irq_mode1_band), the split ($85:9405,
+   irq_mode1_split: the bottom view's sprite table, colours, windows and colour maths; it also
+   puts $02FD back to $215E), then the bottom view's band IRQs ($85:956B, irq_mode1_band2) until
+   the game leaves no line set (or names a handler already past this frame). The port runs them at no raster line (it draws each view from
+   what they send: notes/race/MODE1.md); any other handler ends the chain. */
+static void run_mode1_irqs(void) {
+    bool split = false;
+    for (int n = 0; n < 128; ++n) {
+        const uint16_t h = rd16(0x0005u);
+        if (h == 0x93A7u && !split) {
+            irq_mode1_band();
+        } else if (h == 0x9405u && !split) {
+            /* once a frame: the next one after it (its own $0036 on the load's first frames)
+               would come at the next frame's line */
+            irq_mode1_split();
+            split = true;
+        } else if (h == 0x956Bu && split) {
+            if (g_irq_v == 0u) {
+                return;
+            }
+            irq_mode1_band2();
+        } else {
+            return;
+        }
+    }
+    port_fatal("mode 1's raster IRQs: more than 128 in one frame");
+}
 
 /* Port request AI (decomp 121b542): the race loops' way-out test ($0146 == 0, $014A's bits 8-11
    clear). On the console the step's non-taking NMIs run after the frame tail's write of $0146;
