@@ -2574,3 +2574,11 @@ small areas (a strip of the horizon at the scene's start, clouds, the turning ca
 Open, with two more from testers: the launch's horizon map read from WRAM `$7F:6460` (a stop on
 "unexpected Mode 2 BG1 entry 0xBBFB" as one launch fades in; and a striped ground on another
 planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
+- (later the same day) The launch's horizon: track_preview_maybe ($8A:8768) sends it only when bit
+  1 of the track's ($1536) entry at $8A:9351 is set, from offsets that follow the planet's handler
+  ($8A:8BED + $0444 * 2: $8C5B tiles +$420 maps +0/+$200, $8C72 tiles +$820, $8C89 and the rest
+  +$440 / +$20 / +$220); the port knew only $8C5B and read it always. It now follows both (title
+  tests unchanged). The tester's striped ground was a launch with $0444 = 1 ($8C72); the decomp
+  session never saw $0444 = 1 or 6 at a launch on the bench (passwords give 0, 2, 3, 4, 8), so that
+  path is being replayed there. The upload is once, at the scene's start (decomp a0c3733's
+  --vram-dma log), so reading WRAM later is safe while nothing overwrites $7F:6460-$7FFF.

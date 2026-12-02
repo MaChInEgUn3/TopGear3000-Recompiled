@@ -395,7 +395,23 @@ void title_screen_draw(uint32_t* fb) {
           BG2 is empty and Mode 2 per-tile offset is unused. */
     int bg1_vshift = (int)(int16_t)bg1_vofs_raw + 1;
     int bg1_h = (int)(bg1_hofs_raw & 0x03FFu);
-    for (int sy = TITLE_M7_END_LINE; sy < SCREEN_HEIGHT; ++sy) {
+    /* The horizon is sent only by track_preview_maybe ($8A:8768): when bit 1 of the track's
+       ($1536) entry in the table at $8A:9351 is set. Otherwise VRAM's BG1 stays as the load's
+       clear left it, empty, and whatever another screen left at $7F:6460 is not shown. */
+    const bool horizon = (rom16(0x8A9351u + ((uint32_t)rd16(0x1536u) << 3)) & 0x0002u) != 0u;
+    /* Where track_tiles_preview took the horizon's tiles and its two map halves from, by the
+       planet's handler ($8A:8BED + $0444 * 2), as offsets past the measured case ($8C5B: tiles
+       +$0420, maps +$0000/+$0200, here at $7F:6860, $7F:6460, $7F:6660). */
+    const uint16_t handler = rom16(0x8A8BEDu + ((uint32_t)rd16(0x0444u) << 1));
+    static const uint16_t k_offsets[4][3] = {
+        {0x0420u, 0x0000u, 0x0200u}, {0x0820u, 0x0000u, 0x0200u},
+        {0x0440u, 0x0020u, 0x0220u}, {0x0840u, 0x0020u, 0x0220u},
+    };
+    const uint16_t* ho = k_offsets[handler == 0x8C5Bu ? 0 : handler == 0x8C72u ? 1 : handler == 0x8C89u ? 2 : 3];
+    const uint32_t tiles_at = 0x7F6860u + ho[0] - 0x0420u;
+    const uint32_t map_left = 0x7F6460u + ho[1];
+    const uint32_t map_right = 0x7F6460u + ho[2];
+    for (int sy = TITLE_M7_END_LINE; sy < SCREEN_HEIGHT && horizon; ++sy) {
         int my = (sy + bg1_vshift) & 255;
         int row = my >> 3;
         if (row < 20 || row > 27) {
@@ -406,7 +422,7 @@ void title_screen_draw(uint32_t* fb) {
         uint32_t* dst = &fb[sy * SCREEN_WIDTH];
         for (int sx = 0; sx < SCREEN_WIDTH; ++sx) {
             int mx = (sx + bg1_h) & 511;
-            uint32_t map_base = (mx >= 256) ? 0x7F6660u : 0x7F6460u;
+            uint32_t map_base = (mx >= 256) ? map_right : map_left;
             unsigned col = (unsigned)((mx & 255) >> 3);
             int px = mx & 7;
             uint16_t entry = rd16(map_base + 2u * (sub_row * 32u + col));
@@ -424,7 +440,7 @@ void title_screen_draw(uint32_t* fb) {
             bool hf = (entry & 0x4000u) != 0u;
             bool vf = (entry & 0x8000u) != 0u;
             uint8_t tile_raw[32];
-            uint32_t taddr = 0x7F6860u + (uint32_t)(tile - 766u) * 32u;
+            uint32_t taddr = tiles_at + (uint32_t)(tile - 766u) * 32u;
             for (uint32_t k = 0; k < 32u; ++k) {
                 tile_raw[k] = rd8(taddr + k);
             }
