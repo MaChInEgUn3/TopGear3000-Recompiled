@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `14af9dd`; earlier `bdd54f6`, earlier `2a2adcb`, earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `b0c341a`; earlier `14af9dd`, earlier `bdd54f6`, earlier `2a2adcb`, earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2305,6 +2305,19 @@ Decomp `cbf3fc9` (not pinned yet) adds `ending.txt`, which reaches the game's en
 
 **Cause not found.** A lead: the bench's native DSP-4 fails on this track's road (the decomp
 says so), and the port runs that native C. Told to the decomp session.
+
+**Decomp `b0c341a` (pinned, 2026-12-01)** replaces `ending.txt` with a medium-level run (no change
+to the decomp's C since `14af9dd`). Through the port, with no offset:
+- The race stopped at frame 26187 on an objects' upload not measured: the item's picture
+  (`nmi_race_full`: the entry of the item table `$86:C8AC` that `$1F24` picks, sent to `$1380`).
+  Of the table's 25 entries, item `$80` alone is `$120` bytes and runs 16 words past `$1400`.
+  The port now takes the table's own entries at `$1380` (mode 1's bottom view: `$2380`) and
+  nothing else (`race_item_upload`); test `game_race_item_80_picture`.
+- Without the console's pacing the port's player loses that race (`$03A8` `$FFFF`): no ending
+  in 34000 frames. The console's refreshes per step for it are recorded
+  (`race_pacing_any.sh`, 7986 steps); the run with them is still to be done.
+- `--race-refresh-replay` now feeds the first race either kind reaches (mode 1 too), and prints
+  the frame where its step 2 starts, to line the port up with the bench.
 
 ## Open: the INFODATA debug track select (2026-12-01)
 

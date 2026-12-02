@@ -1593,6 +1593,24 @@ static void race_obj_fatal(const char* what, uint16_t vram_word, uint32_t src, u
    It also sends the minimap twice ($7E:230C: $57A0 the top view's, $5930 the bottom's), kept
    by view.
    Anything else sent there stops. */
+/* The item's picture: nmi_race_full / nmi_mode1_full send the entry of the item table at
+   $86:C8AC that $1F24 ($1F26) picks (source, size, bank; 8 bytes each, 25 entries) to $1380
+   (mode 1's bottom view: $2380). Only the table's own entries are taken. */
+static bool race_item_upload(uint16_t vram_word, uint32_t src, uint32_t size, int vec) {
+    if (vram_word != 0x1380u && !(vec == 2 && vram_word == 0x2380u)) {
+        return false;
+    }
+    for (uint32_t pick = 0; pick < 25u * 8u; pick += 8u) {
+        const uint32_t at = 0x86C8ACu + pick;
+        const uint32_t e_src = ((uint32_t)rom8(at + 4u) << 16) | rom8(at) | ((uint32_t)rom8(at + 1u) << 8);
+        const uint32_t e_size = rom8(at + 2u) | ((uint32_t)rom8(at + 3u) << 8);
+        if (e_src == src && e_size == size) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
     const int vec = race_vec();
     if (vec == 0 || g_race.mode != vec || (vec == 1 && g_race.tile_set == 0)
@@ -1631,6 +1649,12 @@ bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
             race_obj_fatal("an announced objects' drawing not sent as unpacked", vram_word, src, size);
         }
         memcpy(dst, e->data, size);
+    } else if (race_item_upload(vram_word, src, size, vec)) {
+        /* the item's picture, from the game's item table at $86:C8AC; one item ($80) is $120 bytes
+           and runs 16 words past $1400 ($2400 for mode 1's bottom view): the game's code sends it whole (nmi_race_full) */
+        for (uint32_t k = 0; k < size; ++k) {
+            dst[k] = rom8(src + k);
+        }
     } else if (((vram_word >= 0x1000u && end <= 0x1400u)
                 || (vec == 2 && vram_word >= 0x2000u && end <= 0x2400u))
                && bank >= 0x80u && bank != 0xFEu

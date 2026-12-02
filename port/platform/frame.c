@@ -777,8 +777,8 @@ bool port_set_race_refresh_replay(const char* path) {
    requested; its first NMI takes both views, the others are the HUD's (nmi_mode1_full draws the
    HUD only with its transfer budget untouched, so with 1 refresh a step it never would); the
    second wait (mode1_frame_wait2) finds the bottom view already taken. Its pause and end are the
-   race's ($0026 bit 4; mode1_frame_rest_at's end test is race_frame_rest's). The replay file is
-   the one-player race's recording: mode 1 takes the setting. */
+   race's ($0026 bit 4; mode1_frame_rest_at's end test is race_frame_rest's). The replay file
+   (--race-refresh-replay) feeds the first race either kind reaches; without it, the setting. */
 static int race_wait_refreshes(void) {
     const bool one = rd16(0x0001) == 0x8377 && rd16(0x0008) == 0x83CE;
     const bool two_view = rd16(0x0001) == 0x8AF2 && rd16(0x0008) == 0x8B49;
@@ -787,10 +787,12 @@ static int race_wait_refreshes(void) {
         || (rd16(0x0146) == 0 && (rd16(0x014A) & 0x0F00) == 0)) {
         return 1;
     }
-    if (two_view) {
-        return g_race_refreshes;
-    }
     if (g_rr_replay != NULL && g_rr_at < g_rr_len) {
+        if (g_rr_at == 1) {
+            printf("race refresh replay: step 2 at frame %lu (%s)\n", g_frame_count,
+                   two_view ? "mode 1" : "one player");
+            fflush(stdout);
+        }
         int n = g_rr_replay[g_rr_at++];
         if (g_rr_at == g_rr_len) {
             printf("race refresh replay: steps 2-%zu played\n", g_rr_len);

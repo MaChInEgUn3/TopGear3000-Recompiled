@@ -905,6 +905,18 @@ set_tests_properties(game_race_debug_m1_reloads PROPERTIES
   PASS_REGULAR_EXPRESSION "race: mode 1's pieces loaded \\(load 2\\)"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
+# ending.txt (decomp b0c341a) with no offset: the last track's race, where the port's player
+# takes item $80 (its picture $120 bytes, sent to $1380 and 16 words past $1400) at frame 26187.
+# The race is the port's own (it diverges from the bench's: DECISIONS), so the hash is the
+# port's: it pins the item's picture drawn instead of a stop.
+add_test(NAME game_race_item_80_picture
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/ending.txt --fast --frames 26200 --shot 26190 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_item_80_picture PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 26190 picture hash 2e067c63c76e1cf0 brightness 11 drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+)
 # race_quit.txt (decomp 5d5c653): race1.txt, Start in the race, then L and R: the pause draws as
 # any race picture (render_check.py 0 pixels off on the bench at 3 paused and 2 fading states),
 # the race is left (port 8170 paused, 8300 back at the menu) with no stop.
@@ -1012,7 +1024,7 @@ set_tests_properties(game_explore_pw_runs PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
 )
 set_tests_properties(game_picture_ticker_after_race game_race1_runs_title_demos game_explore_pw_runs game_autopilot_runs_mode1_demo game_race_pause_quit game_infra_race_runs game_picture_race_paused_from_boot
-  game_autopilot_runs_vs_demo game_race_two_view_loads game_race_debug_m1_reloads game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
+  game_autopilot_runs_vs_demo game_race_two_view_loads game_race_debug_m1_reloads game_race_item_80_picture game_picture_champ_after_race game_picture_ticker_after_race2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
