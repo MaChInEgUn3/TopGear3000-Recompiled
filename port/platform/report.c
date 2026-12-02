@@ -9,6 +9,10 @@
    - on F12: a line in inputs.txt and wram_<frame>.bin (a moment the tester wants looked at).
    Nothing leaves the tester's computer: they send the folder themselves. */
 
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L /* localtime_r */
+#endif
+
 #include <SDL3/SDL.h>
 
 #include <stdio.h>

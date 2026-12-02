@@ -35,15 +35,17 @@
      ($95:8000), drawings the 101 8bpp tiles of $88:8C7D; colour 0 see-through; wraps around.
      Its view is the game's own block at $012E..$013D (ticker_scene_step, DP $0100: horizontal
      and vertical offset, the matrix, the centre), which the screen's line tables ($81:CBF9..)
-     hand to the picture from its first line to past the split. In every measured frame (the
-     pass, $03A8 = 5) the matrix is the identity and the centre (64, 28): the picture is the
-     map moved by the two offsets. The zoom-in ($03A8 = 0: a turning matrix) was never reached
-     and stops.
+     hand to the picture from its first line to past the split. In the pass ($03A8 = 5) the
+     matrix is the identity and the centre (64, 28). After a race won ($03A8 = 0, race_win.txt)
+     the zoom-in turns the picture (a rotation, no scaling) while the centre's X walks from $40
+     to $66: drawn with the console's arithmetic, 0 px over the whole screen; any other matrix
+     stops.
    - Objects: the sprite table as sent; drawings 0..185 the font $88:8601 (name table bit 0);
-     palettes 0..7, priorities 0, 1 and 3 seen (2 never: it stops), 8x8 and 16x16, any flip, at
-     most 19 on a line; 1 and 3 in front of the picture's opaque pixels; 0 never met one (it
-     stops: the title has it behind). Colour 0 (the backdrop) shows through the picture's
-     see-through pixels and the objects'. */
+     palettes 0..7, priorities 0, 1 and 3 seen (2 never: it stops), 8x8 and 16x16, any flip;
+     1 and 3 in front of the picture's opaque pixels, 0 behind them (the zoom-in has them, as
+     the title). At most 34 8-pixel columns of objects a line (draw_objects; the zoom-in's
+     turning car goes past it); more than 32 objects on a line stops. Colour 0 (the backdrop)
+     shows through the picture's see-through pixels and the objects'. */
 
 #define TICKER_TOP_END_LINE 108
 #define TICKER_BOT_START_LINE 117 /* measured: line 116 stays black here (the shop starts at 116) */
@@ -151,6 +153,18 @@ static void validate_registers(int half) {
     if (half == 1 && (g_view[1][0] != k_view2_offsets[0] || g_view[1][1] != k_view2_offsets[1])) {
         ticker_fatal("the bottom half's Mode 7 offsets moved: not measured", g_view[1][0]);
     }
+    /* The 1st place's zoom-in (race_win.txt, bench steps 12109-12146 and after): the top
+       half's matrix turns the picture without scaling it (A = D, B = -C, A^2 + B^2 within 1/64
+       of 1.0) while the centre's X walks from $40 to $66, its Y $1C. Only that shape passes. */
+    if (half == 0) {
+        const int a = (int16_t)g_view[0][2], b = (int16_t)g_view[0][3];
+        const int c = (int16_t)g_view[0][4], d = (int16_t)g_view[0][5];
+        const int len2 = a * a + b * b;
+        if (a == d && b == -c && len2 >= 0x10000 - 0x400 && len2 <= 0x10000 + 0x400
+            && g_view[0][6] >= 0x0040u && g_view[0][6] <= 0x0066u && g_view[0][7] == 0x001Cu) {
+            return;
+        }
+    }
     for (unsigned i = 0; i < 6u; ++i) {
         if (g_view[half][2u + i] != k_view_fixed[i]) {
             ticker_fatal(half == 0
@@ -167,6 +181,17 @@ static int offset_13(uint16_t v) {
     return (m & 0x1000u) ? (int)m - 0x2000 : (int)m;
 }
 
+/* An offset less the centre as the picture's arithmetic takes it: 10 bits, or negative when
+   bit 13 is set. */
+static int m7_clip(int n) {
+    return (n & 0x2000) ? (n | ~1023) : (n & 1023);
+}
+
+/* Whole pixels of a 1/256-pixel position, rounding down (also below 0). */
+static int asr8(int v) {
+    return (v >= 0) ? (v >> 8) : -((-v + 255) >> 8);
+}
+
 typedef struct {
     uint8_t colour;
     int8_t prio; /* -1: none */
@@ -181,10 +206,53 @@ static void draw_objects(const uint8_t* oam, int y0, int y1,
             L[y][x].prio = -1;
         }
     }
-    int per_line[SCREEN_HEIGHT];
-    int slivers[SCREEN_HEIGHT];
-    memset(per_line, 0, sizeof(per_line));
-    memset(slivers, 0, sizeof(slivers));
+    /* Each line shows at most 34 slivers (8-pixel columns of objects): the line's objects are
+       taken from the highest number down, each one's columns left to right, and what comes
+       after the 34th is not shown (the zoom-in's turning car: race_win.txt, bench steps
+       12133-12160, 0 px with this rule). More than 32 objects on a line was never seen: it
+       stops. Columns wholly off the screen are not counted. */
+    static int16_t allowed[SCREEN_HEIGHT][TICKER_SPRITES];  /* columns shown, -1: none */
+    for (int y = y0; y < y1; ++y) {
+        int in_range = 0;
+        int taken = 0;
+        for (int i = TICKER_SPRITES - 1; i >= 0; --i) {
+            allowed[y][i] = 0;
+        }
+        for (int i = 0; i < TICKER_SPRITES; ++i) {
+            const uint8_t* lo = &oam[(size_t)i * 4u];
+            uint8_t hi = (uint8_t)((oam[0x200u + ((unsigned)i >> 2)] >> (((unsigned)i & 3u) * 2u)) & 3u);
+            int dim = (hi & 2u) ? 16 : 8;
+            int x9 = (int)(lo[0] | ((unsigned)(hi & 1u) << 8));
+            if (((y - lo[1]) & 255) >= dim || (x9 > 256 && x9 + dim - 1 < 512)) {
+                continue;
+            }
+            if (++in_range > 32) {
+                ticker_fatal("more than 32 objects on a line: not measured", (unsigned)y);
+            }
+            allowed[y][i] = -1;  /* in range: its columns decided below */
+        }
+        for (int i = TICKER_SPRITES - 1; i >= 0; --i) {
+            if (allowed[y][i] != -1) {
+                continue;
+            }
+            const uint8_t* lo = &oam[(size_t)i * 4u];
+            uint8_t hi = (uint8_t)((oam[0x200u + ((unsigned)i >> 2)] >> (((unsigned)i & 3u) * 2u)) & 3u);
+            int dim = (hi & 2u) ? 16 : 8;
+            int x9 = (int)(lo[0] | ((unsigned)(hi & 1u) << 8));
+            int16_t cols = 0;  /* bit t: column t shown */
+            for (int t = 0; t < dim / 8; ++t) {
+                int tx = (x9 + 8 * t) & 511;
+                if (tx >= 256 && tx + 7 < 512) {
+                    continue;
+                }
+                if (taken < 34) {
+                    cols = (int16_t)(cols | (1 << t));
+                }
+                ++taken;
+            }
+            allowed[y][i] = cols;
+        }
+    }
     for (int i = TICKER_SPRITES - 1; i >= 0; --i) {
         const uint8_t* lo = &oam[(size_t)i * 4u];
         uint8_t hi = (uint8_t)((oam[0x200u + ((unsigned)i >> 2)] >> (((unsigned)i & 3u) * 2u)) & 3u);
@@ -224,12 +292,11 @@ static void draw_objects(const uint8_t* oam, int y0, int y1,
             if (sy < y0 || sy >= y1) {
                 continue;
             }
-            per_line[sy]++;
-            slivers[sy] += dim / 8;
             int fy = vf ? dim - 1 - py : py;
             for (int px = 0; px < dim; ++px) {
                 int sx = ox + px;
-                if (sx < 0 || sx >= SCREEN_WIDTH) {
+                if (sx < 0 || sx >= SCREEN_WIDTH || allowed[sy][i] <= 0
+                    || (allowed[sy][i] & (1 << (px >> 3))) == 0) {
                     continue;
                 }
                 int fx = hf ? dim - 1 - px : px;
@@ -240,11 +307,6 @@ static void draw_objects(const uint8_t* oam, int y0, int y1,
                     L[sy][sx].prio = (int8_t)prio;
                 }
             }
-        }
-    }
-    for (int y = y0; y < y1; ++y) {
-        if (per_line[y] > 32 || slivers[y] > 34) {
-            ticker_fatal("more objects on a line than measured", (unsigned)y);
         }
     }
 }
@@ -284,27 +346,30 @@ static void draw_half(uint32_t* fb, int half, int y0, int y1) {
     static obj_px objs[SCREEN_HEIGHT][SCREEN_WIDTH];
     draw_objects((half == 0) ? tp->oam : tp->oam2, y0, y1, objs);
 
-    /* The picture: the map moved by the half's two offsets (screen line y is the picture's
-       line y + 1); the matrix is the identity (checked). */
-    int hofs = offset_13(g_view[half][0]);
-    int vofs = offset_13(g_view[half][1]);
+    /* The picture: the map through the half's view (screen line y is the picture's line
+       y + 1). The view is the identity, or the zoom-in's turn (validate_registers): a point of
+       the screen goes to the map as the console's arithmetic takes it, in 1/256 pixels, each
+       line's start rounded down to 1/4 pixel per product, then A and C added per column. */
+    const int hofs = offset_13(g_view[half][0]);
+    const int vofs = offset_13(g_view[half][1]);
+    const int ma = (int16_t)g_view[half][2], mb = (int16_t)g_view[half][3];
+    const int mc = (int16_t)g_view[half][4], md = (int16_t)g_view[half][5];
+    const int cx = offset_13(g_view[half][6]), cy = offset_13(g_view[half][7]);
+    const int hx = m7_clip(hofs - cx), vy = m7_clip(vofs - cy);
     for (int y = y0; y < y1; ++y) {
-        int my = (y + 1 + vofs) & 1023;
-        const uint8_t* map_row = &g_m7_map[(size_t)(my >> 3) * TICKER_M7_MAP_DIM];
-        for (int x = 0; x < SCREEN_WIDTH; ++x) {
-            int mx = (x + hofs) & 1023;
-            uint8_t tile = map_row[mx >> 3];
+        const int line = y + 1;
+        int px = ((ma * hx) & ~63) + ((mb * vy) & ~63) + ((mb * line) & ~63) + (cx * 256);
+        int py = ((mc * hx) & ~63) + ((md * vy) & ~63) + ((md * line) & ~63) + (cy * 256);
+        for (int x = 0; x < SCREEN_WIDTH; ++x, px += ma, py += mc) {
+            const int mx = asr8(px) & 1023, my = asr8(py) & 1023;
+            uint8_t tile = g_m7_map[(size_t)(my >> 3) * TICKER_M7_MAP_DIM + (size_t)(mx >> 3)];
             uint8_t c = g_m7_tiles[(size_t)tile * 64u + (size_t)(my & 7) * 8u + (size_t)(mx & 7)];
-            /* back to front: backdrop (colour 0), objects 0, the picture, objects 1 and 3. An
-               object of priority 0 over an opaque picture pixel never happened in the
-               measured run (the title has it behind): it stops. */
+            /* back to front: backdrop (colour 0), objects 0, the picture, objects 1 and 3. A
+               priority-0 object is behind the picture's opaque pixels (as on the title; the
+               zoom-in's ticker has them: race_win.txt, checked against the bench). */
             uint8_t colour = 0u;
             const obj_px* o = &objs[y][x];
             if (o->prio == 0) {
-                if (c != 0u) {
-                    ticker_fatal("a priority-0 object over the Mode 7 picture: not measured",
-                                 (unsigned)(y * SCREEN_WIDTH + x));
-                }
                 colour = o->colour;
             }
             if (c != 0u) {

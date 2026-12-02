@@ -163,16 +163,17 @@ PY
 #     head ($82:8645) after the first (the first head sees the 1 race_track_start_tail wrote) and
 #     at race_end ($82:8776, the last step's). One number per line, step 1 first.
 #   - wram_race_wait.bin: WRAM at the race loop's wait ($82:8656) the first time it is entered
-#     with $00B8 bit 0 set (the last frame not yet taken) from loop step 300 on.
-# Args: movie steps firmware out_dir
+#     with $00B8 bit 0 set (the last frame not yet taken) from loop step HEADS (300) on.
+# Args: movie steps firmware out_dir [heads]; an empty firmware runs the bench's native DSP-4
+# (a track with no colour road: race_win.txt's).
 record_race_pacing() {
-  local movie="$1" steps="$2" fw="$3" out="$4"
+  local movie="$1" steps="$2" fw="$3" out="$4" heads="${5:-300}"
   if [ -n "$(git -C "$DECOMP_DIR" status --porcelain -- tools/bench)" ]; then
     echo "Error: $DECOMP_DIR/tools/bench has local changes; refusing to patch it" >&2
     exit 1
   fi
   BENCH_PATCHED=1
-  python3 - "$DECOMP_DIR/tools/bench/bench.c" <<'PY'
+  python3 - "$DECOMP_DIR/tools/bench/bench.c" "$heads" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
@@ -198,21 +199,30 @@ hook = r'''static void benchTrace(Cpu* cpu) {
     }
   }
 '''
+hook = hook.replace("heads >= 300", "heads >= " + str(int(sys.argv[2])))
+# The bench's hook line (it grew firstPcOn and countFile in later decomp commits).
+hook_lines = [
+    "  if(coverageOn || difftestOn || censusOn || hdmaOn || apuOn) cpu_traceHook = benchTrace;\n",
+    "  if(coverageOn || difftestOn || censusOn || hdmaOn || apuOn || firstPcOn || countFile != NULL) cpu_traceHook = benchTrace;\n",
+]
+line = next((l for l in hook_lines if l in s), None)
 for old, new in [
     ("static void benchTrace(Cpu* cpu) {\n", hook),
-    ("  if(coverageOn || difftestOn || censusOn || hdmaOn || apuOn) cpu_traceHook = benchTrace;\n",
-     "  cpu_traceHook = benchTrace;\n"),
+    (line, "  cpu_traceHook = benchTrace;\n"),
 ]:
-    if old not in s:
+    if old is None or old not in s:
         raise SystemExit("bench.c has changed; update record_race_pacing in make_reference_memory.sh")
     s = s.replace(old, new, 1)
 open(p, "w").write(s)
 PY
   local lle="$BENCH_LLE_CXX"
+  local fw_args=()
+  if [ -n "$fw" ]; then fw_args=(--dsp4-firmware "$fw"); fi
+  mkdir -p "$out"
   rm -f "$out/race_refreshes.raw" "$out/wram_race_wait.bin"
   make -C "$DECOMP_DIR/tools/bench" LLE_CXX="$lle" >/dev/null
   TG3000_RACE_REFRESHES="$out/race_refreshes.raw" TG3000_RACE_WAIT_FILE="$out/wram_race_wait.bin" \
-    "$BENCH" "$ROM_PATH" "$steps" --movie "$movie" --dsp4-firmware "$fw" >/dev/null || true
+    "$BENCH" "$ROM_PATH" "$steps" --movie "$movie" "${fw_args[@]}" >/dev/null || true
   git -C "$DECOMP_DIR" checkout -- tools/bench/bench.c
   BENCH_PATCHED=0
   make -C "$DECOMP_DIR/tools/bench" LLE_CXX="$lle" >/dev/null
@@ -222,7 +232,7 @@ PY
   fi
   {
     echo "# Refreshes (NMIs) per race loop step, as the original kept them in \$1E9E: $(basename "$movie"),"
-    echo "# its first race (track \$00), on the decomp's bench with the DSP-4 firmware."
+    echo "# its first race, on the decomp's bench ${fw:+with the DSP-4 firmware}${fw:-with its native DSP-4}; the memory at loop step $heads's wait."
     echo "# One line per loop step, step 1 first. Made by tools/make_reference_memory.sh."
     cat "$out/race_refreshes.raw"
   } > "$out/race_refreshes.txt"
@@ -236,6 +246,10 @@ if [ -n "${DSP4_FIRMWARE:-}" ]; then
 else
   echo "Note: DSP4_FIRMWARE not set; race_refreshes.txt and wram_race_wait.bin not made" >&2
 fi
+
+# race_win.txt (decomp b0299fe): its race won, with the bench's native DSP-4 (the first track has
+# no colour road), the memory at loop step 1800's wait -> win/ (game_picture_ticker_zoom_*).
+record_race_pacing "$MOVIES_DIR/race_win.txt" 12100 "" "$OUT_DIR/win" 1800
 
 extract_chunks "$MOVIES_DIR/autopilot_60k.txt" 41071 \
   15857 "$OUT_DIR/wram_before_tick.bin" \

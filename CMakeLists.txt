@@ -324,6 +324,31 @@ set_tests_properties(game_picture_champ_controls PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The ticker after a race won in 1st (race_win.txt, decomp b0299fe): its zoom-in, the car's
+# picture turned (Mode 7's matrix) while the centre walks. The port's race diverges from the
+# bench's (DECISIONS), so the bench's memory at race loop step 1800 is handed over
+# (notes/race/win/, made by tools/make_reference_memory.sh; local, never in git: skipped where
+# absent). Port frame 11790 (mid-turn) = bench frame_12125.png, 11805 (a line past 34 object
+# columns) = frame_12140.png, 12000 (turned, still) = frame_12334.png, 0 of 57,344 pixels each.
+foreach(case "turning;11790;6ded601e3fb8e14d" "line_limit;11805;01fab447a45f0e85" "turned;12000;e2804e59372ca748")
+  list(GET case 0 name)
+  list(GET case 1 frame)
+  list(GET case 2 hash)
+  math(EXPR stop "${frame} + 1")
+  add_test(NAME game_picture_ticker_zoom_${name}
+    COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race_win.txt --movie-offset 150
+            --movie-offset-from 6695 270 --movie-offset-from 11521 274
+            --race-refresh-replay notes/race/win/race_refreshes.txt
+            --wram-at 11521 notes/race/win/wram_race_wait.bin --fast --frames ${stop} --shot ${frame} -
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_picture_ticker_zoom_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "frame ${frame} picture hash ${hash} brightness 15 drawn ticker"
+    FAIL_REGULAR_EXPRESSION "FATAL"
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+    SKIP_RETURN_CODE 77
+  )
+endforeach()
 # The SPEED submenu ($80:CEE2, the speed unit) with tests/movies/champ_speed.txt (offset 150):
 # port frame 4982 (12 frames after A: the panel's sprites already set, their drawings not sent,
 # hidden behind the closed window's bars, BG2 priority 1) = bench frame_05134.png, and port

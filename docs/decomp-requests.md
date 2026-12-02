@@ -86,6 +86,10 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   `$80:89DB`, the top loop `$80:8A8C`/`$80:8AA4`.
 
 ## Medium
+- **AK — DONE in decomp `b0299fe` (2026-12-02; the decomp's commit calls it "AJ"): a race won
+  in 1st, so the ticker's zoom-in shows.** `tools/bench/movies/race_win.txt`: the password
+  B7223C16TH89BR163WQ (first track, parts at level 5, easy), the autopilot from 6100, the race
+  from 6762, won at 11701; the ticker from 12012, its zoom-in loop ($80:E785) 12013-12635.
 - **AJ — OPEN (2026-12-01): a note before mode 1's markers.** mode1_hud_markers (`$82:B234`,
   misc.c) writes both players' markers through `hud_markers_at` with no `video_note_hud_run`.
   The one-player `hud_markers_put` notes `HUD_RUN_MARKERS` at `$7C57` (request T), plus

@@ -4,7 +4,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
 
 ## Scope (2026-11-24)
 
-- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `b0c341a`; earlier `14af9dd`, earlier `bdd54f6`, earlier `2a2adcb`, earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
+- **Separate repository from the decomp.** `extern/tg3000-decomp` is read-only here, pinned as a submodule at a named commit (currently `b0299fe`; earlier `b0c341a`, earlier `14af9dd`, earlier `bdd54f6`, earlier `2a2adcb`, earlier `285154e`, earlier `19a0c85`, earlier `abd0622`, earlier `e2bc2a0`, earlier `8538b38`, earlier `7dcb1ec`, earlier `5d5c653`, earlier `c41cc43`, earlier `21ab269`, earlier `122b88d`, earlier `8b444c4`, earlier `809e143`, earlier `27aa5bd`, earlier `172b5a2`, earlier `83bd0bb`, earlier `d6beefc`, earlier `5a81f9b`, earlier `6558276`, earlier `3e9e6d3`, earlier `e597971`, earlier `5859e51`, earlier `91f7745`, earlier `2f71089`, earlier `f8256cd`, earlier `1b9e6aa`, earlier `20a8d34`, earlier `38186d4`, earlier `2053ba1`, earlier `3644e2c`, earlier `99dd5a6`, earlier `e106256`, earlier `fb43adc`, earlier `148a49d`, earlier `081081d`, earlier `8d66b47`, earlier `17ee1d6`, earlier `17dab56`, earlier `e152ffc`, earlier `6c6bd22`, earlier `6ec8da5`, earlier `ca47c97`, earlier `0aa501a`, earlier `7f1daa4`, earlier `0e2a6af`, earlier `edddd50`, earlier `416560f`, earlier `d0eaf01`, earlier `9bc4a9a`, earlier `d92e6e6`, earlier `506cc7d`, earlier `6755322`, earlier `23be63d`, earlier `63e1df5`, earlier `f3f7d5a`, `372d471`, `b284d72`, `e45e619`, `b67f44e`, `2d72646`, `e966da4`, `92d4d5a`, `77b8ebd`, `49b5583`, `2ade543`, `f84afeb`, `8238cd1`, `75e8d14`) and bumped explicitly. Requests for changes in the decomp go to the list `tg3000-port-requests` in the claude-mem work state, and the owner is told; never direct edits in `extern/`.
 - **"Not even 1% emulator" in the shipped game.** No CPU (65816), PPU (video chip), SPC700/S-DSP (sound), or DSP-4 model in the port. Video and sound are drawn and played natively from the data the game builds in RAM, with per-screen drawing code. The DSP-4 math becomes native C.
   - **Litmus test:** if the video or sound code could show or play *another* SNES game given its memory, it is an emulator and forbidden.
   - **Allowed:** converting cartridge graphics/colours to ordinary images, drawing from game-built RAM data (tile maps, sprite list, palette, the per-line road table) with own drawing code per screen type.
@@ -2506,3 +2506,42 @@ the menu's cursor pace, an approximation in the decomp, sends the port into CONT
   before the console's (the menu's graphics are unpacked again: instant in the port, several
   frames on the console), and the cursor's colour cycles at the decomp's measured average pace
   (133 px on the cursor).
+
+## The ticker's zoom-in after a race won (Mode 7, 2026-12-02)
+
+A tester won a race in 1st and stopped on the ticker: "a turned or moved Mode 7 view (the
+zoom-in?) not measured: $0132 + (0x2)". The decomp made `race_win.txt` for it (b0299fe, our
+request AK): the password B7223C16TH89BR163WQ, the autopilot, the race won, the ticker's
+zoom-in at bench steps 12013-12635.
+
+**The bench's view block** ($012E-$013D, every step): from 12109 to 12146 the matrix turns the
+picture (A = D, B = -C, A^2 + B^2 within 1/64 of 1.0: a rotation, no scaling) while the
+centre's X walks from $40 to $66 (Y $1C); then it stays turned. **Veto list: a Mode 7 use.**
+The ticker draws its own picture (its 128x128 map and 101 drawings) through that view with the
+console's arithmetic (1/256 pixels, each line's start products rounded down to 1/4, A and C
+added per column, 13-bit offsets and centre). Only the identity at (64, 28) and that rotation
+shape are taken; anything else stops.
+
+Two more things the zoom-in has that the pass never had:
+- priority-0 objects over the picture's opaque pixels: behind them (as on the title);
+- lines with more than 34 8-pixel object columns (the turning car): the console shows 34, taken
+  from the highest-numbered object down, each one's columns left to right; columns wholly off
+  the screen do not count. More than 32 objects on a line still stops.
+
+**Checked:** with the bench's memory handed over at race loop step 1800 (the port's own race
+diverges, below), every port ticker frame (576 of them) equals a bench picture; only the
+screen after it arrives about 6 frames earlier in the port (its load). Tests
+`game_picture_ticker_zoom_turning`, `_line_limit`, `_turned` (the reference memory made by
+tools/make_reference_memory.sh, now also for race_win.txt with the bench's native DSP-4).
+
+**The race's divergence, measured** (race_win.txt, the bench's refreshes per step replayed):
+- The pacing must come from the same DSP-4 as the movie: with the firmware the race is 1871
+  steps, natively 1855; race_win was recorded natively.
+- Handed the bench's memory at loop step 2, the port equals the bench (pads included) at steps
+  10, 41, 121, 200, 231 and 241; between 241 and 251 the car's position parts, where the
+  autopilot changes its steering. Holding a movie's buttons at the first refresh of each step
+  made it worse. So the console's step reads the pads at a point inside the step that depends
+  on its CPU time, which the port cannot place. In play this is one or two frames of input
+  delay; a console movie with steering will not replay through a whole race.
+- The frame counter ($0024) also reaches the race 122 frames later on the console (its longer
+  load), so even the race's start differs unless memory is handed over.

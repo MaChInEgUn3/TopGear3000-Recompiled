@@ -104,6 +104,13 @@ configurações).
   Outros valores são recusados (1 exigiria mudar a lógica do jogo). Desenhar a 60 quadros por
   segundo entre os passos fica para depois. A corrida ainda não dá para jogar.
 
+* `--debug-report`: para quem testa. Cada sessão cria `reports/<data_hora>/` ao lado do programa:
+  - `inputs.txt`: cada mudança nos botões dos controles, por quadro (reproduza com `--movie inputs.txt`);
+  - numa parada: `stop.txt` (a mensagem e o quadro) e `wram_stop.bin` (a memória do jogo);
+  - F12 marca um momento (uma linha em `inputs.txt` e a memória do jogo naquele quadro).
+
+  Nada é enviado a lugar nenhum; a pasta fica no seu computador.
+
 ## Como compilar
 
 Ainda não existem binários prontos em Releases. Início rápido (Linux ou Windows MSYS2 UCRT64):
