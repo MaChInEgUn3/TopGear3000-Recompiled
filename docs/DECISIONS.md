@@ -2558,3 +2558,19 @@ black, like the split screen), and the port has not yet been run through it: the
 `ending.txt` must first be lined up with the bench as `race_win.txt` was (loop-head offsets and
 the race's start memory). The ending waits for A, B, X or Y before its credits (easy and medium).
 Request AJ (mode 1's marker notes, e2532ba) is in; mode 1's capture takes the run as before.
+
+## The launch's climb (title_screen after a race, 2026-12-02)
+
+A tester's session (`--debug-report`) stopped on "title: unexpected sky gradient HDMA table at
+$7E:2C00": the launch after a race, left to run without a button. In its scene $843D the game
+moves both halves of the sky gradient's table up by 4 bytes (a line) every other frame, the
+second always the first + $200 (decomp misc.c). The title now takes that (the first from $2800
+down to $2000, 4-byte steps), each line still checked. The session replays past it.
+
+Its picture is not yet bench-exact. On race_win.txt with no button after the race (the bench's
+pictures 12880-14400): with the Mode 7 picture now drawn with the console's arithmetic (as the
+ticker's zoom-in; the title tests unchanged), 285 of 766 frames are equal; the rest differ in
+small areas (a strip of the horizon at the scene's start, clouds, the turning car in the climb).
+Open, with two more from testers: the launch's horizon map read from WRAM `$7F:6460` (a stop on
+"unexpected Mode 2 BG1 entry 0xBBFB" as one launch fades in; and a striped ground on another
+planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).

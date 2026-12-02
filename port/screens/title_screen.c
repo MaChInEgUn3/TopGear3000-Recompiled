@@ -141,6 +141,12 @@ static int floor_div256(int v) {
     return (v >= 0) ? (v >> 8) : -(((-v) + 255) >> 8);
 }
 
+/* An offset less the centre as the picture's arithmetic takes it: 10 bits, or negative when
+   bit 13 is set. */
+static int m7_clip(int n) {
+    return (n & 0x2000) ? (n | ~1023) : (n & 1023);
+}
+
 static int sign_ext_13(uint16_t v) {
     uint16_t masked = v & 0x1FFFu;
     return (masked & 0x1000u) ? (int)(masked | 0xFFFFE000u) : (int)masked;
@@ -288,16 +294,20 @@ void title_screen_draw(uint32_t* fb) {
         pal_rgba[0xA0u + i] = convert_color(rd16(0x7E8132u + i * 2u));
     }
 
-    /* 2. Sky gradient backdrop (HDMA channel 6: $7E:2C00 -> $7E:2800 / $7E:2A00) */
-    if (rd8(0x7E2C00u) != 0xFFu || rd16(0x7E2C01u) != 0x2800u
-        || rd8(0x7E2C03u) != 0xFFu || rd16(0x7E2C04u) != 0x2A00u
-        || rd8(0x7E2C06u) != 0x00u) {
+    /* 2. Sky gradient backdrop (HDMA channel 6: $7E:2C00 -> $7E:2800 / $7E:2A00). In the launch's
+          climb (scene $843D, decomp misc.c) the game moves both halves up by 4 bytes (one line)
+          every other frame, the second always the first + $200: only that is taken. */
+    const uint16_t sky1 = rd16(0x7E2C01u);
+    const uint16_t sky2 = rd16(0x7E2C04u);
+    if (rd8(0x7E2C00u) != 0xFFu || rd8(0x7E2C03u) != 0xFFu || rd8(0x7E2C06u) != 0x00u
+        || sky1 > 0x2800u || sky1 < 0x2000u || (sky1 & 3u) != 0u
+        || sky2 != (uint16_t)(sky1 + 0x0200u)) {
         port_fatal("title: unexpected sky gradient HDMA table at $7E:2C00");
     }
     for (int sy = 0; sy < SCREEN_HEIGHT; ++sy) {
         uint32_t addr = (sy < 127)
-            ? (0x7E2800u + (uint32_t)sy * 4u)
-            : (0x7E2A00u + (uint32_t)(sy - 127) * 4u);
+            ? (0x7E0000u + sky1 + (uint32_t)sy * 4u)
+            : (0x7E0000u + sky2 + (uint32_t)(sy - 127) * 4u);
         if (rd16(addr) != 0x0000u) {
             port_fatal("title: unexpected CGADD in sky gradient table");
         }
@@ -350,14 +360,21 @@ void title_screen_draw(uint32_t* fb) {
     bool m7_opaque[TITLE_M7_END_LINE * SCREEN_WIDTH];
     memset(m7_opaque, 0, sizeof(m7_opaque));
 
+    /* The picture through the view with the console's arithmetic (as the ticker's zoom-in): in
+       1/256 pixels, each line's start products rounded down to 1/4 pixel, then A and C added
+       per column. It matters once the launch turns the car (scene $843D: a rotation); with
+       the identity it is the plain sum it was. */
+    const int hx = m7_clip(m7_hofs - TITLE_M7_CENTRE_X);
+    const int vy = m7_clip(m7_vofs - TITLE_M7_CENTRE_Y);
     for (int sy = 0; sy < TITLE_M7_END_LINE; ++sy) {
-        int dy = (sy + 1) + m7_vofs - TITLE_M7_CENTRE_Y;
+        const int line = sy + 1;
+        int qx = ((m7a * hx) & ~63) + ((m7b * vy) & ~63) + ((m7b * line) & ~63) + TITLE_M7_CENTRE_X * 256;
+        int qy = ((m7c * hx) & ~63) + ((m7d * vy) & ~63) + ((m7d * line) & ~63) + TITLE_M7_CENTRE_Y * 256;
         uint32_t* dst = &fb[sy * SCREEN_WIDTH];
         bool* op_dst = &m7_opaque[sy * SCREEN_WIDTH];
-        for (int sx = 0; sx < SCREEN_WIDTH; ++sx) {
-            int dx = sx + m7_hofs - TITLE_M7_CENTRE_X;
-            int mx = TITLE_M7_CENTRE_X + floor_div256(m7a * dx + m7b * dy);
-            int my = TITLE_M7_CENTRE_Y + floor_div256(m7c * dx + m7d * dy);
+        for (int sx = 0; sx < SCREEN_WIDTH; ++sx, qx += m7a, qy += m7c) {
+            int mx = floor_div256(qx);
+            int my = floor_div256(qy);
             int tx = (mx & 1023) >> 3;
             int ty = (my & 1023) >> 3;
             int px = mx & 7;
