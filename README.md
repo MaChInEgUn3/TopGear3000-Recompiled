@@ -91,7 +91,6 @@ The items below are **goals, not promises** — none of them are implemented yet
 * Native video renderer drawn per screen from game data in memory
 * The race's sound in a running race (the native player plays the race sets already, checked
   against the original's recorded messages; the port cannot run a race yet)
-* Native DSP-4 math functions
 * Configurable keyboard and controller mapping
 * Prebuilt releases for Linux and Windows x86-64
 
@@ -110,7 +109,7 @@ No. There is no 65816 CPU, PPU, SPC700/S-DSP, or DSP-4 emulation in the port. Se
 The decompilation C code uses GCC/Clang builtins (such as `__builtin_trap()`). Use GCC or Clang (on Windows, MinGW-w64 UCRT via MSYS2 or WinLibs).
 
 #### Does it need the DSP-4 firmware?
-No. `dsp4.rom` is never needed because DSP-4 commands will be implemented as native C functions.
+No. `dsp4.rom` is never needed: every DSP-4 command the game uses is already a native C function (from the decomp, each checked against the real chip).
 
 ## Settings
 

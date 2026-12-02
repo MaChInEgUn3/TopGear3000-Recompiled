@@ -90,7 +90,6 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
 * Renderizador de vídeo nativo desenhado por tela a partir dos dados do jogo na memória
 * Reprodutor de som nativo para os conjuntos das corridas (o dos menus já toca)
-* Funções matemáticas nativas do DSP-4
 * Mapeamento configurável de teclado e controle
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -109,7 +108,7 @@ Não. Não há emulação de CPU 65816, PPU, SPC700/S-DSP ou DSP-4 no port. Veja
 O C da decompilação usa builtins de GCC/Clang (como `__builtin_trap()`). Use GCC ou Clang (no Windows, MinGW-w64 UCRT via MSYS2 ou WinLibs).
 
 #### Precisa do firmware do DSP-4?
-Não. O arquivo `dsp4.rom` nunca é necessário, pois os comandos do DSP-4 serão implementados como funções nativas em C.
+Não. O arquivo `dsp4.rom` nunca é necessário, pois todos os comandos do DSP-4 que o jogo usa já são funções nativas em C (do decomp, cada uma conferida contra o chip real).
 
 ## Configurações
 
