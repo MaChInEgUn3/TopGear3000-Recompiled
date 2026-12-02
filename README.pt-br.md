@@ -48,7 +48,7 @@ O port rodando nativamente (cada uma destas telas é conferida pixel a pixel com
 
 O projeto está na **etapa 4 de 4** (pré-alfa). **Ainda não existem releases.** O executável compila no Linux e no Windows x86-64 e confere sua ROM (tamanho e SHA-1). Ele roda o jogo inteiro a partir do C do decomp, na velocidade do console, com som nativo (música, efeitos, o motor e o eco da corrida), teclado e controle. O campeonato de um jogador já dá para jogar: título, menus, senhas, loja, corridas, resultados e as telas do campeonato. Algumas telas ainda ficam pretas (abaixo), e o port pode parar com uma mensagem onde algo ainda não foi conferido.
 
-O DSP-4 está pronto: todo comando que o jogo manda para ele é C nativo do decomp, conferido contra o chip real; sem firmware e sem modelo do chip.
+O DSP-4 está pronto: todo comando que o jogo manda para ele é C nativo do decomp, conferido contra o chip real; sem firmware e sem modelo do chip. Limites conhecidos (no `src/dsp4.h` do decomp): algumas respostas que dependem do histórico do chip, e as bordas muito distantes do comando de janelas (algumas linhas de janela em casos raros), que o decomp ainda está ajustando.
 
 Desenhado de forma nativa e conferido pixel a pixel com o original:
 - a abertura (as estrelas, o texto digitado e o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
