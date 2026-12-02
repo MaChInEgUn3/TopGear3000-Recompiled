@@ -2470,3 +2470,16 @@ Test batches are now run one at a time.
 2. **Platform layer proposal:** design the game-data boundary above `platform.h` and get owner sign-off.
 3. **Sound interface:** native music and SFX playback interface.
 4. **Menus drawn natively:** first playable/navigable screens drawn natively from RAM data.
+
+## The testers' report (--debug-report, 2026-12-02)
+
+Free play met paths no movie had visited (the SPEED submenu, the ticker's 1st-place zoom), and
+each stop had to be rebuilt by hand from a screenshot. `--debug-report` (port/platform/report.c)
+records what is needed to replay a tester's session exactly:
+- the buttons as the game reads them each frame (sampled after the frame's events, the only
+  place the port reads the keyboard and controllers), written as a bench movie (`inputs.txt`;
+  `# pad2: absent` makes the replay leave controller 2 out);
+- on a stop, the message, the frame and the game's memory; F12 saves the memory at a frame.
+
+Checked: a session recorded through `--movie` replays to the same stop at the same frame. The
+shipped game is unchanged without the option (it still stops on anything not measured).

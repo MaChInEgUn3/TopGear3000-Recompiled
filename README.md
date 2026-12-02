@@ -121,6 +121,13 @@ Settings are command-line options for now (there is no settings file yet).
   Other values are refused (1 would need changes to the game's logic). Drawing at 60 pictures a
   second between steps is planned for later. The race cannot be played yet.
 
+* `--debug-report`: for testers. Each session creates `reports/<date_time>/` next to the program:
+  - `inputs.txt`: every controller change, by frame (replay it with `--movie inputs.txt`);
+  - on a stop: `stop.txt` (the message and the frame) and `wram_stop.bin` (the game's memory);
+  - F12 marks a moment (a line in `inputs.txt` and the game's memory at that frame).
+
+  Nothing is sent anywhere; the folder stays on your computer.
+
 ## Building
 
 No prebuilt releases exist yet. Quick start (Linux or Windows MSYS2 UCRT64):

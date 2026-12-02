@@ -222,8 +222,16 @@ const uint8_t* port_sound_last_message(void) {
 
 void port_fatal(const char* what) {
     fprintf(stderr, "FATAL (frame %lu): %s\n", g_frame_count, what);
+    const char* dir = port_report_dir();
+    port_report_stop(g_frame_count, what);
     if (getenv("TG3000_HEADLESS") == NULL) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear 3000", what, NULL);
+        char text[1600];
+        if (dir != NULL) {
+            snprintf(text, sizeof text, "%s\n\n(frame %lu) Report saved in:\n%s", what, g_frame_count, dir);
+        } else {
+            snprintf(text, sizeof text, "%s", what);
+        }
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear 3000", text, NULL);
     }
     exit(1);
 }
@@ -399,6 +407,9 @@ static void pump_events_and_input(void) {
             task_cleanup_split();
             longjmp(g_quit_jmp, 1);
         }
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F12 && !event.key.repeat) {
+            port_report_mark(g_frame_count);  /* --debug-report: a moment the tester marks */
+        }
         port_input_event(&event);
     }
     /* Test-only scripted press (--press) and movie replay (--movie): OR'd into controller 1. */
@@ -411,6 +422,11 @@ static void pump_events_and_input(void) {
     port_input_set_test_mask(test_mask);
     port_input_set_test_mask2(g_movie_held2);  /* the movie's "2:" lines: controller 2 */
     test_effects_for_frame(g_frame_count);
+    if (port_report_dir() != NULL) {  /* --debug-report: this frame's buttons, as the game reads them */
+        bool pad2_present = false;
+        const uint16_t pad2 = port_input_pad2_now(&pad2_present);
+        port_report_inputs(g_frame_count, input_pad1(), pad2, pad2_present);
+    }
 
     if (g_wram_at_path != NULL && g_frame_count == g_wram_at_frame) {
         /* Test only (--wram-at): the original's memory handed over at this refresh. */
@@ -979,7 +995,11 @@ void port_set_movie(const char* path, long offset) {
     }
     char line[256];
     size_t cap = 0;
+    bool pad2_absent = false;  /* a tester's session recorded with no controller 2 (report.c) */
     while (fgets(line, sizeof(line), f) != NULL) {
+        if (strncmp(line, "# pad2: absent", 14) == 0) {
+            pad2_absent = true;
+        }
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') {
             continue;
         }
@@ -1017,7 +1037,7 @@ void port_set_movie(const char* path, long offset) {
         ++g_movie_len;
     }
     fclose(f);
-    port_input_set_pad2_present(true);
+    port_input_set_pad2_present(!pad2_absent);
 }
 
 void port_set_movie_offset_from(unsigned long frame, long offset) {

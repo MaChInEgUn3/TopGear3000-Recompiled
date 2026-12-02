@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/* The debug report (--debug-report), for testers: a folder reports/<date_time> next to the
+   program, with
+   - inputs.txt: every change of the controllers' buttons, by frame, in the decomp bench's movie
+     format (replay: --movie inputs.txt, no offset; its header names the settings);
+   - on a stop (port_fatal): stop.txt (the message and the frame) and wram_stop.bin (the game's
+     memory at the stop);
+   - on F12: a line in inputs.txt and wram_<frame>.bin (a moment the tester wants looked at).
+   Nothing leaves the tester's computer: they send the folder themselves. */
+
+#include <SDL3/SDL.h>
+
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include "port.h"
+#include "tg3000.h"
+
+static FILE* g_rec = NULL;
+static char g_dir[1024];
+static uint16_t g_last1 = 0;
+static uint16_t g_last2 = 0;
+static int g_pad2_last = -1;
+
+static void buttons_text(uint16_t mask, char out[16]) {
+    static const char button_chars[] = "BYsSUDLRAXlr";
+    int n = 0;
+    for (int i = 0; i < 12; ++i) {
+        if (mask & (0x8000u >> i)) {
+            out[n++] = button_chars[i];
+        }
+    }
+    if (n == 0) {
+        out[n++] = '.';
+    }
+    out[n] = '\0';
+}
+
+static bool write_wram(const char* name) {
+    char path[1100];
+    snprintf(path, sizeof path, "%s/%s", g_dir, name);
+    FILE* f = fopen(path, "wb");
+    if (f == NULL) {
+        return false;
+    }
+    const bool ok = fwrite(g_ram, 1, sizeof g_ram, f) == sizeof g_ram;
+    fclose(f);
+    return ok;
+}
+
+bool port_report_start(int argc, char* argv[]) {
+    const char* base = SDL_GetBasePath();
+    char reports[960];
+    snprintf(reports, sizeof reports, "%sreports", base != NULL ? base : "");
+    SDL_CreateDirectory(reports);
+    time_t now = time(NULL);
+    struct tm tmv;
+#ifdef _WIN32
+    localtime_s(&tmv, &now);
+#else
+    localtime_r(&now, &tmv);
+#endif
+    char stamp[32];
+    strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", &tmv);
+    snprintf(g_dir, sizeof g_dir, "%s/%s", reports, stamp);
+    if (!SDL_CreateDirectory(g_dir)) {
+        return false;
+    }
+    char path[1100];
+    snprintf(path, sizeof path, "%s/inputs.txt", g_dir);
+    g_rec = fopen(path, "w");
+    if (g_rec == NULL) {
+        return false;
+    }
+    fprintf(g_rec, "# Top Gear 3000 port, a tester's session (--debug-report). Replay with\n");
+    fprintf(g_rec, "# --movie inputs.txt and the same options, with no --movie-offset.\n# options:");
+    for (int i = 1; i < argc; ++i) {
+        fprintf(g_rec, " %s", argv[i]);
+    }
+    fprintf(g_rec, "\n");
+    fflush(g_rec);
+    return true;
+}
+
+const char* port_report_dir(void) {
+    return g_rec != NULL ? g_dir : NULL;
+}
+
+void port_report_inputs(unsigned long frame, uint16_t pad1, uint16_t pad2, bool pad2_present) {
+    if (g_rec == NULL) {
+        return;
+    }
+    char text[16];
+    if (g_pad2_last < 0) {  /* after the first frame's events: the controllers plugged in */
+        fprintf(g_rec, "# pad2: %s\n", pad2_present ? "present" : "absent");
+        g_pad2_last = pad2_present ? 1 : 0;
+    }
+    if (pad1 != g_last1) {
+        buttons_text(pad1, text);
+        fprintf(g_rec, "%lu %s\n", frame, text);
+        g_last1 = pad1;
+    }
+    if (pad2 != g_last2) {
+        buttons_text(pad2, text);
+        fprintf(g_rec, "%lu 2:%s\n", frame, text);
+        g_last2 = pad2;
+    }
+    if ((pad2_present ? 1 : 0) != g_pad2_last) {
+        fprintf(g_rec, "# pad2 %s at frame %lu (not replayed)\n", pad2_present ? "plugged" : "unplugged", frame);
+        g_pad2_last = pad2_present ? 1 : 0;
+    }
+    fflush(g_rec);
+}
+
+void port_report_mark(unsigned long frame) {
+    if (g_rec == NULL) {
+        return;
+    }
+    char name[64];
+    snprintf(name, sizeof name, "wram_%lu.bin", frame);
+    write_wram(name);
+    fprintf(g_rec, "# F12 at frame %lu (%s)\n", frame, name);
+    fflush(g_rec);
+}
+
+void port_report_stop(unsigned long frame, const char* what) {
+    if (g_rec == NULL) {
+        return;
+    }
+    fprintf(g_rec, "# stop at frame %lu\n", frame);
+    fclose(g_rec);
+    g_rec = NULL;
+    write_wram("wram_stop.bin");
+    char path[1100];
+    snprintf(path, sizeof path, "%s/stop.txt", g_dir);
+    FILE* f = fopen(path, "w");
+    if (f != NULL) {
+        fprintf(f, "frame %lu\n%s\n", frame, what);
+        fclose(f);
+    }
+}

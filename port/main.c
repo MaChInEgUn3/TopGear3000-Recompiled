@@ -94,7 +94,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] "
-            "[--race-refresh-replay FILE] [path/to/TG3000.sfc]\n",
+            "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
 
@@ -130,6 +130,7 @@ int main(int argc, char* argv[]) {
     const char* sound_wav_path = NULL;
     const char* sound_replay_path = NULL;
     const char* race_refresh_replay_path = NULL;
+    bool debug_report = false;  /* testers: reports/<date_time> next to the program (report.c) */
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--selftest") == 0) {
@@ -199,6 +200,8 @@ int main(int argc, char* argv[]) {
             expect_return = true;
         } else if (strcmp(argv[i], "--fast") == 0) {
             fast = true;
+        } else if (strcmp(argv[i], "--debug-report") == 0) {
+            debug_report = true;
         } else if (argv[i][0] == '-') {
             print_usage(argv[0]);
             return 1;
@@ -350,6 +353,9 @@ int main(int argc, char* argv[]) {
     }
     if (compare_path != NULL) {
         port_set_compare(compare_frame, compare_path);
+    }
+    if (debug_report && !port_report_start(argc, argv)) {
+        fprintf(stderr, "--debug-report: cannot create the reports folder next to the program\n");
     }
     int rc = port_run(renderer, screen, frame_limit);
 

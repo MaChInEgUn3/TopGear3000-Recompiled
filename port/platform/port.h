@@ -56,6 +56,15 @@ bool port_set_race_refreshes(int n);
 /* Test only: the refresh count of each race step from a recording of the original (one count
    per line, step 1 first; --race-refresh-replay). False when the file cannot be opened. */
 bool port_set_race_refresh_replay(const char* path);
+/* The debug report (--debug-report, report.c): a folder reports/<date_time> next to the
+   program with the session's buttons (a movie), and on a stop or F12 the game's memory. */
+bool port_report_start(int argc, char* argv[]);
+const char* port_report_dir(void);
+void port_report_inputs(unsigned long frame, uint16_t pad1, uint16_t pad2, bool pad2_present);
+void port_report_mark(unsigned long frame);
+void port_report_stop(unsigned long frame, const char* what);
+/* Controller 2 as the game would read it now (input.c), and whether it is present. */
+uint16_t port_input_pad2_now(bool* present);
 /* Print a summary of the currently loaded sound set (slots, sizes, total PCM samples). */
 void port_sound_print_set_summary(void);
 /* The race HUD's BG3 tile $157 (never sent in the race): true, with its 16 bytes as the game

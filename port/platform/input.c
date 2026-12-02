@@ -94,6 +94,11 @@ uint16_t input_pad1(void) {
     return bits;
 }
 
+uint16_t port_input_pad2_now(bool* present) {
+    *present = (g_gamepad2 != NULL) || g_pad2_force_present;
+    return *present ? (uint16_t)(read_sdl_gamepad(g_gamepad2) | g_test_mask2) : 0u;
+}
+
 bool input_port1_data(void) {
     return true;
 }
