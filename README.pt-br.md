@@ -46,7 +46,9 @@ O port rodando nativamente (cada uma destas telas é conferida pixel a pixel com
 
 ## Estado atual
 
-O projeto está na **etapa 4 de 4** (pré-alfa). **O jogo ainda não está completo** e **ainda não existem releases**. Hoje, o executável compila no Linux e no Windows x86-64 e confere sua ROM (tamanho e SHA-1). Ele roda o jogo a partir do C do decomp, na velocidade do console, com som nativo, teclado e controle.
+O projeto está na **etapa 4 de 4** (pré-alfa). **Ainda não existem releases.** O executável compila no Linux e no Windows x86-64 e confere sua ROM (tamanho e SHA-1). Ele roda o jogo inteiro a partir do C do decomp, na velocidade do console, com som nativo (música, efeitos, o motor e o eco da corrida), teclado e controle. O campeonato de um jogador já dá para jogar: título, menus, senhas, loja, corridas, resultados e as telas do campeonato. Algumas telas ainda ficam pretas (abaixo), e o port pode parar com uma mensagem onde algo ainda não foi conferido.
+
+O DSP-4 está pronto: todo comando que o jogo manda para ele é C nativo do decomp, conferido contra o chip real; sem firmware e sem modelo do chip.
 
 Desenhado de forma nativa e conferido pixel a pixel com o original:
 - a abertura (as estrelas, o texto digitado e o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
@@ -60,14 +62,14 @@ Ainda não desenhado (roda, mas a tela fica preta):
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
 
-Ainda não há saves, arquivo de configurações, mods nem widescreen.
+Ainda não há saves, arquivo de configurações (só opções de linha de comando, veja [Configurações](#configurações)), mods nem widescreen.
 
 | Etapa | Marco | Estado |
 |---|---|---|
 | 1 | Esqueleto (CMake, download do SDL3, checagem SHA-1 da ROM, janela vazia, CI) | ✅ Feito |
 | 2 | Camada de plataforma (laço de quadros, controles; [desenho](docs/proposals/video-layer.md)) | ✅ Feito |
-| 3 | Interface de som ([desenho](docs/proposals/sound.md); a música e os efeitos dos menus já tocam nativamente) | ⏳ Em andamento |
-| 4 | Primeiros menus nativos (cartão de título, senha, menu de opções e tela VS prontos, idênticos pixel a pixel) | ⏳ Em andamento |
+| 3 | Som nativo ([desenho](docs/proposals/sound.md); a música de todos os conjuntos, os efeitos dos menus e o motor, os efeitos e o eco da corrida) | ✅ Feito |
+| 4 | Todas as telas desenhadas nativamente, idênticas pixel a pixel (as de cima; faltam a corrida em tela dividida, a corrida VS e o final) | ⏳ Em andamento |
 
 ## Nem 1% emulador
 
@@ -88,8 +90,8 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 
 Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
-* Renderizador de vídeo nativo desenhado por tela a partir dos dados do jogo na memória
-* Reprodutor de som nativo para os conjuntos das corridas (o dos menus já toca)
+* As últimas telas desenhadas nativamente: a corrida em tela dividida, a corrida VS, o final e os créditos
+* Saves e um arquivo de configurações
 * Mapeamento configurável de teclado e controle
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -125,7 +127,7 @@ configurações).
     sensação do original.
 
   Outros valores são recusados (1 exigiria mudar a lógica do jogo). Desenhar a 60 quadros por
-  segundo entre os passos fica para depois. A corrida ainda não dá para jogar.
+  segundo entre os passos fica para depois.
 
 * `--debug-report`: para quem testa. Cada sessão cria `reports/<data_hora>/` ao lado do programa:
   - `inputs.txt`: cada mudança nos botões dos controles, por quadro (reproduza com `--movie inputs.txt`);
@@ -153,8 +155,13 @@ Veja o [BUILDING.md](BUILDING.md) (em inglês) para os pré-requisitos completos
 ```text
 extern/tg3000-decomp/   submódulo somente leitura com o C verificado da lógica do jogo
 port/                   código do port nativo para PC (main.c, rom.c, sha1.c)
-port/platform/          o lado do port nas chamadas de plataforma do jogo (laço de quadros, controles)
-tools/                  scripts auxiliares de CMake (fetch_deps.cmake)
+port/platform/          o lado do port nas chamadas de plataforma do jogo (laço de quadros, controles,
+                        som, o relatório de quem testa)
+port/screens/           cada tela desenhada nativamente a partir da memória do jogo
+port/video/             os gráficos do jogo reconhecidos quando ele os envia, cores, conversão
+port/sound/             o reprodutor de som nativo
+tests/movies/           gravações de botões que os testes repetem (sem dados do jogo)
+tools/                  scripts auxiliares (fetch_deps.cmake, gravador de memória de referência)
 docs/                   decisões (DECISIONS.md) e propostas de desenho aceitas (proposals/)
 deps/                   dependências baixadas (SDL3, ignorado pelo git)
 input/                  local padrão da ROM do usuário (TG3000.sfc, ignorado pelo git)

@@ -46,7 +46,9 @@ The port running natively (each of these screens is checked pixel for pixel agai
 
 ## Status
 
-The project is currently at **step 4 of 4** (pre-alpha). **The game is not playable yet** and **no releases exist yet**. Today, the executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the game from the decomp's C at the console's frame rate, with native sound and with keyboard and gamepad input.
+The project is currently at **step 4 of 4** (pre-alpha). **No releases exist yet.** The executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the whole game from the decomp's C at the console's frame rate, with native sound (music, effects, the race's engine and echo) and keyboard and gamepad input. The one-player championship can be played: title, menus, passwords, shop, races, results and the championship screens. Some screens are still black (below), and the port may stop with a message where something is not checked yet.
+
+The DSP-4 is done: every command the game sends to it is native C from the decomp, checked against the real chip; no firmware and no chip model.
 
 Drawn natively, and checked pixel for pixel against the original:
 - the intro (the stars, the typed text and the zoom), the title, the menus, the options, the password screens, the VS screen;
@@ -60,14 +62,14 @@ Not drawn yet (they run, but the screen stays black):
 
 Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
 
-No saves, settings file (one command-line setting, see [Settings](#settings)), mods or widescreen exist yet.
+No saves, settings file (command-line settings only, see [Settings](#settings)), mods or widescreen exist yet.
 
 | Step | Milestone | State |
 |---|---|---|
 | 1 | Skeleton (CMake, SDL3 fetch, ROM SHA-1 check, empty window, CI) | ✅ Done |
 | 2 | Platform layer (frame loop, input; [design](docs/proposals/video-layer.md)) | ✅ Done |
-| 3 | Sound interface ([design](docs/proposals/sound.md); every set's music, the menus' effects, and the race's engine, effects and echo play natively) | ⏳ In progress |
-| 4 | First native menus (title card, password, options menu, VS screen done, pixel-exact) | ⏳ In progress |
+| 3 | Native sound ([design](docs/proposals/sound.md); every set's music, the menus' effects, and the race's engine, effects and echo) | ✅ Done |
+| 4 | Every screen drawn natively, pixel-exact (all above; left: the split-screen and VS races, the ending) | ⏳ In progress |
 
 ## Not Even 1% Emulator
 
@@ -88,9 +90,8 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 
 The items below are **goals, not promises** — none of them are implemented yet:
 
-* Native video renderer drawn per screen from game data in memory
-* The race's sound in a running race (the native player plays the race sets already, checked
-  against the original's recorded messages; the port cannot run a race yet)
+* The last screens drawn natively: the split-screen race, the VS race, the ending and credits
+* Saves and a settings file
 * Configurable keyboard and controller mapping
 * Prebuilt releases for Linux and Windows x86-64
 
@@ -128,7 +129,7 @@ Settings are command-line options for now (there is no settings file yet).
   two-player race), where the console is slower still (4 to 7 refreshes a step).
 
   Other values are refused (1 would need changes to the game's logic). Drawing at 60 pictures a
-  second between steps is planned for later. The race cannot be played yet.
+  second between steps is planned for later.
 
 * `--debug-report`: for testers. Each session creates `reports/<date_time>/` next to the program:
   - `inputs.txt`: every controller change, by frame (replay it with `--movie inputs.txt`);
@@ -156,8 +157,13 @@ See [BUILDING.md](BUILDING.md) for full prerequisites, Ubuntu 20.04 notes, Windo
 ```text
 extern/tg3000-decomp/   read-only submodule with verified C game logic
 port/                   native PC port code (main.c, rom.c, sha1.c)
-port/platform/          the port's side of the game's platform calls (frame loop, input)
-tools/                  helper CMake scripts (fetch_deps.cmake)
+port/platform/          the port's side of the game's platform calls (frame loop, input, sound,
+                        the tester's report)
+port/screens/           each screen drawn natively from the game's memory
+port/video/             the game's graphics recognised as it sends them, colours, conversion
+port/sound/             the native sound player
+tests/movies/           button recordings the tests replay (no game data)
+tools/                  helper scripts (fetch_deps.cmake, reference memory recorder)
 docs/                   decisions (DECISIONS.md) and accepted design proposals (proposals/)
 deps/                   fetched dependencies (SDL3, git-ignored)
 input/                  default user ROM location (TG3000.sfc, git-ignored)
