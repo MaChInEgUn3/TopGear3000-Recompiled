@@ -21,7 +21,17 @@ Você precisa fornecer sua própria cópia legal da ROM **Top Gear 3000 (USA)**:
 * Coloque o arquivo em `input/TG3000.sfc` (ignorado pelo git) ou passe o caminho pela linha de comando.
 * O firmware do DSP-4 (`dsp4.rom`) **não** é necessário.
 
+## Imagens
+
+O port rodando nativamente (cada uma destas telas é conferida pixel a pixel com o original):
+
+| | |
+|---|---|
+| ![Menu do título](docs/img/screens/title.png) | ![A corrida de um jogador](docs/img/screens/race.png) |
+| ![Volta final](docs/img/screens/final_lap.png) | ![Corrida ganha: o zoom da tela de parabéns](docs/img/screens/podium.png) |
+
 ## Índice
+* [Imagens](#imagens)
 * [Estado atual](#estado-atual)
 * [Nem 1% emulador](#nem-1-emulador)
 * [Requisitos do sistema](#requisitos-do-sistema)
@@ -36,7 +46,22 @@ Você precisa fornecer sua própria cópia legal da ROM **Top Gear 3000 (USA)**:
 
 ## Estado atual
 
-O projeto está na **etapa 4 de 4** (pré-alfa). **Ainda não dá para jogar** e **ainda não existem releases**. Hoje, o executável compila no Linux e no Windows x86-64, confere sua ROM (tamanho e SHA-1) e roda algumas telas do jogo a partir do C do decomp, na velocidade do console, com teclado e controle já ligados (ainda sem uso: nada aparece na tela). As primeiras telas já são desenhadas de forma nativa, idênticas ao original pixel a pixel: o cartão de título, a tela da senha, o menu de opções (com o brilho do cursor), a digitação da senha e a tela VS. As outras telas ainda ficam pretas. Ainda não há saves, arquivo de configurações (uma configuração por linha de comando, veja [Configurações](#configurações)), mods, widescreen nem gameplay.
+O projeto está na **etapa 4 de 4** (pré-alfa). **O jogo ainda não está completo** e **ainda não existem releases**. Hoje, o executável compila no Linux e no Windows x86-64 e confere sua ROM (tamanho e SHA-1). Ele roda o jogo a partir do C do decomp, na velocidade do console, com som nativo, teclado e controle.
+
+Desenhado de forma nativa e conferido pixel a pixel com o original:
+- a abertura (o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
+- a loja (um e dois jogadores), a tela de parabéns (com o zoom do 1º lugar), os resultados e o campeonato (com o submenu SPEED);
+- a corrida de um jogador (pista, cenário, carros e objetos, HUD, pausa) nas 47 pistas.
+
+Ainda não desenhado (roda, mas a tela fica preta):
+- a parte da história da abertura (as estrelas e o texto digitado, uns 40 segundos antes do menu);
+- a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores no modo 1);
+- a corrida VS;
+- o final do jogo.
+
+Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
+
+Ainda não há saves, arquivo de configurações, mods nem widescreen.
 
 | Etapa | Marco | Estado |
 |---|---|---|
@@ -140,7 +165,7 @@ build/                  diretório de compilação (ignorado pelo git)
 
 ## Contribuindo
 
-Pull requests são bem-vindos. Nunca inclua dados da ROM, assets extraídos, firmware ou screenshots em commits ou PRs.
+Pull requests são bem-vindos. Nunca inclua dados da ROM, assets extraídos, firmware ou screenshots em commits ou PRs (as imagens do próprio README, em `docs/img/screens/`, são a única exceção, dos mantenedores).
 
 Alterações na lógica do jogo em si devem ser enviadas ao [tg3000-decomp](https://github.com/MaChInEgUn3/tg3000-decomp), não aqui.
 

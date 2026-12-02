@@ -11,7 +11,7 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
   - **Forbidden:** code that takes video register, VRAM, or HDMA-channel writes and reproduces the chip.
   - **Grey zone (owner decides when reached):** per-line effects.
   - **Sound:** same rule — nothing runs the sound CPU program; music and sound effects are rewritten natively.
-- **No game data in git.** No ROM, no extracted graphics or sounds, no firmware, no screenshots. The port reads the user's legally obtained ROM at run time (`1048576` bytes, no copier header, SHA-1 `058aadf1ee719cb9e0c7333e665797f990a6381d`). `dsp4.rom` is never needed.
+- **No game data in git.** No ROM, no extracted graphics or sounds, no firmware, no screenshots (one exception, the owner's decision of 2026-12-02: a few pictures of the port itself running, for the README, in `docs/img/screens/` only). The port reads the user's legally obtained ROM at run time (`1048576` bytes, no copier header, SHA-1 `058aadf1ee719cb9e0c7333e665797f990a6381d`). `dsp4.rom` is never needed.
 - **Licence:** GPL-3.0-or-later.
 
 ## Build and toolchain (2026-11-24)

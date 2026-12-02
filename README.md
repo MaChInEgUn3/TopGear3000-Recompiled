@@ -21,7 +21,17 @@ You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
 * Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line.
 * The DSP-4 firmware (`dsp4.rom`) is **not** needed.
 
+## Screenshots
+
+The port running natively (each of these screens is checked pixel for pixel against the original):
+
+| | |
+|---|---|
+| ![Title menu](docs/img/screens/title.png) | ![The one-player race](docs/img/screens/race.png) |
+| ![Final lap](docs/img/screens/final_lap.png) | ![A race won: the ticker's zoom-in](docs/img/screens/podium.png) |
+
 ## Table of Contents
+* [Screenshots](#screenshots)
 * [Status](#status)
 * [Not Even 1% Emulator](#not-even-1-emulator)
 * [System Requirements](#system-requirements)
@@ -44,6 +54,7 @@ Drawn natively, and checked pixel for pixel against the original:
 - the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks.
 
 Not drawn yet (they run, but the screen stays black):
+- the intro's story part (the starfield and the typed text, about 40 seconds before the menu);
 - the split-screen race (1 PLAYER SPLIT, and two players in mode 1);
 - the VS race;
 - the game's ending.
@@ -157,7 +168,7 @@ build/                  out-of-source build directory (git-ignored)
 
 ## Contributing
 
-Pull requests are welcome. Never include ROM data, extracted assets, firmware, or screenshots in commits or PRs.
+Pull requests are welcome. Never include ROM data, extracted assets, firmware, or screenshots in commits or PRs (the README's own pictures in `docs/img/screens/` are the maintainers' only exception).
 
 Changes to the game logic itself belong in [tg3000-decomp](https://github.com/MaChInEgUn3/tg3000-decomp), not here.
 
