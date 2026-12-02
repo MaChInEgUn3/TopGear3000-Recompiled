@@ -2611,10 +2611,15 @@ drawn from frame 253 to 2806.
     `$FFFF`, as `$0182` in every moment seen). Both were `$FFFF` at the three measured moments.
   - The subscreen addition sums the game's 5-bit colours (capped at 31) and widens afterwards; the
     port summed the widened colours, one off in a channel.
-  - Result: 201 of 270 frames (every 10th, 200-2900) equal. The rest: the known 1-pixel Mode 7
-    rounding (phases 1-4); 439 pixels of the typed text's green a shade lighter for ~15 frames at
-    two moments (the colour read from the game's copy at `$0500` before the console shows it: the
-    port's palette record does not see the intro's colour sends, open); and stars during the
-    curved window that match neither neighbouring console frame by ~150 pixels (timing).
+  - Result (the committed build): 201 of 270 frames (every 10th, 200-2900) equal. The rest, open:
+    - 1-3 pixels in the Mode 7 picture (phases 1-4, the known rounding), and 17 single pixels in
+      it at 1630-1720 (likely the same, not shown);
+    - 439 pixels of the typed text's green a shade lighter for ~15 frames at two moments
+      (1109-1123, 1525-1532). A guess, not shown: the port takes the colour from the game's copy
+      at `$0500` before the console shows it. The port's palette record does not get the intro's
+      colour sends (using it made every frame wrong), so it can't be checked that way;
+    - small spots in the middle at 1600 (40 pixels) and 2300 (54);
+    - 2380-2410: the curved window's top rows (lines 5-22) open in the port where the console's
+      are still black, 120-180 pixels; no neighbouring console frame matches.
 - A button in the middle (X at frames 900 and 1800) fades out to the menu with no stop.
 - **Tests:** `game_picture_intro_boot_700`, `_1790`, `_2500` (the real start, no `--screen`).

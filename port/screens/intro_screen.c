@@ -34,7 +34,7 @@
        (tiles 320..334, palette 0, priority 0). Phases 1..4 mask Mode 7 via $0D00/$0D40.
      - Phases 7..32, lines 0..183: Mode 1; BG1 map at $7E:2940 (VOFS = 3 -> my = (y + 4) & 255)
        with 4bpp tiles at 0x6000 in the unpacked $7E:2000.. logo buffer; subscreen BG2 map at
-       $7F:0000 (VOFS = $0182) with 4bpp tiles at 0x0000.. (from upload_slice 0..15 and
+       $7F:0000 (VOFS = $017E, the band table's pointer) with 4bpp tiles at 0x0000.. (from upload_slice 0..15 and
        title_frame_step's 4 slices) added to main screen (CGWSEL=0x02, CGADSUB=0x25). From
        title_frame_tail ($0140 >= 0x015C, $0136 == 0x0800), curved window $1500 masks BG1/OBJ
        on the main screen while subscreen BG2/OBJ remain unmasked.

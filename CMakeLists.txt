@@ -264,7 +264,7 @@ set_tests_properties(game_boot_intro PROPERTIES
 # scrolled by $017E) and 2500 (the curved window), each identical to the original.
 foreach(_f 700 1790 2500)
   add_test(NAME game_picture_intro_boot_${_f}
-    COMMAND tg3000 --fast --frames 2600 --shot ${_f} -
+    COMMAND tg3000 --fast --frames 2501 --shot ${_f} -
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   )
 endforeach()
