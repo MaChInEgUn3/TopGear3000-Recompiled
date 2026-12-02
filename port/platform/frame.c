@@ -1120,6 +1120,8 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
             title_screen_run(rd16(0x047B));  /* as game_main's call (boot.c) */
         } else if (strcmp(name, "password_show") == 0) {
             password_show();
+        } else if (strcmp(name, "lost") == 0) {
+            options_entry(3);  /* the championship lost: FAILED TO QUALIFY ($8A:C379) */
         } else if (strcmp(name, "vs") == 0) {
             vs_screen();
         } else if (strcmp(name, "options") == 0) {

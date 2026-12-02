@@ -50,7 +50,7 @@ The project is currently at **step 4 of 4** (pre-alpha). **The game is not playa
 
 Drawn natively, and checked pixel for pixel against the original:
 - the intro (the stars, the typed text and the zoom), the title, the menus, the options, the password screens, the VS screen;
-- the shop (one and two players), the ticker, the results and the championship screens;
+- the shop (one and two players), the ticker, the results, the championship screens and the championship lost (FAILED TO QUALIFY);
 - the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks.
 
 Not drawn yet (they run, but the screen stays black):

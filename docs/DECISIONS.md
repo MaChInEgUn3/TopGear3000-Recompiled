@@ -2590,6 +2590,16 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
   132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
 
+## FAILED TO QUALIFY drawn (2026-12-02)
+
+The championship lost ($8A:C379, qualify_failed_screen) is one more of the menus' text screens:
+their background ($96:EE52, $85:FA8B), the options menu's two fonts ($88:FEC3, $88:F87F) and two
+centred lines, no objects. A row in menu_screen.c's table. Through the whole movie (race_lost.txt)
+the port's race ends differently (the race pacing, without the bench's memory at its step 2), so
+the screen was compared alone: `--screen lost` (options_entry(3)) from the bench's memory at step
+20412 (notes/movies/lost). Port frames 9-229, the fade in step by step and the lit screen, each
+equal to a bench picture. Tests: `game_picture_qualify_failed_fade`, `game_picture_qualify_failed`.
+
 ## Decomp 71b1390 (2026-12-02)
 
 Pin moved from 7bf46c9 to 71b1390 (11 commits): the championship lost (FAILED TO QUALIFY, $8A:C379),

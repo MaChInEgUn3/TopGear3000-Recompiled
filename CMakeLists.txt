@@ -308,6 +308,27 @@ set_tests_properties(game_picture_shop_level6 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The championship lost (FAILED TO QUALIFY, $8A:C379; decomp race_lost.txt): the screen alone from the
+# bench's memory at step 20412 (notes/movies/lost): port frames 9-229 each equal to a bench picture
+# (20400-20700), the fade in step by step; frame 20 (brightness 6) and frame 120 (lit).
+add_test(NAME game_picture_qualify_failed_fade
+  COMMAND tg3000 --wram notes/movies/lost/wram_bench_20412.bin --screen lost --fast --frames 21 --shot 20 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_qualify_failed_fade PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 20 picture hash 824b83b8a509761b brightness 6 drawn qualify_failed"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_qualify_failed
+  COMMAND tg3000 --wram notes/movies/lost/wram_bench_20412.bin --screen lost --fast --frames 121 --shot 120 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_qualify_failed PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 120 picture hash 62b8e858037856ca brightness 15 drawn qualify_failed"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The whole game in the original's order (decomp game_main): boot, title card, intro, options menu.
 add_test(NAME game_main_to_options
   COMMAND tg3000 --fast --frames 3400 --shot 3300 -

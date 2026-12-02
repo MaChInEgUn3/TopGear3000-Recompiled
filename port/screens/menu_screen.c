@@ -145,6 +145,40 @@ static const menu_screen_desc menu_screen_table[] = {
         .obj_flips_allowed = true,
     },
     {
+        .name = "qualify_failed",
+        /* the championship lost ($8A:C379, qualify_failed_screen, decomp 6013862; race_lost.txt):
+           the menus' $96:EE52 and $85:FA8B, func_8AB994's $88:FEC3 (A) and $88:F87F (B), two lines
+           of text printed centred, no objects */
+        .roles = {
+            [ROLE_BG_DRAWINGS] = ASSET_MENU_BG_DRAWINGS,
+            [ROLE_BG_ARRANGEMENT] = ASSET_MENU_BG_ARRANGEMENT,
+            [ROLE_TEXT_DRAWINGS_128] = ASSET_MENU_TEXT_A,
+            [ROLE_TEXT_DRAWINGS_256] = ASSET_MENU_TEXT_B,
+            [ROLE_OBJ_DRAWINGS] = -1,
+            [ROLE_OBJ_DRAWINGS_HI] = -1,
+        },
+        /* Setup $8A:C4B0 BG1 HOFS 0xFFFC (-4), VOFS 0xFFFF (-1 sits at line 0) */
+        .bg_shift_x = 4,
+        .bg_shift_y = 0,
+        /* $88:F87F (88 tiles) at tile 256..343, blank $003D, palette 7, in front, no flips */
+        .text_first_tile = 256u,
+        .text_tile_count = 88u,
+        .text_blank_entry = 0x003Du,
+        .text_pal_mask = (uint8_t)(1u << 7),
+        .text_require_in_front = true,
+        .text_flips_allowed = false,
+        .text_per_line_effects = false,
+        .has_objects = false,
+        .obj_first_tile = 0u,
+        .obj_tile_count = 0u,
+        .obj_expected_bytes = 0u,
+        .obj_priority = 0u,
+        .obj_pal_mask = 0u,
+        .obj_used_word = 0u,
+        .obj_require_small = false,
+        .obj_flips_allowed = false,
+    },
+    {
         .name = "password_entry",
         /* measured on password_entry (docs/DECISIONS.md, "The password entry drawn natively"): $96:EE52, $85:FA8B, $88:FEC3 (A, inherited), $88:8601 (256..441), $8A:C8E4 (cursor word run) */
         .roles = {

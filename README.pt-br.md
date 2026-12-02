@@ -50,7 +50,7 @@ O projeto está na **etapa 4 de 4** (pré-alfa). **O jogo ainda não está compl
 
 Desenhado de forma nativa e conferido pixel a pixel com o original:
 - a abertura (as estrelas, o texto digitado e o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
-- a loja (um e dois jogadores), a tela de parabéns (com o zoom do 1º lugar), os resultados e o campeonato (com o submenu SPEED);
+- a loja (um e dois jogadores), a tela de parabéns (com o zoom do 1º lugar), os resultados, o campeonato (com o submenu SPEED) e a tela de desclassificação (FAILED TO QUALIFY);
 - a corrida de um jogador (pista, cenário, carros e objetos, HUD, pausa) nas 47 pistas.
 
 Ainda não desenhado (roda, mas a tela fica preta):
