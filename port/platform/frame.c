@@ -1117,7 +1117,7 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
             intro_screen();
             results_init();
         } else if (strcmp(name, "title") == 0) {
-            title_screen_run(0);
+            title_screen_run(rd16(0x047B));  /* as game_main's call (boot.c) */
         } else if (strcmp(name, "password_show") == 0) {
             password_show();
         } else if (strcmp(name, "vs") == 0) {

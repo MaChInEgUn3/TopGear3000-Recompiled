@@ -288,7 +288,8 @@ void title_screen_draw(uint32_t* fb) {
         pal_rgba[i] = convert_color(rd16(0x7E8114u + (i - 1u) * 2u));
     }
     for (unsigned i = 0u; i < 16u; ++i) {
-        pal_rgba[0x70u + i] = convert_color(rd16(0x7F6440u + i * 2u));
+        /* the horizon's colours: palette_load_70, from the track set's base ($83:84B1[k]) */
+        pal_rgba[0x70u + i] = convert_color(rd16(0x7F0000u + rom16(0x8384B1u + (rom16(0x838410u + rd16(0x1536u)) & 0x00FFu)) + i * 2u));
         pal_rgba[0x80u + i] = convert_color(rd16(0x7E81E2u + i * 2u));
         pal_rgba[0x90u + i] = convert_color(rd16(0x7E8202u + i * 2u));
         pal_rgba[0xA0u + i] = convert_color(rd16(0x7E8132u + i * 2u));
@@ -399,18 +400,24 @@ void title_screen_draw(uint32_t* fb) {
        ($1536) entry in the table at $8A:9351 is set. Otherwise VRAM's BG1 stays as the load's
        clear left it, empty, and whatever another screen left at $7F:6460 is not shown. */
     const bool horizon = (rom16(0x8A9351u + ((uint32_t)rd16(0x1536u) << 3)) & 0x0002u) != 0u;
-    /* Where track_tiles_preview took the horizon's tiles and its two map halves from, by the
-       planet's handler ($8A:8BED + $0444 * 2), as offsets past the measured case ($8C5B: tiles
-       +$0420, maps +$0000/+$0200, here at $7F:6860, $7F:6460, $7F:6660). */
+    /* Where track_tiles_preview ($8A:871D..) took them from, in the track's unpacked set at
+       $7F:base (base = $83:84B1[k], k = $83:8410[$1536]): the colours at base (CGRAM $70), the
+       tiles at base + o0 ($83:851B[k] bytes, to VRAM $6FE0: tile 766 on), the map halves at base +
+       $20 + o1 / o2 (to $C280 / $C680), the offsets by the planet's handler ($8A:8BED + $0444 *
+       2). The measured case (base $6440, $8C5B) is $7F:6860 / $6460 / $6660. */
+    const uint16_t trk = rd16(0x1536u);
+    const uint16_t kk = rom16(0x838410u + trk) & 0x00FFu;
+    const uint32_t hbase = 0x7F0000u + rom16(0x8384B1u + kk);
+    const uint32_t htiles = rom16(0x83851Bu + kk) / 32u;
     const uint16_t handler = rom16(0x8A8BEDu + ((uint32_t)rd16(0x0444u) << 1));
     static const uint16_t k_offsets[4][3] = {
         {0x0420u, 0x0000u, 0x0200u}, {0x0820u, 0x0000u, 0x0200u},
         {0x0440u, 0x0020u, 0x0220u}, {0x0840u, 0x0020u, 0x0220u},
     };
     const uint16_t* ho = k_offsets[handler == 0x8C5Bu ? 0 : handler == 0x8C72u ? 1 : handler == 0x8C89u ? 2 : 3];
-    const uint32_t tiles_at = 0x7F6860u + ho[0] - 0x0420u;
-    const uint32_t map_left = 0x7F6460u + ho[1];
-    const uint32_t map_right = 0x7F6460u + ho[2];
+    const uint32_t tiles_at = hbase + ho[0];
+    const uint32_t map_left = hbase + 0x20u + ho[1];
+    const uint32_t map_right = hbase + 0x20u + ho[2];
     for (int sy = TITLE_M7_END_LINE; sy < SCREEN_HEIGHT && horizon; ++sy) {
         int my = (sy + bg1_vshift) & 255;
         int row = my >> 3;
@@ -431,7 +438,7 @@ void title_screen_draw(uint32_t* fb) {
             }
             uint16_t tile = entry & 0x03FFu;
             uint16_t pal = (entry >> 10) & 7u;
-            if (tile < 766u || tile >= 766u + 189u || pal != 7u) {
+            if (tile < 766u || tile >= 766u + htiles || pal != 7u) {
                 char msg[96];
                 snprintf(msg, sizeof(msg), "title: unexpected Mode 2 BG1 entry 0x%04X",
                          (unsigned)entry);

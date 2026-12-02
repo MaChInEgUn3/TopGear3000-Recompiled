@@ -2582,3 +2582,10 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   session never saw $0444 = 1 or 6 at a launch on the bench (passwords give 0, 2, 3, 4, 8), so that
   path is being replayed there. The upload is once, at the scene's start (decomp a0c3733's
   --vram-dma log), so reading WRAM later is safe while nothing overwrites $7F:6460-$7FFF.
+- (later) Corrected: track_tiles_preview converts the horizon in place in the track's unpacked
+  set at $7F:base (base = $83:84B1[k], k = $83:8410[$1536]): colours at base (CGRAM $70), tiles at
+  base + o0 ($83:851B[k] bytes, to VRAM $6FE0 = tile 766), map halves at base + $20 + o1 / o2. The
+  title now reads them there (the measured case is base $6440: unchanged). `--screen title` now
+  passes $047B as game_main does (it passed 0). Checked on decomp's launch_1.txt (planet 1,
+  handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
+  132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
