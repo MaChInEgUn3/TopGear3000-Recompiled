@@ -2590,6 +2590,26 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
   132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
 
+## The shop with a part past level 5 (2026-12-02)
+
+A tester's password (every part at level 6; the shop never sells past 5) stopped on "shop: an item
+picture not measured ($7F:2AC4, 3072 bytes)". shop_item_icon_from reads the level picture's
+offset and size from row `level` of the list's table (`$81:BC16`, `BC3A`, `BC5E`, `BCA6`, `BC82`;
+rows 0-5 are the measured slices), so at 6 it reads the next table's words and sends whatever the
+list's area holds there (Engine: `$21C4`, `$22AE` bytes, in the NMI's `$0C00` pieces, from object
+drawing 256). The original shows it: a blue grid under the item (decomp shop_parts6.txt).
+- **Now:** such an upload (a row 6 or later of one of the five tables, its `$0C00` pieces) is kept
+  as sent (the bytes at the upload) and drawn as object drawings 256-511. What lands past 511 goes
+  to video memory the shop never shows (backgrounds at words 0-$1FFF, maps at $3000/$3400): not
+  kept. The pinned decomp's routine is the same as the one with the movie (a0c3733).
+- **Against the bench** (shop_parts6.txt, offset 167): the grid is identical; the frames differ
+  only in the typed name ("Engi…"), a letter a frame early or late (the text's timing, open).
+  Port frame 10735 is identical. The tester's session (user_093847) runs past the stop.
+- Only Engine is compared; lists 2-5 at level 6 take the same path (their sizes reach past 511,
+  not kept). Their icon sprites are also read past a table (game memory at `$7E:1B20` on): a
+  sprite pointing at drawings not sent in this visit still stops ("unexpected object").
+- **Test:** `game_picture_shop_level6`.
+
 ## The launch's horizon kept as sent (2026-12-02)
 
 A tester's launch on planet 3 (track 3, handler $8C5B; report 20261202_155709) stopped on

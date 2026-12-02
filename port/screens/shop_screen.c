@@ -173,6 +173,21 @@ static const uint8_t* slice_pixels(int row) {
     return g_slice_px[row];
 }
 
+/* A level picture past its table, as the game sent it (assets.c), converted per half. */
+static uint8_t g_raw_px[SHOP_HALF_COUNT][SHOP_RAW_TILES * 64u];
+static uint32_t g_raw_gen[SHOP_HALF_COUNT];
+static bool g_raw_built[SHOP_HALF_COUNT];
+
+static const uint8_t* raw_pixels(const shop_half_pieces* hp) {
+    const int half = (hp == assets_shop_half(1)) ? 1 : 0;
+    if (!g_raw_built[half] || g_raw_gen[half] != hp->raw_gen) {
+        convert_tiles_4bpp(hp->raw, SHOP_RAW_TILES, g_raw_px[half]);
+        g_raw_gen[half] = hp->raw_gen;
+        g_raw_built[half] = true;
+    }
+    return g_raw_px[half];
+}
+
 static const uint8_t* bg_tile(const shop_half_pieces* hp, uint16_t tile) {
     if (tile == 0u) {
         return g_blank_tile;
@@ -202,6 +217,9 @@ static const uint8_t* obj_tile(const shop_half_pieces* hp, uint16_t tile) {
         const shop_picture_piece* p = &hp->piece[j];
         if (tile >= p->first_tile && tile < p->first_tile + p->count) {
             size_t k = (size_t)p->slice_tile + (size_t)(tile - p->first_tile);
+            if (p->slice == SHOP_PIECE_RAW) {
+                return &raw_pixels(hp)[k * 64u];
+            }
             return &slice_pixels(p->slice)[k * 64u];
         }
     }

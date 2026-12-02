@@ -232,11 +232,15 @@ typedef struct {
 /* A part of an item picture in place: `count` drawings from tile `first_tile` on, the slice's
    drawings from `slice_tile` on (row `slice` of the measured slice table). */
 typedef struct {
-    int slice;
+    int slice;          /* SHOP_PIECE_RAW: drawings kept as sent (raw), slice_tile indexes them */
     uint16_t first_tile;
     uint16_t count;
     uint16_t slice_tile;
 } shop_picture_piece;
+#define SHOP_PIECE_RAW (-1)
+/* A level picture past its table, kept as sent: object drawings 256..511 (assets.c). */
+#define SHOP_RAW_FIRST_TILE 256u
+#define SHOP_RAW_TILES 256u
 
 typedef struct {
     bool bg2_map_noted;     /* $87:8000 unpacked for this half (video_note_source) */
@@ -252,6 +256,8 @@ typedef struct {
     uint8_t noise_tiles[SHOP_NOISE_TILES_BYTES];
     uint8_t oam[SHOP_OAM_BYTES];           /* the sprite table as the frame code sent it */
     uint8_t colours[SHOP_COLOUR_BYTES];    /* the 256 colours as the frame code sent them */
+    uint8_t raw[SHOP_RAW_TILES * 32u];     /* SHOP_PIECE_RAW drawings, 4bpp as sent */
+    uint32_t raw_gen;
 } shop_half_pieces;
 
 /* An item picture: a slice of a list's unpacked block, sent from $7F:base+$0900+offset (whole

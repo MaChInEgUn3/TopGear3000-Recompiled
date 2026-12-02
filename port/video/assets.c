@@ -926,6 +926,81 @@ static bool capture_racestart_piece(uint32_t src, uint32_t size) {
     return false;
 }
 
+/* A picture part now in place: what it covers of the parts in place goes; their other parts
+   stay. */
+static void shop_place_piece(shop_half_pieces* hp, shop_picture_piece np) {
+    const uint16_t first = np.first_tile;
+    const uint16_t end = (uint16_t)(first + np.count);
+    shop_picture_piece kept[SHOP_MAX_PIECES * 2];
+    int n = 0;
+    for (int j = 0; j < hp->piece_count; ++j) {
+        shop_picture_piece p = hp->piece[j];
+        uint16_t pe = (uint16_t)(p.first_tile + p.count);
+        if (pe <= first || p.first_tile >= end) {
+            kept[n++] = p;
+            continue;
+        }
+        if (p.first_tile < first) {
+            shop_picture_piece l = p;
+            l.count = (uint16_t)(first - p.first_tile);
+            kept[n++] = l;
+        }
+        if (pe > end) {
+            shop_picture_piece r = p;
+            r.first_tile = end;
+            r.count = (uint16_t)(pe - end);
+            r.slice_tile = (uint16_t)(p.slice_tile + (end - p.first_tile));
+            kept[n++] = r;
+        }
+    }
+    kept[n++] = np;
+    if (n > SHOP_MAX_PIECES) {
+        port_fatal("shop: more item picture parts at once than measured");
+    }
+    memcpy(hp->piece, kept, (size_t)n * sizeof(kept[0]));
+    hp->piece_count = n;
+}
+
+/* A level picture past its table (a password with a part at level 6 or more; the shop never
+   sells past 5): shop_item_icon_from reads the upload's offset and size from row `level` of
+   the list's 4-byte table at $81:BC16 / BC3A / BC5E / BCA6 / BC82 (rows 0-5 are the measured
+   slices), so it sends whatever the list's area holds there, from object drawing 256 on, in the
+   NMI's $0C00 pieces (decomp shop_parts6.txt: Engine, $21C4/$22AE). Kept as sent (the bytes
+   at the upload), as the original shows them. Drawings past 511 land in video memory the shop
+   never shows (its backgrounds are at words 0-$1FFF, its maps at $3000/$3400): not kept. */
+static bool shop_note_level_past_table(shop_half_pieces* hp, uint16_t off, const uint8_t* ptr,
+                                       uint32_t size) {
+    static const uint16_t tables[5] = {0xBC16u, 0xBC3Au, 0xBC5Eu, 0xBCA6u, 0xBC82u};
+    for (int t = 0; t < 5; ++t) {
+        for (uint32_t row = 6u; row < 0x80u; ++row) {
+            const uint32_t ro = bus_rd16(0x810000u + tables[t] + 4u * row);
+            const uint32_t rs = bus_rd16(0x810000u + tables[t] + 2u + 4u * row);
+            if (off < ro || off >= ro + rs || ((off - ro) % 0x0C00u) != 0u) {
+                continue;
+            }
+            const uint32_t at = off - ro;
+            if (size != ((rs - at) < 0x0C00u ? (rs - at) : 0x0C00u)) {
+                continue;
+            }
+            const uint32_t first = SHOP_RAW_FIRST_TILE + at / 32u;
+            if (first >= SHOP_RAW_FIRST_TILE + SHOP_RAW_TILES) {
+                return true; /* all of it past drawing 511 */
+            }
+            uint32_t count = size / 32u;
+            if (first + count > SHOP_RAW_FIRST_TILE + SHOP_RAW_TILES) {
+                count = SHOP_RAW_FIRST_TILE + SHOP_RAW_TILES - first;
+            }
+            memcpy(&hp->raw[(first - SHOP_RAW_FIRST_TILE) * 32u], ptr, count * 32u);
+            hp->raw_gen++;
+            shop_picture_piece np = {SHOP_PIECE_RAW, (uint16_t)first, (uint16_t)count,
+                                     (uint16_t)(first - SHOP_RAW_FIRST_TILE)};
+            shop_place_piece(hp, np);
+            return true;
+        }
+    }
+    return false;
+}
+
 /* The shop's pieces, by WRAM source and size (the half by the source's base, $7F:0000 or
    $7F:8000: both tasks' uploads are sent from task 1's frame code). */
 static bool capture_shop_piece(uint32_t src, uint32_t size) {
@@ -974,38 +1049,12 @@ static bool capture_shop_piece(uint32_t src, uint32_t size) {
                 continue;
             }
             uint16_t first = (uint16_t)(sl->first_tile + (off - sl->offset) / 32u);
-            uint16_t end = (uint16_t)(first + size / 32u);
-            /* What it covers of the pieces in place goes; their other parts stay. */
-            shop_picture_piece kept[SHOP_MAX_PIECES * 2];
-            int n = 0;
-            for (int j = 0; j < hp->piece_count; ++j) {
-                shop_picture_piece p = hp->piece[j];
-                uint16_t pe = (uint16_t)(p.first_tile + p.count);
-                if (pe <= first || p.first_tile >= end) {
-                    kept[n++] = p;
-                    continue;
-                }
-                if (p.first_tile < first) {
-                    shop_picture_piece l = p;
-                    l.count = (uint16_t)(first - p.first_tile);
-                    kept[n++] = l;
-                }
-                if (pe > end) {
-                    shop_picture_piece r = p;
-                    r.first_tile = end;
-                    r.count = (uint16_t)(pe - end);
-                    r.slice_tile = (uint16_t)(p.slice_tile + (end - p.first_tile));
-                    kept[n++] = r;
-                }
-            }
-            shop_picture_piece np = {k, first, (uint16_t)(end - first),
+            shop_picture_piece np = {k, first, (uint16_t)(size / 32u),
                                      (uint16_t)((off - sl->offset) / 32u)};
-            kept[n++] = np;
-            if (n > SHOP_MAX_PIECES) {
-                port_fatal("shop: more item picture parts at once than measured");
-            }
-            memcpy(hp->piece, kept, (size_t)n * sizeof(kept[0]));
-            hp->piece_count = n;
+            shop_place_piece(hp, np);
+            return true;
+        }
+        if (shop_note_level_past_table(hp, off, ptr, size)) {
             return true;
         }
         char msg[128];
