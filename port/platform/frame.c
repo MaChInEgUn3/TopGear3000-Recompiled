@@ -262,6 +262,10 @@ static void run_nmi_dispatch(void) {
             case 0xE28C: nmi_target_80E28C(); break;
             case 0xE175: nmi_target_80E175(); break;
             case 0xD784: nmi_target_80D784(); break;
+            /* The game's ending's three scenes (decomp 7bf46c9, ending_run). */
+            case 0xFCAD: nmi_target_80FCAD(); break;
+            case 0xFCCB: nmi_target_80FCCB(); break;
+            case 0xFCE9: nmi_target_80FCE9(); break;
             case 0xB97B:
                 port_fatal("the two-task screens (championship, shop) are not supported yet");
                 break;
