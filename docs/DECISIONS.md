@@ -2590,6 +2590,16 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
   132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
 
+## Decomp 71b1390 (2026-12-02)
+
+Pin moved from 7bf46c9 to 71b1390 (11 commits): the championship lost (FAILED TO QUALIFY, $8A:C379),
+the code DISPLAY CREDITS (top_after_options now returns which way, the credits alone through the
+ending's code), the console's reset ($80:8A04), the 50 Hz console's mode 1 budget, the shop's
+four-piece ring and list 7 bought, the hard level's ending, and the launch movies (request AL).
+No platform call changed; the port runs them through game_main, so nothing in the port needed to
+change. Both suites pass (171). Not yet compared against the bench through the port: the FAILED TO
+QUALIFY screen, the credits, the reset.
+
 ## The shop with a part past level 5 (2026-12-02)
 
 A tester's password (every part at level 6; the shop never sells past 5) stopped on "shop: an item
