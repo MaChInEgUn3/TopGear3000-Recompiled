@@ -2537,11 +2537,15 @@ tools/make_reference_memory.sh, now also for race_win.txt with the bench's nativ
 **The race's divergence, measured** (race_win.txt, the bench's refreshes per step replayed):
 - The pacing must come from the same DSP-4 as the movie: with the firmware the race is 1871
   steps, natively 1855; race_win was recorded natively.
-- Handed the bench's memory at loop step 2, the port equals the bench (pads included) at steps
-  10, 41, 121, 200, 231 and 241; between 241 and 251 the car's position parts, where the
-  autopilot changes its steering. Holding a movie's buttons at the first refresh of each step
-  made it worse. So the console's step reads the pads at a point inside the step that depends
-  on its CPU time, which the port cannot place. In play this is one or two frames of input
-  delay; a console movie with steering will not replay through a whole race.
-- The frame counter ($0024) also reaches the race 122 frames later on the console (its longer
-  load), so even the race's start differs unless memory is handed over.
+- The movie's offset in the race is not the one the first loop wait gives (270). The bench's
+  video frame at every loop head (notes/movies/tools/race_pacing_heads.sh) against the port's
+  frame for the same step gives 272/273 (where the head falls in the frame) up to step 918,
+  then 273/274: one frame the console has more there. With `--movie-offset-from 6695 272
+  --movie-offset-from 9151 273` and the bench's memory handed over at loop step 2, the port
+  follows the bench through the whole race: it wins, and the ticker's zoom-in comes with the
+  bench's last matrix. (A first reading with 270 parted at steps 241-251, where the autopilot
+  steers, and was taken for the console reading its pads mid-step: wrong, it was the offset.)
+- Without any hand-over the race still parts: the frame counter ($0024) and the words around
+  it reach the race 122 frames later on the console (its longer load), and the race's course
+  depends on them. A console movie replays through a race in the port only from the race's
+  start memory.
