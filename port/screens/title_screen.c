@@ -289,7 +289,11 @@ void title_screen_draw(uint32_t* fb) {
     }
     for (unsigned i = 0u; i < 16u; ++i) {
         /* the horizon's colours: palette_load_70, from the track set's base ($83:84B1[k]) */
-        pal_rgba[0x70u + i] = convert_color(rd16(0x7F0000u + rom16(0x8384B1u + (rom16(0x838410u + rd16(0x1536u)) & 0x00FFu)) + i * 2u));
+        /* (as sent: the set's area is reused after the launch's start, assets.c) */
+        const title_horizon_pieces* hz = assets_title_horizon();
+        pal_rgba[0x70u + i] = hz->colours_sent
+            ? convert_color((uint16_t)(hz->colours[i * 2u] | (hz->colours[i * 2u + 1u] << 8)))
+            : convert_color(rd16(0x7F0000u + rom16(0x8384B1u + (rom16(0x838410u + rd16(0x1536u)) & 0x00FFu)) + i * 2u));
         pal_rgba[0x80u + i] = convert_color(rd16(0x7E81E2u + i * 2u));
         pal_rgba[0x90u + i] = convert_color(rd16(0x7E8202u + i * 2u));
         pal_rgba[0xA0u + i] = convert_color(rd16(0x7E8132u + i * 2u));
@@ -405,19 +409,13 @@ void title_screen_draw(uint32_t* fb) {
        tiles at base + o0 ($83:851B[k] bytes, to VRAM $6FE0: tile 766 on), the map halves at base +
        $20 + o1 / o2 (to $C280 / $C680), the offsets by the planet's handler ($8A:8BED + $0444 *
        2). The measured case (base $6440, $8C5B) is $7F:6860 / $6460 / $6660. */
-    const uint16_t trk = rd16(0x1536u);
-    const uint16_t kk = rom16(0x838410u + trk) & 0x00FFu;
-    const uint32_t hbase = 0x7F0000u + rom16(0x8384B1u + kk);
-    const uint32_t htiles = rom16(0x83851Bu + kk) / 32u;
-    const uint16_t handler = rom16(0x8A8BEDu + ((uint32_t)rd16(0x0444u) << 1));
-    static const uint16_t k_offsets[4][3] = {
-        {0x0420u, 0x0000u, 0x0200u}, {0x0820u, 0x0000u, 0x0200u},
-        {0x0440u, 0x0020u, 0x0220u}, {0x0840u, 0x0020u, 0x0220u},
-    };
-    const uint16_t* ho = k_offsets[handler == 0x8C5Bu ? 0 : handler == 0x8C72u ? 1 : handler == 0x8C89u ? 2 : 3];
-    const uint32_t tiles_at = hbase + ho[0];
-    const uint32_t map_left = hbase + 0x20u + ho[1];
-    const uint32_t map_right = hbase + 0x20u + ho[2];
+    /* The pieces as the game sent them (assets.c keeps them at the upload: on some planets the
+       set's area in $7F is reused while the launch is still on screen). */
+    const title_horizon_pieces* hz = assets_title_horizon();
+    if (horizon && !(hz->tiles_sent && hz->left_sent && hz->right_sent)) {
+        port_fatal("title: the horizon drawn before the game sent it");
+    }
+    const uint32_t htiles = hz->tile_bytes / 32u;
     for (int sy = TITLE_M7_END_LINE; sy < SCREEN_HEIGHT && horizon; ++sy) {
         int my = (sy + bg1_vshift) & 255;
         int row = my >> 3;
@@ -429,10 +427,11 @@ void title_screen_draw(uint32_t* fb) {
         uint32_t* dst = &fb[sy * SCREEN_WIDTH];
         for (int sx = 0; sx < SCREEN_WIDTH; ++sx) {
             int mx = (sx + bg1_h) & 511;
-            uint32_t map_base = (mx >= 256) ? map_right : map_left;
+            const uint8_t* map_half = (mx >= 256) ? hz->right : hz->left;
             unsigned col = (unsigned)((mx & 255) >> 3);
             int px = mx & 7;
-            uint16_t entry = rd16(map_base + 2u * (sub_row * 32u + col));
+            const unsigned at = 2u * (sub_row * 32u + col);
+            uint16_t entry = (uint16_t)(map_half[at] | (map_half[at + 1u] << 8));
             if (entry == 0u) {
                 continue;
             }
@@ -447,10 +446,7 @@ void title_screen_draw(uint32_t* fb) {
             bool hf = (entry & 0x4000u) != 0u;
             bool vf = (entry & 0x8000u) != 0u;
             uint8_t tile_raw[32];
-            uint32_t taddr = tiles_at + (uint32_t)(tile - 766u) * 32u;
-            for (uint32_t k = 0; k < 32u; ++k) {
-                tile_raw[k] = rd8(taddr + k);
-            }
+            memcpy(tile_raw, &hz->tiles[(size_t)(tile - 766u) * 32u], 32u);
             uint8_t p = sample_4bpp_tile(tile_raw, px, py, hf, vf);
             if (p != 0u) {
                 dst[sx] = pal_rgba[0x70u + p];

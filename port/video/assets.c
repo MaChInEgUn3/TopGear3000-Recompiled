@@ -1716,7 +1716,61 @@ bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
     return true;
 }
 
+/* The launch's horizon pieces, where track_tiles_preview sends them from for the track in $1536
+   and the planet in $0444 (the set's base $83:84B1[k], k = $83:8410[track]; tiles at base + o0,
+   $83:851B[k] bytes; map halves at base + $20 + o1 / o2, $200 bytes; o by the handler at
+   $8A:8BED + $0444 * 2). Copied as sent; it never consumes the upload (the race's loads send
+   from the same set). */
+static title_horizon_pieces g_title_horizon;
+
+const title_horizon_pieces* assets_title_horizon(void) {
+    return &g_title_horizon;
+}
+
+static uint16_t title_horizon_base(uint16_t o[3], uint16_t* tile_bytes) {
+    const uint16_t kk = bus_rd16(0x838410u + rd16(0x1536u)) & 0x00FFu;
+    const uint16_t handler = bus_rd16(0x8A8BEDu + ((uint32_t)rd16(0x0444u) << 1));
+    static const uint16_t k_offsets[4][3] = {
+        {0x0420u, 0x0000u, 0x0200u}, {0x0820u, 0x0000u, 0x0200u},
+        {0x0440u, 0x0020u, 0x0220u}, {0x0840u, 0x0020u, 0x0220u},
+    };
+    const uint16_t* ho = k_offsets[handler == 0x8C5Bu ? 0 : handler == 0x8C72u ? 1 : handler == 0x8C89u ? 2 : 3];
+    o[0] = ho[0];
+    o[1] = ho[1];
+    o[2] = ho[2];
+    *tile_bytes = bus_rd16(0x83851Bu + kk);
+    return bus_rd16(0x8384B1u + kk);
+}
+
+static void title_horizon_note_upload(uint32_t src, uint32_t size) {
+    if ((src >> 16) != 0x7Fu) {
+        return;
+    }
+    uint16_t o[3], tile_bytes;
+    const uint16_t base = title_horizon_base(o, &tile_bytes);
+    const uint16_t addr = (uint16_t)src;
+    title_horizon_pieces* h = &g_title_horizon;
+    if (addr == (uint16_t)(base + o[0]) && size == tile_bytes) {
+        if (size > TITLE_HORIZON_TILE_BYTES_MAX || (uint32_t)addr + size > 0x10000u) {
+            port_fatal("title: the horizon's tiles larger than measured");
+        }
+        memcpy(h->tiles, &g_ram[0x10000u + addr], size);
+        h->tile_bytes = (uint16_t)size;
+        h->tiles_sent = true;
+    } else if (size == 0x200u && (uint32_t)addr + size <= 0x10000u
+               && (addr == (uint16_t)(base + 0x20u + o[1]) || addr == (uint16_t)(base + 0x20u + o[2]))) {
+        const bool left = addr == (uint16_t)(base + 0x20u + o[1]);
+        memcpy(left ? h->left : h->right, &g_ram[0x10000u + addr], 0x200u);
+        if (left) {
+            h->left_sent = true;
+        } else {
+            h->right_sent = true;
+        }
+    }
+}
+
 void assets_note_upload(uint32_t src, uint32_t size) {
+    title_horizon_note_upload(src, size);
     if (race_note_upload(src, size)) {
         return;
     }
@@ -1828,6 +1882,14 @@ static bool race2_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
 }
 
 void assets_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
+    {   /* the horizon's colours (palette_load_70: the set's first $20 bytes to colour $70) */
+        uint16_t o[3], tile_bytes;
+        const uint16_t base = title_horizon_base(o, &tile_bytes);
+        if (index == 0x70u && size == 0x20u && src == 0x7F0000u + base && base <= 0xFFE0u) {
+            memcpy(g_title_horizon.colours, &g_ram[0x10000u + base], 0x20u);
+            g_title_horizon.colours_sent = true;
+        }
+    }
     if (race2_note_cgram(index, src, size)) {
         return;
     }
@@ -1904,6 +1966,8 @@ void assets_clear_loaded(void) {
         g_current[r] = -1;
     }
     memset(g_intro_pieces_sent, 0, sizeof(g_intro_pieces_sent));
+    g_title_horizon.tiles_sent = g_title_horizon.left_sent = false;
+    g_title_horizon.right_sent = g_title_horizon.colours_sent = false;
     memset(g_title_objs_loaded, 0, sizeof(g_title_objs_loaded));
     memset(g_champ_streams_mask, 0, sizeof(g_champ_streams_mask));
     memset(g_champ_half, 0, sizeof(g_champ_half));

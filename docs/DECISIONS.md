@@ -2590,6 +2590,18 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
   132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
 
+## The launch's horizon kept as sent (2026-12-02)
+
+A tester's launch on planet 3 (track 3, handler $8C5B; report 20261202_155709) stopped on
+"title: unexpected Mode 2 BG1 entry 0x00FF": that track's set sits at `$7F:0F80`, and the game
+reuses that area while the launch is still on screen, so the map read there later was other data.
+The horizon's pieces (tiles, both map halves, the colours for $70) are now copied when the game
+sends them (assets.c, title_horizon_note_upload and assets_note_cgram), recognised by the source
+the game's tables give for $1536 and $0444, and the title draws from the copies; it stops if the
+horizon is due but was never sent. The tester's session replays past the stop, and the ground and
+horizon look whole (no bench picture of this launch yet). Test: `game_regression_launch_planet3`
+(the old code stops at its frame 3).
+
 ## The intro on a real boot (2026-12-02)
 
 The owner saw a black screen for the whole intro on a normal start (pressing a button to get to

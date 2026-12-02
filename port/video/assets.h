@@ -264,6 +264,19 @@ typedef struct {
     uint16_t first_tile;
 } shop_picture_slice;
 
+/* The launch's horizon (title_screen's track_tiles_preview): kept as the game sends it, since
+   the track set's area in $7F it comes from is reused afterwards. */
+#define TITLE_HORIZON_TILE_BYTES_MAX 0x2000u
+typedef struct {
+    bool tiles_sent, left_sent, right_sent, colours_sent;
+    uint16_t tile_bytes;
+    uint8_t tiles[TITLE_HORIZON_TILE_BYTES_MAX];
+    uint8_t left[0x200];
+    uint8_t right[0x200];
+    uint8_t colours[0x20];
+} title_horizon_pieces;
+const title_horizon_pieces* assets_title_horizon(void);
+
 bool assets_shop_loaded(void);
 const shop_half_pieces* assets_shop_half(int half);
 const shop_picture_slice* assets_shop_picture(int row);

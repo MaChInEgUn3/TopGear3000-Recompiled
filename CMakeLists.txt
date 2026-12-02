@@ -283,6 +283,19 @@ set_tests_properties(game_picture_intro_boot_2500 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# A tester's launch on planet 3 (track 3; report 20261202_155709, its memory at frame 120200 kept
+# in notes/movies/user155709): the horizon's map in $7F:0FA0 is reused while the launch is on
+# screen, so it is drawn from the pieces as the game sent them (it stopped on "unexpected Mode 2
+# BG1 entry 0x00FF" before). Locks the port's own output (no bench picture of this launch).
+add_test(NAME game_regression_launch_planet3
+  COMMAND tg3000 --wram notes/movies/user155709/wram_120200.bin --screen title --fast --frames 301 --shot 300 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_regression_launch_planet3 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 300 picture hash 63eacafd23087ed8 brightness 15 drawn title"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The whole game in the original's order (decomp game_main): boot, title card, intro, options menu.
 add_test(NAME game_main_to_options
   COMMAND tg3000 --fast --frames 3400 --shot 3300 -
