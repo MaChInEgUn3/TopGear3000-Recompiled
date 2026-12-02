@@ -2483,3 +2483,26 @@ records what is needed to replay a tester's session exactly:
 
 Checked: a session recorded through `--movie` replays to the same stop at the same frame. The
 shipped game is unchanged without the option (it still stops on anything not measured).
+
+## The championship menu's layers, and the SPEED submenu (2026-12-02)
+
+A tester stopped on opening SPEED (the speed unit): "champ: unexpected OAM sprite 15 in half 0
+(tile 253 ...)". No movie had opened SPEED in the port (explore_menu.txt does on the bench, but
+the menu's cursor pace, an approximation in the decomp, sends the port into CONTROL there).
+- menu_gears_setup sets the panel's sprites (drawings 208..255) a few frames before the queue
+  sends their drawings, while the window is still closed. The bench's dump of that frame: the
+  sprites are in the table, and all 615 of their pixels are behind the closed window's bars
+  (BG2 priority 1): the picture shows the bars only.
+- The port drew priority-2 sprites in front of BG2 priority 1 and priority-0 sprites in front of
+  BG2 priority 0. Mode 1's order, back to front, is now kept: priority-0 objects, BG2 priority
+  0, BG1 (priority 0 only here), priority-2 objects, BG2 priority 1, priority-3 objects.
+- A priority-2 sprite whose drawings are not known is allowed only if every pixel of it is
+  behind a drawn BG priority-1 pixel; anything else still stops.
+- Checked (tests/movies/champ_speed.txt: the menu, SPEED, down, up, B): every port frame from
+  4950 to 5370 equals a bench frame (0 px): the opening, MPH/KPH both ways, the closing. Tests
+  game_picture_champ_speed_opening and game_picture_champ_speed_kph. Every other champ picture
+  test unchanged.
+- **Open (timing, not drawing):** back in the menu, the port's window reopens about 7 frames
+  before the console's (the menu's graphics are unpacked again: instant in the port, several
+  frames on the console), and the cursor's colour cycles at the decomp's measured average pace
+  (133 px on the cursor).

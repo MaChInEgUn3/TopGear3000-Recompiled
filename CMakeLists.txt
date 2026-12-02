@@ -324,6 +324,28 @@ set_tests_properties(game_picture_champ_controls PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The SPEED submenu ($80:CEE2, the speed unit) with tests/movies/champ_speed.txt (offset 150):
+# port frame 4982 (12 frames after A: the panel's sprites already set, their drawings not sent,
+# hidden behind the closed window's bars, BG2 priority 1) = bench frame_05134.png, and port
+# frame 5250 (KPH chosen) = bench frame_05400.png, 0 of 57,344 pixels different each.
+add_test(NAME game_picture_champ_speed_opening
+  COMMAND tg3000 --movie tests/movies/champ_speed.txt --movie-offset 150 --fast --frames 4984 --shot 4982 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_champ_speed_opening PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 4982 picture hash 7b8cb4e9ecef876d brightness 15 drawn champ"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_champ_speed_kph
+  COMMAND tg3000 --movie tests/movies/champ_speed.txt --movie-offset 150 --fast --frames 5252 --shot 5250 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_champ_speed_kph PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 5250 picture hash ce9c8fefdff49efd brightness 15 drawn champ"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The pre-race screen (race_start_screen) reached with explore_menu.txt (offset 150), drawn
 # before the NMI (one frame later than the other screens). The bar phase ($E175): port frame 6563
 # = bench frame_06716.png; the opening course view ($E28C): port frame 6585 = bench

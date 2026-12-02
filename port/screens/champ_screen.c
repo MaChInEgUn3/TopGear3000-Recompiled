@@ -451,6 +451,11 @@ static void validate_half_maps(int half, const champ_half_pieces* hp) {
     }
 }
 
+/* Where a high-priority BG pixel (BG2 or BG1, priority 1) was drawn this picture: a
+   priority-2 sprite is behind those (mode 1's layer order), so one whose drawings are not
+   known yet may stand only where these cover it (draw_half_objects). */
+static uint8_t g_hi_cover[SCREEN_WIDTH * SCREEN_HEIGHT];
+
 static void draw_half_bg2(int half, const champ_half_pieces* hp, uint32_t* fb,
                           const uint32_t pal_rgba[256], const int16_t bg2_vofs[SCREEN_HEIGHT],
                           int y_start, int y_end, bool want_prio) {
@@ -480,6 +485,9 @@ static void draw_half_bg2(int half, const champ_half_pieces* hp, uint32_t* fb,
                 uint8_t p = pixels[ty * 8 + tx];
                 if (p != 0u) {
                     dst_row[col * 8 + px] = pal_rgba[pal * 16u + p];
+                    if (want_prio) {
+                        g_hi_cover[y * SCREEN_WIDTH + col * 8 + px] = 1u;
+                    }
                 }
             }
         }
@@ -516,8 +524,15 @@ static void draw_half_bg1(int half, const champ_half_pieces* hp, uint32_t* fb,
     }
 }
 
+/* The half's sprites of one priority (`want_prio` 0, 2 or 3), or with CHAMP_OBJ_CHECK_HIDDEN
+   (after the high-priority BG is drawn): the priority-2 sprites whose drawings are not known
+   must be wholly behind high-priority BG pixels (g_hi_cover), or the screen stops. They occur
+   when a submenu opens (SPEED: its sprites are set a few frames before their drawings are sent,
+   while its window is still closed; on the console the closed window's bars, BG2 priority 1,
+   hide them: bench dump of the SPEED opening, 0 of 615 sprite pixels uncovered). */
+#define CHAMP_OBJ_CHECK_HIDDEN (-1)
 static void draw_half_objects(int half, uint32_t* fb, const uint32_t pal_rgba[256],
-                              int y_start, int y_end, bool want_front) {
+                              int y_start, int y_end, int want_prio) {
     uint16_t dp = (half == 0) ? 0x0100u : 0x0200u;
     uint16_t oam_low = g_sent[half].oam_at;
     (void)dp;
@@ -559,7 +574,31 @@ static void draw_half_objects(int half, uint32_t* fb, const uint32_t pal_rgba[25
                 && (champ_obj_tile_pixels(half, (uint16_t)(tile + 16u)) != NULL)
                 && (champ_obj_tile_pixels(half, (uint16_t)(tile + 17u)) != NULL);
         }
-        if (!tiles_ok || pal > 2u || (prio != 0u && prio != 2u && prio != 3u)) {
+        int x9 = (int)(x_lo | ((uint16_t)(hi & 1u) << 8));
+        int ox = (x9 >= 256) ? (x9 - 512) : x9;
+        int oy = (int)y_raw;
+        int dim = is_large ? 16 : 8;
+
+        bool hidden = false;  /* not known, but wholly behind high-priority BG pixels */
+        if (!tiles_ok && prio == 2u && want_prio == CHAMP_OBJ_CHECK_HIDDEN) {
+            hidden = true;
+            for (int py = 0; py < dim && hidden; ++py) {
+                int sy = oy + py;
+                if (sy < y_start || sy >= y_end) {
+                    continue;
+                }
+                for (int px = 0; px < dim; ++px) {
+                    int sx = ox + px;
+                    if (sx >= 0 && sx < SCREEN_WIDTH && g_hi_cover[sy * SCREEN_WIDTH + sx] == 0u) {
+                        hidden = false;
+                        break;
+                    }
+                }
+            }
+        }
+        const bool deferred = !tiles_ok && prio == 2u && want_prio != CHAMP_OBJ_CHECK_HIDDEN;
+        if ((!tiles_ok && !deferred && !hidden) || pal > 2u
+            || (prio != 0u && prio != 2u && prio != 3u)) {
             char msg[128];
             snprintf(msg, sizeof(msg),
                      "champ: unexpected OAM sprite %d in half %d (tile %u attr 0x%02X hi %u at %u,%u)",
@@ -567,16 +606,9 @@ static void draw_half_objects(int half, uint32_t* fb, const uint32_t pal_rgba[25
                      (unsigned)y_raw);
             port_fatal(msg);
         }
-
-        bool is_front = (prio >= 2u);
-        if (is_front != want_front) {
+        if (want_prio == CHAMP_OBJ_CHECK_HIDDEN || (int)prio != want_prio || !tiles_ok) {
             continue;
         }
-
-        int x9 = (int)(x_lo | ((uint16_t)(hi & 1u) << 8));
-        int ox = (x9 >= 256) ? (x9 - 512) : x9;
-        int oy = (int)y_raw;
-        int dim = is_large ? 16 : 8;
 
         for (int py = 0; py < dim; ++py) {
             int sy = oy + py;
@@ -675,22 +707,31 @@ void champ_screen_draw(uint32_t* fb) {
             fb[i] = backdrop;
         }
 
-        /* 2. BG2 priority-0 tiles (per-line vertical offset from $1B00) */
+        /* Mode 1's layers, back to front (BG3 off): priority-0 objects, BG2 priority 0, BG1
+           priority 0 (BG1 has no priority-1 tiles here: validate_half_maps), priority-2
+           objects, BG2 priority 1, priority-3 objects. Objects clipped to this half's band. */
+        memset(&g_hi_cover[y_start * SCREEN_WIDTH], 0, (size_t)(y_end - y_start) * SCREEN_WIDTH);
+
+        /* 2. Priority-0 objects */
+        draw_half_objects(half, fb, pal_rgba, y_start, y_end, 0);
+
+        /* 3. BG2 priority-0 tiles (per-line vertical offset from $1B00) */
         draw_half_bg2(half, hp, fb, pal_rgba, bg2_vofs, y_start, y_end, false);
 
-        /* 3. BG1 priority-0 tiles (fire band or control diagram, when BG1 is enabled in TM) */
+        /* 4. BG1 priority-0 tiles (fire band or control diagram, when BG1 is enabled in TM) */
         if (bg1_enabled) {
             draw_half_bg1(half, hp, fb, pal_rgba, y_start, y_end);
         }
 
-        /* 4. Priority-0 objects (behind BG2 priority 1, clipped to this half's band) */
-        draw_half_objects(half, fb, pal_rgba, y_start, y_end, false);
+        /* 5. Priority-2 objects */
+        draw_half_objects(half, fb, pal_rgba, y_start, y_end, 2);
 
-        /* 5. BG2 priority-1 tiles (per-line vertical offset from $1B00) */
+        /* 6. BG2 priority-1 tiles (per-line vertical offset from $1B00) */
         draw_half_bg2(half, hp, fb, pal_rgba, bg2_vofs, y_start, y_end, true);
+        draw_half_objects(half, fb, pal_rgba, y_start, y_end, CHAMP_OBJ_CHECK_HIDDEN);
 
-        /* 6. Priority-2 and priority-3 objects (in front of BG2 priority 1, clipped to band) */
-        draw_half_objects(half, fb, pal_rgba, y_start, y_end, true);
+        /* 7. Priority-3 objects */
+        draw_half_objects(half, fb, pal_rgba, y_start, y_end, 3);
 
         /* 7. Half brightness */
         apply_half_brightness(fb, y_start, y_end, b);
