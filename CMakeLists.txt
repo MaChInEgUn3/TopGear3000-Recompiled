@@ -258,6 +258,31 @@ set_tests_properties(game_boot_intro PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The intro reached the real way (boot, then the 3-second title card, then the intro; no buttons),
+# against the bench's idle boot (notes/movies/intro_story, bench step = port frame + 152 or 153):
+# frame 700 (the zoom, stars and typed text), 1790 (the green line sweeping down the picture, BG2
+# scrolled by $017E) and 2500 (the curved window), each identical to the original.
+foreach(_f 700 1790 2500)
+  add_test(NAME game_picture_intro_boot_${_f}
+    COMMAND tg3000 --fast --frames 2600 --shot ${_f} -
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+endforeach()
+set_tests_properties(game_picture_intro_boot_700 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 700 picture hash 56b1dccf6c68dba1 brightness 15 drawn intro"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+set_tests_properties(game_picture_intro_boot_1790 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 1790 picture hash aed48b3f1f944e8a brightness 15 drawn intro"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+set_tests_properties(game_picture_intro_boot_2500 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 2500 picture hash d4b3ded169fb51e0 brightness 15 drawn intro"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The whole game in the original's order (decomp game_main): boot, title card, intro, options menu.
 add_test(NAME game_main_to_options
   COMMAND tg3000 --fast --frames 3400 --shot 3300 -

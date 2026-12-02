@@ -2589,3 +2589,32 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   passes $047B as game_main does (it passed 0). Checked on decomp's launch_1.txt (planet 1,
   handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
   132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
+
+## The intro on a real boot (2026-12-02)
+
+The owner saw a black screen for the whole intro on a normal start (pressing a button to get to
+the menu). The intro was only ever tested from `--screen intro`, where no background had been
+loaded; on a real boot the menu background from the game's start-up stays the current one (the
+intro never clears video memory), and the intro's check wanted "no background", so nothing was
+drawn from frame 253 to 2806.
+- **The check:** the intro's own Mode 7 pair is now recognised when the load streams it from
+  `$7F:0000`: the drawings by their bytes (unpacked from `$94:8020`), then the whole $4000-byte
+  map with the `$90:C343` block's rows at `$7F:050B` (assets.c, intro_note_m7_stream). The check
+  asks for that pair, so both ways in behave the same, and the shop (which also uses `$8D:8000`)
+  can't be taken for the intro.
+- **Against the bench's idle boot** (notes/movies/intro_story; the console starts the intro at
+  step 407 against the port's frame 253, the title card's slower load; bench step = port frame +
+  152 or 153 after that): two more fixes in phases never measured before.
+  - BG2's vertical scroll on lines 0-183 is `$017E`, not `$0182`: the band table at `$81:D738`
+    (channel 4, indirect) points there, and title_zoom_drop moves it to sweep a green line down the
+    picture (the port drew the line stuck). Lines 184 on take the table's own value (`$81:D74C`,
+    `$FFFF`, as `$0182` in every moment seen). Both were `$FFFF` at the three measured moments.
+  - The subscreen addition sums the game's 5-bit colours (capped at 31) and widens afterwards; the
+    port summed the widened colours, one off in a channel.
+  - Result: 201 of 270 frames (every 10th, 200-2900) equal. The rest: the known 1-pixel Mode 7
+    rounding (phases 1-4); 439 pixels of the typed text's green a shade lighter for ~15 frames at
+    two moments (the colour read from the game's copy at `$0500` before the console shows it: the
+    port's palette record does not see the intro's colour sends, open); and stars during the
+    curved window that match neither neighbouring console frame by ~150 pixels (timing).
+- A button in the middle (X at frames 900 and 1800) fades out to the menu with no stop.
+- **Tests:** `game_picture_intro_boot_700`, `_1790`, `_2500` (the real start, no `--screen`).

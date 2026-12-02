@@ -17,9 +17,11 @@
 /* Intro screen ($80:EE56) measured facts:
    - Active when: $013E <= 32, TEXT_DRAWINGS_128 = $8D:8000 (304 4bpp tiles, uploaded to VRAM
      word $5010 -> tiles 1..304, tile 0 blank), OBJ_DRAWINGS_HI = $91:AADF (15 4bpp tiles at
-     320..334), and both BG_DRAWINGS and BG_ARRANGEMENT are empty (-1) because the Mode 7
-     drawings ($94:8020) and map ($90:C343) go through dma_stream_* (ignored) and $7F:0000 is
-     cleared immediately afterwards for the typed text map.
+     320..334), BG_DRAWINGS = the Mode 7 drawings ($94:8020) and BG_ARRANGEMENT = the Mode 7
+     map ($90:C343), both recognised by their bytes when the load streams them from $7F:0000
+     (assets.c, intro_note_m7_stream; the intro never clears video memory, so on a real boot
+     the menu's background from the boot would otherwise still be the current one). $7F:0000
+     is cleared right afterwards for the typed text map.
    - Palette: CGRAM 0 comes from palette_get(0) (updated per frame by video_set_color);
      CGRAM 1..255 come from game RAM $81:0500..$81:06FF ($0502..$06FF), except that during
      title_fade_step ($013E == 29) and after ($013E >= 30), palette_fade_60 writes the cycled
@@ -37,8 +39,8 @@
        title_frame_tail ($0140 >= 0x015C, $0136 == 0x0800), curved window $1500 masks BG1/OBJ
        on the main screen while subscreen BG2/OBJ remain unmasked.
      - All phases, lines 184..223: Mode 1; stars (priority 0, behind BG2) then BG2 typed text
-       from $7F:0000 (BG2VOFS at $0182 -> screen y reads map line (y + (int16_t)rd16(0x0182)
-       + 1) & 255), tiles 0..304, palette 2..3, priority 0/1, no flips. */
+       from $7F:0000 (BG2VOFS from the band table: $017E on lines 0..183, the ROM value at
+       $81:D74C from line 184 -> screen y reads map line (y + (int16_t)vofs + 1) & 255), tiles 0..304, palette 2..3, priority 0/1, no flips. */
 
 #define INTRO_TEXT_COUNT 304u
 #define INTRO_M7_TILE_COUNT 75u
@@ -200,14 +202,16 @@ static void decode_curved_window(uint16_t base, uint8_t left_out[INTRO_M7_END_LI
     }
 }
 
+/* The sum of two of the game's colours (5 bits a channel, capped at 31), then widened as
+   convert_color does: both inputs come from convert_color, whose top 5 bits are the game's. */
 static uint32_t add_rgba_clamped(uint32_t a, uint32_t b) {
-    uint32_t r = ((a >> 16) & 0xFFu) + ((b >> 16) & 0xFFu);
-    uint32_t g = ((a >> 8) & 0xFFu) + ((b >> 8) & 0xFFu);
-    uint32_t bl = (a & 0xFFu) + (b & 0xFFu);
-    if (r > 255u) r = 255u;
-    if (g > 255u) g = 255u;
-    if (bl > 255u) bl = 255u;
-    return 0xFF000000u | (r << 16) | (g << 8) | bl;
+    uint32_t out = 0xFF000000u;
+    for (unsigned sh = 0u; sh <= 16u; sh += 8u) {
+        uint32_t c = (((a >> sh) & 0xFFu) >> 3) + (((b >> sh) & 0xFFu) >> 3);
+        if (c > 31u) c = 31u;
+        out |= ((c << 3) | (c >> 2)) << sh;
+    }
+    return out;
 }
 
 /* Measured per-tile-range mapping for Mode 1 BG1 (from $7E:2000.. slices).
@@ -332,7 +336,9 @@ static void draw_intro_title_mode1(uint32_t* fb, const uint32_t pal_rgba[256], u
         port_fatal("intro: unexpected HDMA window buffer offset");
     }
 
-    int bg2_shift = (int)(int16_t)rd16(0x0182u) + 1;
+    /* BG2's vertical scroll on lines 0..183 is the game's $017E (the band table $81:D738 points
+       there): title_zoom_drop moves it to sweep the green line down the picture. */
+    int bg2_shift = (int)(int16_t)rd16(0x017Eu) + 1;
     uint32_t backdrop = pal_rgba[0];
 
     /* Build main-screen top-half buffer (backdrop + BG1 prio 0) and subscreen (BG2 prio 0). */
@@ -593,7 +599,9 @@ static void draw_intro_stars(uint32_t* fb, const uint32_t pal_rgba[256], int min
 }
 
 static void draw_intro_bg2_text(uint32_t* fb, const uint32_t pal_rgba[256], bool want_prio) {
-    int shift = (int)(int16_t)rd16(0x0182u) + 1;
+    /* Lines 184.. take the band table's own value ($81:D74C), set at line 184 over the frame's
+       $0182 (both $FFFF in every measured moment). */
+    int shift = (int)(int16_t)bus_rd16(0x81D74Cu) + 1;
     for (int y = INTRO_M7_END_LINE; y < SCREEN_HEIGHT; ++y) {
         int my = (y + shift) & 255;
         int row = my >> 3;
@@ -632,8 +640,8 @@ bool intro_screen_active(void) {
     return rd16(0x013Eu) <= 32u
         && asset_current(ROLE_TEXT_DRAWINGS_128) == ASSET_INTRO_TEXT_DRAWINGS
         && asset_current(ROLE_OBJ_DRAWINGS_HI) == ASSET_RESULTS_STARS_DRAWINGS
-        && asset_current(ROLE_BG_DRAWINGS) == -1
-        && asset_current(ROLE_BG_ARRANGEMENT) == -1;
+        && asset_current(ROLE_BG_DRAWINGS) == ASSET_INTRO_M7_DRAWINGS
+        && asset_current(ROLE_BG_ARRANGEMENT) == ASSET_INTRO_M7_MAP;
 }
 
 void intro_screen_draw(uint32_t* fb) {

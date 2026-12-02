@@ -49,12 +49,11 @@ The port running natively (each of these screens is checked pixel for pixel agai
 The project is currently at **step 4 of 4** (pre-alpha). **The game is not playable yet** and **no releases exist yet**. Today, the executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the game from the decomp's C at the console's frame rate, with native sound and with keyboard and gamepad input.
 
 Drawn natively, and checked pixel for pixel against the original:
-- the intro, the title, the menus, the options, the password screens, the VS screen;
+- the intro (the stars, the typed text and the zoom), the title, the menus, the options, the password screens, the VS screen;
 - the shop (one and two players), the ticker, the results and the championship screens;
 - the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks.
 
 Not drawn yet (they run, but the screen stays black):
-- the intro's story part (the starfield and the typed text, about 40 seconds before the menu);
 - the split-screen race (1 PLAYER SPLIT, and two players in mode 1);
 - the VS race;
 - the game's ending.

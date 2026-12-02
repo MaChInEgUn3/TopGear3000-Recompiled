@@ -604,8 +604,37 @@ static bool racestart_note_sun(uint32_t src, uint32_t size) {
     return true;
 }
 
+/* The intro's Mode 7 pair (intro_screen_load): its drawings streamed from $7F:0000 as unpacked
+   from $94:8020, then the whole $4000-byte map from $7F:0000 with the $90:C343 block's ten-tile
+   rows at $7F:050B + $80*r (each 16-bit store leaves the tile's low byte). Recognised by their
+   bytes, so the intro's background is the current one whatever the screen before it left. */
+static void intro_note_m7_stream(uint32_t src, uint32_t size) {
+    if (src != 0x7F0000u) {
+        return;
+    }
+    const asset_entry* d = &g_assets[ASSET_INTRO_M7_DRAWINGS];
+    if (d->data != NULL && size == d->size && fnv1a_32(&g_ram[0x10000u], size) == d->hash) {
+        g_current[ROLE_BG_DRAWINGS] = ASSET_INTRO_M7_DRAWINGS;
+        return;
+    }
+    const asset_entry* m = &g_assets[ASSET_INTRO_M7_MAP];
+    if (size != 0x4000u || g_current[ROLE_BG_DRAWINGS] != ASSET_INTRO_M7_DRAWINGS || m->data == NULL
+        || m->size != 8u * 10u * 2u) {
+        return;
+    }
+    for (uint32_t r = 0; r < 8u; ++r) {
+        for (uint32_t c = 0; c < 10u; ++c) {
+            if (g_ram[0x10000u + 0x050Bu + r * 0x80u + c] != m->data[(r * 10u + c) * 2u]) {
+                return;
+            }
+        }
+    }
+    g_current[ROLE_BG_ARRANGEMENT] = ASSET_INTRO_M7_MAP;
+}
+
 void assets_note_stream(uint32_t src, uint32_t size) {
     ticker_note_stream(src, size);
+    intro_note_m7_stream(src, size);
     if (!g_racestart.has_bg3_left || (src >> 16) != 0x7Eu || size != RACESTART_SHADOW_BYTES) {
         return;
     }

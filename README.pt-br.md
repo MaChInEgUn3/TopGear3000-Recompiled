@@ -49,12 +49,11 @@ O port rodando nativamente (cada uma destas telas é conferida pixel a pixel com
 O projeto está na **etapa 4 de 4** (pré-alfa). **O jogo ainda não está completo** e **ainda não existem releases**. Hoje, o executável compila no Linux e no Windows x86-64 e confere sua ROM (tamanho e SHA-1). Ele roda o jogo a partir do C do decomp, na velocidade do console, com som nativo, teclado e controle.
 
 Desenhado de forma nativa e conferido pixel a pixel com o original:
-- a abertura (o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
+- a abertura (as estrelas, o texto digitado e o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
 - a loja (um e dois jogadores), a tela de parabéns (com o zoom do 1º lugar), os resultados e o campeonato (com o submenu SPEED);
 - a corrida de um jogador (pista, cenário, carros e objetos, HUD, pausa) nas 47 pistas.
 
 Ainda não desenhado (roda, mas a tela fica preta):
-- a parte da história da abertura (as estrelas e o texto digitado, uns 40 segundos antes do menu);
 - a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores no modo 1);
 - a corrida VS;
 - o final do jogo.
