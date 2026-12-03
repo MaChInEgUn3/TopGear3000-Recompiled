@@ -832,6 +832,23 @@ static int race_wait_refreshes(void) {
 
 static void refresh(void);
 
+/* Mode 1 flagged a view ($00B8 bit 2 at mode1_frame_head's end, bit 1 at mode1_frame_view1's;
+   decomp request AM). On the console the next NMI comes during the work that follows, so each
+   NMI takes one view; the port, which runs NMIs only at waits, used to reach mode1_frame_wait with
+   both pending, and mode1_view_scrolls then wrote only the last view's horizon slots (the top
+   view flickered). Here: the race pacing's N refreshes (the first NMI takes this view, the others
+   are the HUD's), so a step takes 2N, and the loop's waits find their view already taken. */
+void platform_view_flagged(uint16_t bit) {
+    (void)bit;
+    if (!nmi_enabled || rd8(0x0000) != 0x5C || rd8(0x0003) != 0x85 || rd16(0x0001) != 0x8AF2
+        || rd16(0x0008) != 0x8B49 || (rd16(0x0026) & 0x0010) != 0) {
+        return;
+    }
+    for (int i = 0; i < g_race_refreshes; ++i) {
+        refresh();
+    }
+}
+
 /* The raster IRQ's line as the game last set it (the port runs the IRQ code at no line: only
    whether the game left one set matters, for mode 1's chain below). */
 static uint16_t g_irq_v = 0;

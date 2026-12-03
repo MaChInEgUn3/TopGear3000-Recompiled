@@ -2620,15 +2620,24 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
   view taken, the minimaps and the divider equal. Then with the memory handed over at 17
   consecutive NMI entries (steps 13000-13016, `--wram-at` now repeatable): from the 6th on every
   picture equals the bench's, 0 pixels, both views, HUD and objects (frames 12806-12830).
-- **Open: the top view flickers in the port's own runs** (the owner, 1 PLAYER SPLIT). Not the
-  drawing: the port's pacing runs NMIs only at the loop's waits, so one NMI takes both views
-  (`$00B8` 7; on the console 1 or 2), `$00B4` and `$00B6` toggle together, and one of the two
-  table buffers points at horizon slots the game no longer rewrites (notes/race/MODE1.md). To fix
-  in mode 1's pacing.
+- **The top view's flicker in the port's own runs (the owner, 1 PLAYER SPLIT): fixed** with decomp
+  `fe48538` (request AM). The port ran NMIs only at the loop's waits, so one NMI took both views
+  (`$00B8` 7; on the console 1 or 2) and mode1_view_scrolls wrote only the last view's horizon
+  slots (`$00E2` = `$01DE`): the top view's buffer went stale every other step. The decomp now calls
+  `platform_view_flagged(bit)` right after mode 1 flags a view; the port runs the race pacing's N
+  refreshes there (the first NMI takes that view, the others draw the HUD), so each NMI takes one
+  view as on the console. **Listed for veto: a mode 1 step now takes 2N refreshes (4 by default;
+  the console 4 to 7)**; the speed is the game's own (it moves by the refreshes counted). The
+  per-view table pair (above) no longer comes into play (no NMI takes both).
 - The whole two_race runs drawn with no stop; 1 PLAYER SPLIT (split_probe) too. A lit picture
   before the full NMI took a view (the race's first frames; the title's mode 1 demo, race_debug_m1)
   was never measured: left black and marked not drawn, as before mode 1 was drawn (no stop).
 - **Test:** `game_picture_two_view` (the chained hand-over, identical to the bench).
+
+## Decomp fe48538 (2026-12-03)
+
+Pin moved from 019ca35: request AM (platform_view_flagged, above), 79 routines renamed (the port
+calls none by its old name), track 17's minimap and other movies. Both suites pass (174).
 
 ## Decomp 019ca35: the DSP-4 window command's far-off edges (2026-12-02)
 

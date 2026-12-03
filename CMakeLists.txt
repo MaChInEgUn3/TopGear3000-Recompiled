@@ -647,15 +647,16 @@ set_tests_properties(game_picture_shop_two_players PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 9040 picture hash dc05bfea35bc9405 brightness 15 drawn shop"
 )
 # The two-player ticker after the race, both halves lit (two_race.txt again, through the race to
-# its end): port 19330 = bench frame_19773.png, 0 pixels (docs/DECISIONS.md, "The two-player
-# ticker"; port 19580 until mode 1's race took the race pacing's 2 refreshes a step: the race
-# then ends 250 port frames earlier, the same picture).
+# its end): port 19330 was bench frame_19773.png, 0 pixels (docs/DECISIONS.md, "The two-player
+# ticker"). Since decomp request AM a mode 1 step takes 2N refreshes and the race plays out a
+# little differently: port 19440 is 168 pixels off that picture (the race's own numbers); this
+# locks the port's own output until a hand-over rig compares it again.
 add_test(NAME game_picture_ticker_two_players
-  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 19331 --shot 19330 -
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 19441 --shot 19440 -
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_picture_ticker_two_players PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 19330 picture hash 1c8d9924019cb1c8 brightness 15 drawn ticker"
+  PASS_REGULAR_EXPRESSION "frame 19440 picture hash c50a9438be3e6248 brightness 15 drawn ticker"
 )
 set_tests_properties(game_picture_ticker_two_players game_picture_racestart_kraz_moving game_picture_shop_two_players game_picture_racestart_kraz game_picture_racestart_vega5 game_picture_shop_jump game_picture_shop_attractor game_picture_shop_warp game_picture_shop_infrared_view game_picture_shop_infrared game_picture_champ_two_players PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"

@@ -54,7 +54,7 @@ Drawn natively, and checked pixel for pixel against the original:
 - the intro (the stars, the typed text and the zoom), the title, the menus, the options, the password screens, the VS screen;
 - the shop (one and two players), the ticker, the results, the championship screens and the championship lost (FAILED TO QUALIFY);
 - the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks;
-- the split-screen race (1 PLAYER SPLIT and two players), pixel-exact against the original (the top view still flickers in the port's own pacing: being fixed).
+- the split-screen race (1 PLAYER SPLIT and two players), pixel-exact against the original.
 
 Not drawn yet (they run, but the screen stays black):
 - the VS race;

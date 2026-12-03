@@ -54,7 +54,7 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 - a abertura (as estrelas, o texto digitado e o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
 - a loja (um e dois jogadores), a tela de parabéns (com o zoom do 1º lugar), os resultados, o campeonato (com o submenu SPEED) e a tela de desclassificação (FAILED TO QUALIFY);
 - a corrida de um jogador (pista, cenário, carros e objetos, HUD, pausa) nas 47 pistas;
-- a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores), idêntica pixel a pixel ao original (a visão de cima ainda pisca no ritmo próprio do port: em correção).
+- a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores), idêntica pixel a pixel ao original.
 
 Ainda não desenhado (roda, mas a tela fica preta):
 - a corrida VS;
