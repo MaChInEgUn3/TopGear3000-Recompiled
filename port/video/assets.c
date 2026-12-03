@@ -1011,6 +1011,60 @@ static bool shop_note_level_past_table(shop_half_pieces* hp, int half, uint16_t 
     return false;
 }
 
+/* An item's panel picture the slice table does not hold (a password's part past level 5 asks for
+   a row the shop never sells): shop_item_dispatch_panel takes the entry (D+$4A << 4) +
+   $81:A892[D+$48 * 2], its panel routine at $81:A899 + entry and its pictures at $81:A89B +
+   entry; each panel routine uploads the pairs (offset, size) at $81:A892 + pictures + 0 / 4 to
+   video word D+$5C + its own address. Accepted only when the upload is that pair (whole or a
+   32-byte-aligned part) and its bytes are the list's unpacked block's there; kept as sent. */
+static bool shop_note_panel_picture(shop_half_pieces* hp, int half, uint16_t off, const uint8_t* ptr,
+                                    uint32_t size) {
+    const uint16_t dp = (uint16_t)(0x0100u + 0x0100u * (unsigned)half);
+    const uint16_t entry = (uint16_t)((rd16((uint16_t)(dp + 0x4Au)) << 4)
+                                      + bus_rd16(0x81A892u + (uint32_t)(uint16_t)(rd16((uint16_t)(dp + 0x48u)) << 1)));
+    const uint16_t routine = bus_rd16(0x81A899u + entry);
+    const uint16_t pictures = bus_rd16(0x81A89Bu + entry);
+    static const struct { uint16_t routine, vram0, vram4; } k_panels[7] = {
+        {0x9C47u, 0x11E0u, 0x1780u}, {0x9C85u, 0x1260u, 0x1120u}, {0x9CC3u, 0x1240u, 0x1120u},
+        {0x9D02u, 0x1340u, 0x1140u}, {0x9D41u, 0x1560u, 0x1400u}, {0x9D80u, 0x1000u, 0u},
+        {0x9D9Eu, 0x1140u, 0u},
+    };
+    for (int r = 0; r < 7; ++r) {
+        if (k_panels[r].routine != routine) {
+            continue;
+        }
+        for (unsigned pair = 0; pair < 2u; ++pair) {
+            const uint16_t vram = pair == 0u ? k_panels[r].vram0 : k_panels[r].vram4;
+            if (vram == 0u) {
+                continue;
+            }
+            const uint32_t at = 0x81A892u + (uint16_t)(pictures + 4u * pair);
+            const uint32_t po = bus_rd16(at), ps = bus_rd16(at + 2u);
+            if (off < po || (uint32_t)off + size > po + ps || ((off - po) & 0x1Fu) != 0u || (size & 0x1Fu) != 0u
+                || vram < 0x1000u) {
+                continue;
+            }
+            bool from_block = false;
+            for (int k = 0; k < SHOP_SLICE_COUNT && !from_block; ++k) {
+                const asset_entry* b = &g_assets[g_shop_slices[k].block];
+                from_block = (uint32_t)off + size <= b->size && memcmp(ptr, &b->data[off], size) == 0;
+            }
+            const uint32_t first = SHOP_RAW_FIRST_TILE + (vram - 0x1000u) / 16u + (off - po) / 32u;
+            const uint32_t count = size / 32u;
+            if (!from_block || first + count > SHOP_RAW_FIRST_TILE + SHOP_RAW_TILES) {
+                continue;
+            }
+            memcpy(&hp->raw[(first - SHOP_RAW_FIRST_TILE) * 32u], ptr, count * 32u);
+            hp->raw_gen++;
+            shop_picture_piece np = {SHOP_PIECE_RAW, (uint16_t)first, (uint16_t)count,
+                                     (uint16_t)(first - SHOP_RAW_FIRST_TILE)};
+            shop_place_piece(hp, np);
+            return true;
+        }
+    }
+    return false;
+}
+
 /* The shop's pieces, by WRAM source and size (the half by the source's base, $7F:0000 or
    $7F:8000: both tasks' uploads are sent from task 1's frame code). */
 static bool capture_shop_piece(uint32_t src, uint32_t size) {
@@ -1065,6 +1119,9 @@ static bool capture_shop_piece(uint32_t src, uint32_t size) {
             return true;
         }
         if (shop_note_level_past_table(hp, half, off, ptr, size)) {
+            return true;
+        }
+        if (shop_note_panel_picture(hp, half, off, ptr, size)) {
             return true;
         }
         char msg[128];
