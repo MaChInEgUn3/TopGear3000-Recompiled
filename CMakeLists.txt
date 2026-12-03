@@ -329,16 +329,22 @@ set_tests_properties(game_picture_qualify_failed PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
-# Mode 1's split screen (two_race.txt): the bench's memory at its NMI entry of step 13006 (the top
-# view requested; notes/movies/two_race/s13000, no firmware) handed over at port frame 12800. Equal
-# to the bench's picture 13010 but for the HUD's digits (not redrawn yet after the hand-over) and a
-# few object pixels: locks the port's own output (DECISIONS "The split screen drawn").
-add_test(NAME game_regression_two_view_picture
-  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 12801 --wram-at 12800 notes/movies/two_race/s13000/wram_nmi_13006.bin --shot 12800 -
+# Mode 1's split screen (two_race.txt), identical to the original: the bench's memory at its NMI
+# entries of steps 13000-13016 (notes/movies/two_race/s13000, bench_nmi_wram.sh, no firmware)
+# handed over one a refresh at port frames 12800-12816; after 6 the port's pictures equal the
+# bench's, 0 pixels, both views, HUD and objects (frames 12806-12830 checked). Frame 12816 = the
+# bench's picture 13020.
+set(_m1_handovers)
+foreach(_s RANGE 13000 13016)
+  math(EXPR _f "12800 + ${_s} - 13000")
+  list(APPEND _m1_handovers --wram-at ${_f} notes/movies/two_race/s13000/wram_nmi_${_s}.bin)
+endforeach()
+add_test(NAME game_picture_two_view
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/two_race.txt --movie-offset 150 --fast --frames 12817 ${_m1_handovers} --shot 12816 -
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
-set_tests_properties(game_regression_two_view_picture PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 12800 picture hash 8ab0e6b051b5e738 .*drawn race"
+set_tests_properties(game_picture_two_view PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 12816 picture hash 965e9c126af00414 .*drawn race"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )

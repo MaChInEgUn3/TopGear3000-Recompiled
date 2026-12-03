@@ -165,6 +165,7 @@ int main(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "--wram-at") == 0 && i + 2 < argc) {
             wram_at_frame = strtoul(argv[++i], NULL, 10);
             wram_at_path = argv[++i];
+            port_set_wram_at(wram_at_frame, wram_at_path);  /* repeatable: one per refresh */
         } else if (strcmp(argv[i], "--compare") == 0 && i + 2 < argc) {
             compare_frame = strtoul(argv[++i], NULL, 10);
             compare_path = argv[++i];
@@ -347,9 +348,6 @@ int main(int argc, char* argv[]) {
     }
     if (wram_out_path != NULL) {
         port_set_wram_out(wram_out_frame, wram_out_path);
-    }
-    if (wram_at_path != NULL) {
-        port_set_wram_at(wram_at_frame, wram_at_path);
     }
     if (compare_path != NULL) {
         port_set_compare(compare_frame, compare_path);

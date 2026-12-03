@@ -50,8 +50,11 @@ static const char* g_shots_dir = NULL;
 static unsigned long g_shots_every = 1;
 static unsigned long g_wram_out_frame = 0;
 static const char* g_wram_out_path = NULL;
-static unsigned long g_wram_at_frame = 0;
-static const char* g_wram_at_path = NULL;
+/* --wram-at, repeatable (test only): the original's memory handed over at these refreshes */
+#define WRAM_AT_MAX 64
+static unsigned long g_wram_at_frame[WRAM_AT_MAX];
+static const char* g_wram_at_path[WRAM_AT_MAX];
+static int g_wram_at_n = 0;
 static unsigned long g_compare_frame = 0;
 static const char* g_compare_path = NULL;
 static bool g_fast = false;
@@ -433,9 +436,12 @@ static void pump_events_and_input(void) {
         port_report_inputs(g_frame_count, input_pad1(), pad2, pad2_present);
     }
 
-    if (g_wram_at_path != NULL && g_frame_count == g_wram_at_frame) {
+    for (int wa = 0; wa < g_wram_at_n; ++wa) {
+        if (g_wram_at_path[wa] == NULL || g_frame_count != g_wram_at_frame[wa]) {
+            continue;
+        }
         /* Test only (--wram-at): the original's memory handed over at this refresh. */
-        FILE* hf = fopen(g_wram_at_path, "rb");
+        FILE* hf = fopen(g_wram_at_path[wa], "rb");
         if (hf == NULL || fread(g_ram, 1, sizeof(g_ram), hf) != sizeof(g_ram)) {
             if (hf != NULL) {
                 fclose(hf);
@@ -444,7 +450,7 @@ static void pump_events_and_input(void) {
         }
         fclose(hf);
         printf("game memory handed over at frame %lu\n", g_frame_count);
-        g_wram_at_path = NULL;
+        g_wram_at_path[wa] = NULL;
     }
     if (g_wram_out_path != NULL && g_frame_count == g_wram_out_frame) {
         FILE* wf = fopen(g_wram_out_path, "wb");
@@ -970,8 +976,12 @@ void port_set_wram_out(unsigned long frame, const char* path) {
 }
 
 void port_set_wram_at(unsigned long frame, const char* path) {
-    g_wram_at_frame = frame;
-    g_wram_at_path = path;
+    if (g_wram_at_n >= WRAM_AT_MAX) {
+        port_fatal("--wram-at: more than 64 hand-overs");
+    }
+    g_wram_at_frame[g_wram_at_n] = frame;
+    g_wram_at_path[g_wram_at_n] = path;
+    ++g_wram_at_n;
 }
 
 void port_set_compare(unsigned long frame, const char* path) {

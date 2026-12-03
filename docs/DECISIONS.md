@@ -2617,11 +2617,18 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
   port's picture equals the bench's 13010 but for the HUD's digits and 132 pixels of the bottom
   (pieces not redrawn since the hand-over); at a bottom-only one (13010), 13014 likewise (the top
   car's drawings from before the hand-over). Sky, mountains, road, the second road, the cars of the
-  view taken, the minimaps and the divider equal. Not yet a full-frame 0-pixel check: open.
+  view taken, the minimaps and the divider equal. Then with the memory handed over at 17
+  consecutive NMI entries (steps 13000-13016, `--wram-at` now repeatable): from the 6th on every
+  picture equals the bench's, 0 pixels, both views, HUD and objects (frames 12806-12830).
+- **Open: the top view flickers in the port's own runs** (the owner, 1 PLAYER SPLIT). Not the
+  drawing: the port's pacing runs NMIs only at the loop's waits, so one NMI takes both views
+  (`$00B8` 7; on the console 1 or 2), `$00B4` and `$00B6` toggle together, and one of the two
+  table buffers points at horizon slots the game no longer rewrites (notes/race/MODE1.md). To fix
+  in mode 1's pacing.
 - The whole two_race runs drawn with no stop; 1 PLAYER SPLIT (split_probe) too. A lit picture
   before the full NMI took a view (the race's first frames; the title's mode 1 demo, race_debug_m1)
   was never measured: left black and marked not drawn, as before mode 1 was drawn (no stop).
-- **Test:** `game_regression_two_view_picture` (the port's own output at that hand-over).
+- **Test:** `game_picture_two_view` (the chained hand-over, identical to the bench).
 
 ## Decomp 019ca35: the DSP-4 window command's far-off edges (2026-12-02)
 
