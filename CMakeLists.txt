@@ -296,11 +296,11 @@ set_tests_properties(game_regression_launch_planet3 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
-# The shop with every part at level 6 (a password; the decomp's shop_parts6.txt, request AL, kept in
-# notes/movies): Engine's level picture read past its table and sent as is, the blue grid the
+# The shop with every part at level 6 (a password; the decomp's tools/bench/movies/shop_parts6.txt, request AL):
+# Engine's level picture read past its table and sent as is, the blue grid the
 # original shows. Port frame 10735 = the bench's picture 10902 (offset 167), identical.
 add_test(NAME game_picture_shop_level6
-  COMMAND tg3000 --movie notes/movies/shop_parts6.txt --movie-offset 150 --fast --frames 10736 --shot 10735 -
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/shop_parts6.txt --movie-offset 150 --fast --frames 10736 --shot 10735 -
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_picture_shop_level6 PROPERTIES

@@ -968,11 +968,21 @@ static void shop_place_piece(shop_half_pieces* hp, shop_picture_piece np) {
    NMI's $0C00 pieces (decomp shop_parts6.txt: Engine, $21C4/$22AE). Kept as sent (the bytes
    at the upload), as the original shows them. Drawings past 511 land in video memory the shop
    never shows (its backgrounds are at words 0-$1FFF, its maps at $3000/$3400): not kept. */
-static bool shop_note_level_past_table(shop_half_pieces* hp, uint16_t off, const uint8_t* ptr,
-                                       uint32_t size) {
+static bool shop_note_level_past_table(shop_half_pieces* hp, int half, uint16_t off,
+                                       const uint8_t* ptr, uint32_t size) {
     static const uint16_t tables[5] = {0xBC16u, 0xBC3Au, 0xBC5Eu, 0xBCA6u, 0xBC82u};
+    /* The half's task: D = $0100 (player 1) or $0200 (player 2), its area base at D+$5E. */
+    const uint16_t dp = (uint16_t)(0x0100u + 0x0100u * (unsigned)half);
+    if (rd16((uint16_t)(dp + 0x5Eu)) != (uint16_t)(half ? 0x8000u : 0x0000u)) {
+        return false;
+    }
     for (int t = 0; t < 5; ++t) {
-        for (uint32_t row = 6u; row < 0x80u; ++row) {
+        /* only the row of the level the game holds for this list ($0393 + list + D+$94) */
+        const uint32_t row = rd8((uint16_t)(0x0393u + (unsigned)t + rd16((uint16_t)(dp + 0x94u)))) & 0x7Fu;
+        if (row < 6u) {
+            continue;
+        }
+        {
             const uint32_t ro = bus_rd16(0x810000u + tables[t] + 4u * row);
             const uint32_t rs = bus_rd16(0x810000u + tables[t] + 2u + 4u * row);
             if (off < ro || off >= ro + rs || ((off - ro) % 0x0C00u) != 0u) {
@@ -1054,7 +1064,7 @@ static bool capture_shop_piece(uint32_t src, uint32_t size) {
             shop_place_piece(hp, np);
             return true;
         }
-        if (shop_note_level_past_table(hp, off, ptr, size)) {
+        if (shop_note_level_past_table(hp, half, off, ptr, size)) {
             return true;
         }
         char msg[128];
