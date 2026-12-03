@@ -373,7 +373,12 @@ typedef struct {
     uint16_t mode_at;            /* the first band's BG mode byte ($047E or $0480 by $00B4) */
     uint16_t c21_above;          /* colour $21 above the first band ($003A, set by the NMI) */
     uint16_t table1, table2;     /* BG1's and BG2's scroll tables ($83:(1E46), $83:(1E48)) */
+    uint16_t horizon1, horizon2; /* BG1's and BG2's horizon entries ($1536, $1556) */
     uint16_t win_at;             /* the window table's first part ($7E:4CD0's word) */
+    uint16_t win_b;              /* its second part, from row win_split on */
+    int win_row0, win_split;     /* the screen row of win_at's first entry, of win_b's */
+    int y0, y1;                  /* the view's rows [y0, y1) */
+    int bg_y0, bg_y1;            /* its rows the scroll tables cover (the HUD's frame outside) */
 } race_view;
 
 /* The road's bands, read in bands_merge's layout from the first band the taking NMI named
@@ -641,6 +646,10 @@ static uint32_t race_obj_colour(const race_view* v, uint8_t index) {
     return convert_color((uint16_t)(v->colours[k] | (v->colours[k + 1u] << 8)));
 }
 
+static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view* v,
+                           const uint16_t* map, const uint8_t* minimap, const uint8_t* tile15c,
+                           uint32_t back);
+
 void race_screen_draw(uint32_t* fb) {
     const race_pieces* rp = assets_race();
     uint8_t braw = rd8(0x014Bu);
@@ -671,6 +680,20 @@ void race_screen_draw(uint32_t* fb) {
         race_stop("the road's first band line outside 1..219, where the rows above take mode $09 (request M)", first_band);
     }
     race_build(rp);
+
+    /* The windows' table (HDMA 4). */
+    static const uint8_t k_win_fixed[4] = {0x04u, 0xB7u, 0x8Au, 0xECu};
+    for (unsigned i = 0; i < 4u; ++i) {
+        if (rd8(0x4CCCu + i) != k_win_fixed[i]) {
+            race_stop("the windows' table header not measured at $7E:4CCC +", i);
+        }
+    }
+    uint16_t win_a = rd16(0x4CD0u);
+    uint16_t win_b = rd16(0x4CD3u);
+    if (rd8(0x4CD2u) != 0xECu || rd8(0x4CD5u) != 0x00u || win_b != (uint16_t)(win_a + 0x01B0u)
+        || (win_a != 0x2E2Cu && win_a != 0x318Cu)) {
+        race_stop("the windows' table not measured: $7E:4CD0", win_a);
+    }
     race_view view = {
         .oam = rp->oam,
         .obj_second = 0x1000u,
@@ -685,32 +708,17 @@ void race_screen_draw(uint32_t* fb) {
         .c21_above = rd16(0x003Au),
         .table1 = rd16(0x1E46u),
         .table2 = rd16(0x1E48u),
-        .win_at = rd16(0x4CD0u),
+        .horizon1 = 0x1536u,
+        .horizon2 = 0x1556u,
+        .win_at = win_a,
+        .win_b = win_b,
+        .win_row0 = 4,
+        .win_split = 112,
+        .y0 = 0,
+        .y1 = SCREEN_HEIGHT,
+        .bg_y0 = 4,
+        .bg_y1 = RACE_TABLE_ROWS_END,
     };
-    const race_view* v = &view;
-    static race_bands bd;
-    race_bands_read(&bd, v);
-
-    /* The rows: BG1's table and BG2's. Above the first band BG2 shows inside window 2 (W12SEL
-       $C2), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0): drawn there from its own rows
-       (on SUBRAT and TOYGETA BG2's horizon scroll differs, $1556 against $1536; on the autopilot
-       race BG2 is BG1's copy; render_check.py 0 pixels, DECISIONS "The star-name track census"). */
-    race_rows r1 = race_table(v->table1, 0x1536u, "BG1");
-    race_rows r2 = race_table(v->table2, 0x1556u, "BG2");
-
-    /* The windows' table (HDMA 4). */
-    static const uint8_t k_win_fixed[4] = {0x04u, 0xB7u, 0x8Au, 0xECu};
-    for (unsigned i = 0; i < 4u; ++i) {
-        if (rd8(0x4CCCu + i) != k_win_fixed[i]) {
-            race_stop("the windows' table header not measured at $7E:4CCC +", i);
-        }
-    }
-    uint16_t win_a = v->win_at;
-    uint16_t win_b = rd16(0x4CD3u);
-    if (rd8(0x4CD2u) != 0xECu || rd8(0x4CD5u) != 0x00u || win_b != (uint16_t)(win_a + 0x01B0u)
-        || (win_a != 0x2E2Cu && win_a != 0x318Cu)) {
-        race_stop("the windows' table not measured: $7E:4CD0", win_a);
-    }
 
     uint16_t map[32 * 28];
     race_hud_words(rp, map);
@@ -733,10 +741,31 @@ void race_screen_draw(uint32_t* fb) {
     if (palette_source_of(0) != PAL_SRC_SINGLE_COLOR) {
         race_stop("colour 0 not set by the NMI", 0);
     }
+    race_view_draw(fb, rp, &view, map, minimap, tile15c, back);
+    screen_apply_brightness(fb, bright);
+}
+
+/* One view on its rows [v->y0, v->y1): the backgrounds from its scroll tables, bands and
+   windows, its objects, the HUD (BG3) in front. */
+static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view* v,
+                           const uint16_t* map, const uint8_t* minimap, const uint8_t* tile15c,
+                           uint32_t back) {
+    static race_bands bd;
+    race_bands_read(&bd, v);
+    const uint8_t first_band = rd8((uint16_t)(v->band_lines + rd16(v->band_first_at)));
+
+    /* The rows: BG1's table and BG2's. Above the first band BG2 shows inside window 2 (W12SEL
+       $C2), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0): drawn there from its own rows
+       (on SUBRAT and TOYGETA BG2's horizon scroll differs, $1556 against $1536; on the autopilot
+       race BG2 is BG1's copy; render_check.py 0 pixels, DECISIONS "The star-name track census"). */
+    race_rows r1 = race_table(v->table1, v->horizon1, "BG1");
+    race_rows r2 = race_table(v->table2, v->horizon2, "BG2");
+    const uint16_t win_a = v->win_at, win_b = v->win_b;
+
     int band = -1;
-    for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+    for (int y = v->y0; y < v->y1; ++y) {
         /* This row: its band, BG1's scroll and tile size, and the road's window. */
-        bool bg_row = y >= 4 && y < RACE_TABLE_ROWS_END;
+        bool bg_row = y >= v->bg_y0 && y < v->bg_y1;
         bool big = y >= (int)first_band;
         while (band + 1 < bd.n && bd.line[band + 1] <= y) {
             ++band;
@@ -747,8 +776,8 @@ void race_screen_draw(uint32_t* fb) {
         race_row row2s = {0, 0, false};
         if (bg_row) {
             row1 = race_row_scroll(&r1, y, big, "BG1");
-            uint16_t wa = (y < 112) ? (uint16_t)(win_a + 4u * (unsigned)(y - 4))
-                                    : (uint16_t)(win_b + 4u * (unsigned)(y - 112));
+            uint16_t wa = (y < v->win_split) ? (uint16_t)(win_a + 4u * (unsigned)(y - v->win_row0))
+                                             : (uint16_t)(win_b + 4u * (unsigned)(y - v->win_split));
             uint8_t w1l = rd8(wa), w1r = rd8((uint32_t)wa + 1u);
             uint8_t w2l = rd8((uint32_t)wa + 2u), w2r = rd8((uint32_t)wa + 3u);
             if (!big) {
@@ -812,5 +841,4 @@ void race_screen_draw(uint32_t* fb) {
             g_drawn[i] = 1u;
         }
     }
-    screen_apply_brightness(fb, bright);
 }
