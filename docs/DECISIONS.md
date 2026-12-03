@@ -2684,9 +2684,15 @@ drawing 256). The original shows it: a blue grid under the item (decomp shop_par
   routine uploads the pairs at `$81:A892` + pictures + 0 / 4 to its own video word. An upload the
   slice table does not hold is now accepted when it is that pair (whole or an aligned part) and its
   bytes are the list block's there, and kept as sent (Boost at 6: `$1480`, the next picture after
-  the measured `$0400`, `$0980`, `$0F00`). Not compared with the bench yet. The same session then
-  stops on a sprite whose drawings were not sent ("unexpected object 38, tile 287"): open, as the
-  other lists' level-6 icons (another session: "unexpected object 63, tile 35", Gearbox).
+  the measured `$0400`, `$0980`, `$0F00`). It was in fact list 5's fourth item (cursor row 3,
+  `$1480`/`$600`), a normal picture no movie had shown; the rule covers every row. Not compared
+  with the bench yet.
+- (same day) **16x16 sprites at the end of a drawings row:** a sprite at drawing `$11F` (Boost's
+  fourth item) takes `$110` for its right half: the column (low 4 bits) and the row (next 4) wrap
+  each within their 16, in the same table (shop_screen.c, big_tile; it stopped before).
+  **Sprites of priority 1** (Gearbox, another session): drawn in the measured layer order, behind
+  both backgrounds (it stopped before). Both sessions now run with no stop. Listed for veto with
+  the shop's other sprite rules.
 
 ## The launch's horizon kept as sent (2026-12-02)
 

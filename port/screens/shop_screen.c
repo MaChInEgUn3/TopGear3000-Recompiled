@@ -280,6 +280,13 @@ typedef struct {
 
 /* The objects (the sprite table as sent, 8x8 and 16x16): the front object pixel of each point
    (the lowest number wins), with its priority. */
+/* A 16x16 sprite's drawing (cx, cy) of its four: the column (low 4 bits of the drawing's
+   number) and the row (the next 4) each wrap within their 16, in the same table (bit 8): a
+   sprite at drawing $11F takes $110 for its right half (a tester's shop, Boost's fourth item). */
+static uint16_t big_tile(uint16_t tile, int cx, int cy) {
+    return (uint16_t)((tile & 0x100u) | ((tile + 16u * (unsigned)cy) & 0xF0u) | ((tile + (unsigned)cx) & 0x0Fu));
+}
+
 static void draw_objects(const shop_half_pieces* hp, int y0, int y1,
                          obj_px L[SCREEN_HEIGHT][SCREEN_WIDTH]) {
     for (int y = y0; y < y1; ++y) {
@@ -340,11 +347,11 @@ static void draw_objects(const shop_half_pieces* hp, int y0, int y1,
         }
         bool ok = obj_tile(hp, tile) != NULL;
         if (dim == 16) {
-            ok = ok && (tile & 0x0Fu) != 0x0Fu && obj_tile(hp, (uint16_t)(tile + 1u)) != NULL
-                 && obj_tile(hp, (uint16_t)(tile + 16u)) != NULL
-                 && obj_tile(hp, (uint16_t)(tile + 17u)) != NULL;
+            ok = ok && obj_tile(hp, big_tile(tile, 1, 0)) != NULL
+                 && obj_tile(hp, big_tile(tile, 0, 1)) != NULL
+                 && obj_tile(hp, big_tile(tile, 1, 1)) != NULL;
         }
-        if (!ok || pal == 3u || prio == 1u) {
+        if (!ok || pal == 3u) {  /* priority 1: behind both BGs (the order below) */
             char msg[128];
             snprintf(msg, sizeof(msg),
                      "shop: unexpected object %d (tile %u, palette %u, priority %u, size %d)", i,
@@ -365,7 +372,7 @@ static void draw_objects(const shop_half_pieces* hp, int y0, int y1,
                     continue;
                 }
                 int fx = hf ? dim - 1 - px : px;
-                const uint8_t* t = obj_tile(hp, (uint16_t)(tile + (fy >> 3) * 16 + (fx >> 3)));
+                const uint8_t* t = obj_tile(hp, big_tile(tile, fx >> 3, fy >> 3));
                 uint8_t p = t[(fy & 7) * 8 + (fx & 7)];
                 if (p != 0u) {
                     L[sy][sx].colour = (uint16_t)(128u + pal * 16u + p);
