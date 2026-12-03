@@ -114,6 +114,7 @@ Não. O arquivo `dsp4.rom` nunca é necessário, pois todos os comandos do DSP-4
 Por enquanto as configurações são opções de linha de comando (ainda não há arquivo de
 configurações).
 
+* `--split-smooth`: opção de conforto para a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores): cada metade é redesenhada cerca de 30 vezes por segundo em vez de cerca de 15 (no console, cerca de 12), com a velocidade dos carros igual. Desligada por padrão: o ritmo original.
 * `--race-refreshes 2|3`: atualizações de tela por passo da corrida. No console a corrida roda
   mais devagar que a tela: cada passo da corrida leva de 2 a 4 atualizações de tela, conforme o
   quanto o console precisa calcular (2 nas cenas leves, 3 na maior parte da corrida), e o jogo

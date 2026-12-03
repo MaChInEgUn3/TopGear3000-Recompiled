@@ -88,6 +88,7 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 
 The items below are **goals, not promises** — none of them are implemented yet:
 
+* More quality-of-life options (the first: `--split-smooth`, the split race's halves redrawn about twice as often; the original pacing stays the default)
 * Saves and a settings file
 * Configurable keyboard and controller mapping
 * Prebuilt releases for Linux and Windows x86-64
@@ -113,6 +114,7 @@ No. `dsp4.rom` is never needed: every DSP-4 command the game uses is already a n
 
 Settings are command-line options for now (there is no settings file yet).
 
+* `--split-smooth`: a quality-of-life option for the split race (1 PLAYER SPLIT and two players): each half is redrawn about 30 times a second instead of about 15 (the console's about 12), with the cars' speed unchanged. Off by default: the original pacing.
 * `--race-refreshes 2|3`: screen refreshes per race step. On the console the race runs slower
   than the screen: each step of the race takes 2 to 4 screen refreshes, depending on how much
   the console has to compute (2 in light scenes, 3 in most of the race), and the game moves

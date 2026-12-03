@@ -2640,6 +2640,29 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
 Pin moved from 019ca35: request AM (platform_view_flagged, above), 79 routines renamed (the port
 calls none by its old name), track 17's minimap and other movies. Both suites pass (174).
 
+## The first QoL: `--split-smooth` (2026-12-03, the owner's request)
+
+- **What the owner asked for:** the split race (mode 1) felt slower than the others. It is not:
+  the cars' speed equals the bench's within 1% (above). But each half was redrawn about 15 times a
+  second (the console's about 12), against the full screen's 30.
+- **The owner's decision:** a QoL option, with the original's experience kept selectable.
+- **`--split-smooth`:**
+  - Each view flag takes one refresh. One more refresh after every fourth view flag lets the HUD
+    be drawn (nmi_mode1_full draws it only when no view is pending).
+  - The game moves everything by the refreshes it counts (`$1E9E`: 2 instead of 4), so the speed
+    stays the game's.
+- **Measured** (split_hold.txt; local tool split_smooth_check.sh):
+  - Positions at 7500, 7800 and 8100 are within 0.5% of the original pacing's: player 1 10471,
+    36167, 61403 against 10584, 36372, 61776.
+  - Each half's picture changes 29-30 times in 60 frames, against 21-22.
+  - The HUD rows change 10 times against 15.
+- **The default stays the original's pacing** (the tests and the testers' replays follow it).
+  The option is recorded in a `--debug-report` session's options line, so a replay uses it too.
+- **Asked by the owner:** an unlocked frame rate. Noted as the next QoL to measure:
+  - one refresh a step (more steps a second; the game never ran at a count of 1 on the console,
+    so its physics must be measured first);
+  - interpolated pictures not planned.
+
 ## The race after a pause: the step's count never 0 (2026-12-03)
 
 - **The tester's report:** after a pause, the speed came back at 0 without the accelerator, or at

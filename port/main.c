@@ -93,7 +93,7 @@ static void print_usage(const char* prog) {
             "[--fast] [--shot F PATH] [--shots FIRST LAST EVERY DIR] "
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
-            "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] "
+            "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--split-smooth] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -205,6 +205,8 @@ int main(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "--sound-effect") == 0 && i + 2 < argc) {
             unsigned long effect_frame = strtoul(argv[++i], NULL, 10);
             port_add_test_effect(effect_frame, (uint8_t)strtoul(argv[++i], NULL, 0));
+        } else if (strcmp(argv[i], "--split-smooth") == 0) {
+            port_set_split_smooth(true);  /* QoL: the split race's views drawn more often (docs/DECISIONS.md) */
         } else if (strcmp(argv[i], "--race-refreshes") == 0 && i + 1 < argc) {
             /* Screen refreshes per race step (docs/DECISIONS.md, "Race pacing"): 2 or 3. */
             const char* v = argv[++i];

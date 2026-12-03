@@ -851,13 +851,29 @@ static void refresh(void);
    both pending, and mode1_view_scrolls then wrote only the last view's horizon slots (the top
    view flickered). Here: the race pacing's N refreshes (the first NMI takes this view, the others
    are the HUD's), so a step takes 2N, and the loop's waits find their view already taken. */
+static bool g_split_smooth = false;
+static unsigned g_split_flags = 0;
+
+void port_set_split_smooth(bool on) {
+    g_split_smooth = on;
+}
+
 void platform_view_flagged(uint16_t bit) {
     (void)bit;
     if (!nmi_enabled || rd8(0x0000) != 0x5C || rd8(0x0003) != 0x85 || rd16(0x0001) != 0x8AF2
         || rd16(0x0008) != 0x8B49 || (rd16(0x0026) & 0x0010) != 0) {
         return;
     }
-    for (int i = 0; i < g_race_refreshes; ++i) {
+    /* The original's pacing: N refreshes a view (the first takes it, the others draw the HUD).
+       --split-smooth (a QoL, off by default): one refresh a view, and one more after every fourth
+       view (every other step's second) for the HUD (nmi_mode1_full draws it only when no view is
+       pending). The game moves everything by the refreshes counted ($1E9E), so the cars' speed
+       stays the same; only the pictures come more often. */
+    int n = g_race_refreshes;
+    if (g_split_smooth) {
+        n = (++g_split_flags % 4u) == 0u ? 2 : 1;
+    }
+    for (int i = 0; i < n; ++i) {
         refresh();
     }
 }

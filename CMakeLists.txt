@@ -483,6 +483,17 @@ set_tests_properties(game_ending_hard_runs_to_credits PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The first QoL, --split-smooth (docs/DECISIONS.md): the split race (local split_hold.txt: 1 PLAYER
+# SPLIT, X held) with each view taking one refresh, the HUD one every other step; runs with no stop.
+add_test(NAME game_split_smooth_runs
+  COMMAND tg3000 --movie notes/movies/split_hold.txt --movie-offset 150 --fast --split-smooth --frames 8200
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_split_smooth_runs PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The race after a pause (local, notes/movies/pause_hold.txt: race1.txt, X held, Start at steps 9000
 # and 9300): the step after it counts the pacing's refreshes, not 0 (docs/DECISIONS.md, "The race
 # after a pause"); the speed goes on (82, 83, 85), the picture pinned with its digits.
