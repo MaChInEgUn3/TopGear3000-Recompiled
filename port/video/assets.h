@@ -94,6 +94,8 @@ typedef enum {
     ASSET_VS_OBJ_TILES_B,          /* $87:8E04 unpacked: objects' tiles from video word $0E40 */
     ASSET_VS_HUD_MAP,              /* $9B:8080 unpacked: the HUD's BG3 map, 28 rows ($7C00) */
     ASSET_VS_HUD_TILES,            /* $87:8C10 unpacked: the HUD's BG3 tiles $0F4.. ($57A0, 2bpp) */
+    ASSET_CREDITS_BG1_TILES,       /* $94:C36A unpacked: the credits' galaxy, 8bpp tiles at VRAM $2000 */
+    ASSET_CREDITS_BG1_MAP,         /* $87:F367 unpacked: its map at VRAM $1000 (32x28) */
     ASSET_COUNT
 } asset_id;
 
@@ -450,6 +452,22 @@ bool assets_race_vs(void);
 /* A word the game writes into video memory (video_write_vram_word): the VS race's HUD words are
    taken here (true); any other goes on to assets_note_word. */
 bool assets_note_vs_word(uint16_t vram_word, uint16_t value);
+
+/* The credits (ending_credits, $8A:D8C5), loaded in its order after its 64 KB clear: BG1's galaxy
+   ($94:C36A at $2000) and its map ($87:F367 at $1000), the font ($88:8601 at 0, its tiles 0 and 1
+   then blanked by 32 zero words), BG2's text map at $1800 cleared ($400 zero words); from then on
+   the text map is kept as the game writes it (ending_text_char's words, the rows cleared ahead). */
+typedef struct {
+    int noted;              /* the asset whose upload follows, or 0 */
+    bool bg1_tiles, bg1_map, font;
+    unsigned blank_words;   /* the font's first 32 words cleared */
+    unsigned clear_words;   /* the text map's $400 words cleared */
+    bool map_ready;
+    uint16_t text_map[32 * 32];
+} credits_pieces;
+const credits_pieces* assets_credits(void);
+/* A word the game writes into video memory: the credits' (true) or another's. */
+bool assets_note_credits_word(uint16_t vram_word, uint16_t value);
 /* Mode 1: the sends that follow are the top view's (0: the NMI's) or the bottom view's (1:
    irq_mode1_split's); frame.c says so around the split. */
 void assets_race_set_view(int view);

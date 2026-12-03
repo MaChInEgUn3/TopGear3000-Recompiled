@@ -90,6 +90,9 @@ void video_write_vram_word(uint16_t vram_word, uint16_t value) {
         g_left_bytes[(vram_word - LEFT_FIRST) * 2u + 1u] = (uint8_t)(value >> 8);
     }
     g_vram_addr_known = false;
+    if (assets_note_credits_word(vram_word, value)) {
+        return;
+    }
     if (assets_note_vs_word(vram_word, value)) {
         return;
     }

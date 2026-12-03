@@ -11,6 +11,7 @@
 
 #include "assets.h"
 #include "boot.h"
+#include "ending.h"
 #include "frame.h"
 #include "misc.h"
 #include "mixer.h"
@@ -570,25 +571,29 @@ static void compare_picture(const char* path, const uint8_t* mask, const char* d
 static void present_frame(bool before_nmi) {
     /* The pre-race screen alone is drawn before the NMI (race_start_screen_note_nmi); the
        others after it. */
-    bool active_racestart = before_nmi || race_start_screen_first_after_nmi();
-    bool active_intro = !active_racestart && intro_screen_active();
-    bool active_title = !active_racestart && !active_intro && title_screen_active();
-    bool active_results = !active_racestart && !active_intro && !active_title
+    bool active_credits = !before_nmi && credits_screen_active();
+    bool active_racestart = !active_credits && (before_nmi || race_start_screen_first_after_nmi());
+    bool active_intro = !active_racestart && !active_credits && intro_screen_active();
+    bool active_title = !active_racestart && !active_credits && !active_intro && title_screen_active();
+    bool active_results = !active_racestart && !active_credits && !active_intro && !active_title
                           && results_screen_active();
-    bool active_champ = !active_racestart && !active_intro && !active_title && !active_results
+    bool active_champ = !active_racestart && !active_credits && !active_intro && !active_title && !active_results
                         && champ_screen_active();
-    bool active_shop = !active_racestart && !active_intro && !active_title && !active_results
+    bool active_shop = !active_racestart && !active_credits && !active_intro && !active_title && !active_results
                        && !active_champ && shop_screen_active();
-    bool active_ticker = !active_racestart && !active_intro && !active_title && !active_results
+    bool active_ticker = !active_racestart && !active_credits && !active_intro && !active_title && !active_results
                          && !active_champ && !active_shop && ticker_screen_active();
-    bool active_race = !active_racestart && !active_intro && !active_title && !active_results
+    bool active_race = !active_racestart && !active_credits && !active_intro && !active_title && !active_results
                        && !active_champ && !active_shop && !active_ticker && race_screen_active();
-    int active_menu = (active_intro || active_title || active_results || active_champ
+    int active_menu = (active_credits || active_intro || active_title || active_results || active_champ
                        || active_shop || active_ticker || active_racestart || active_race)
                           ? -1
                           : menu_screen_active();
     const char* drawn_name = "none";
-    if (active_intro) {
+    if (active_credits) {
+        credits_screen_draw(g_fb);
+        drawn_name = "credits";
+    } else if (active_intro) {
         intro_screen_draw(g_fb);
         drawn_name = "intro";
     } else if (active_title) {
@@ -616,7 +621,7 @@ static void present_frame(bool before_nmi) {
         menu_screen_draw(active_menu, g_fb);
         drawn_name = menu_screen_name(active_menu);
     }
-    if (active_intro || active_title || active_results || active_champ || active_shop
+    if (active_credits || active_intro || active_title || active_results || active_champ || active_shop
         || active_ticker || active_racestart || active_race || active_menu >= 0) {
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
@@ -1194,6 +1199,11 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
                the original's memory at $82:8342, dumped on the decomp's bench by
                tools/make_reference_memory.sh) */
             race_wrapper();
+        } else if (strcmp(name, "ending") == 0) {
+            /* Test only: the game's ending from its entry (ending_run, $8A:D017; with --wram, the
+               original's memory there, dumped on the decomp's bench at that PC from ending.txt):
+               its scenes and its credits without the last race before them */
+            ending_run(0);
         } else if (strcmp(name, "race_wait") == 0) {
             /* Test only: the race loop's wait alone (race_frame_wait), from the original's memory
                at that wait with the frame requested (with --wram notes/race/wram_race_wait.bin,

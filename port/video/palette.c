@@ -40,6 +40,17 @@ static const palette_entry g_palette_catalogue[] = {
        track_object_count and track_object_random ($83:FAD7, $83:FB15, $83:FB4A) set the source
        D+$4A to $801E, which both race NMIs read from bank $93 (bit 15 set) */
     {0x93801Eu, 0x1Eu,  PAL_SRC_CAR_PICKUP_COLOURS, "the car's track-object colours"},
+    /* the credits' 128 colours (ending_credits, $8A:D8C5: upload_cgram_now(0, $8A, $F926, $100)) */
+    {0x8AF926u, 0x100u, PAL_SRC_CREDITS,           "credits colours"},
+    /* the ending's scenes (ending.c, constant sources): ending_graphics_load's three
+       ($8A:F586 at 0, $F546 at $80, $F646 at $10), ending_scene1's two ($F5A6 at 0, $F626 at
+       $F0), ending_scene2's ($F72A at 0 and at $80) */
+    {0x8AF586u, 0x20u,  PAL_SRC_ENDING,            "ending colours 0-15"},
+    {0x8AF546u, 0x80u,  PAL_SRC_ENDING,            "ending object colours"},
+    {0x8AF646u, 0x20u,  PAL_SRC_ENDING,            "ending colours 16-31"},
+    {0x8AF5A6u, 0x20u,  PAL_SRC_ENDING,            "ending scene 1 colours 0-15"},
+    {0x8AF626u, 0x20u,  PAL_SRC_ENDING,            "ending scene 1 colours 240-255"},
+    {0x8AF72Au, 0x20u,  PAL_SRC_ENDING,            "ending scene 2 colours"},
 };
 
 void palette_set(uint8_t index, uint16_t bgr) {

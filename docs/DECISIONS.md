@@ -2640,6 +2640,58 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
 Pin moved from 019ca35: request AM (platform_view_flagged, above), 79 routines renamed (the port
 calls none by its old name), track 17's minimap and other movies. Both suites pass (174).
 
+## The credits drawn (2026-12-03)
+
+The credits (ending_credits, `$8A:D8C5`) are drawn natively (`port/screens/credits_screen.c`).
+They play after the DISPLAY CREDITS code (the decomp's credits.txt) and at the ending's end.
+Before, the port stopped at their colours ("unknown palette block `$8A:F926`").
+
+- **The pieces, recognised in ending_credits' order after its 64 KB clear** (`assets.c`,
+  `credits_pieces`):
+  - the galaxy's 8bpp tiles `$94:C36A` (at VRAM `$2000`) and its 32x28 map `$87:F367` (at
+    `$1000`);
+  - the font `$88:8601` (at 0), its tiles 0 and 1 then blanked by 32 zero words;
+  - the text map at `$1800`, cleared by `$400` zero words.
+  - Each block's upload is checked against the unpacked block; anything out of order stops.
+  - From then on, the text map is kept as the game writes it: ending_text_char's two tiles a
+    letter, and the rows cleared ahead.
+  - A word written elsewhere ends the credits' pieces (another screen's).
+  - Colours: `$8A:F926`, 128 colours, a new palette block.
+- **Active** while those pieces are in, `$0008` = `$8934` (nmi_tail) and the game's own NMI
+  vector `$80:8807`.
+- **The picture** (ending_screen_setup and the screen table `$8A:DBA7`):
+  - BG mode 3; BG1 the galaxy (8bpp, its colours direct, not scrolled); BG2 the text (4bpp,
+    palette from the map word);
+  - main screen BG1 and BG2, no sub screen, no colour math, no sprites;
+  - mode 3's priorities: BG1 high, BG2 high, BG1 low, BG2 low;
+  - the brightness `$019B`.
+- **Listed for the owner's veto** (per-line and scroll, from the game's tables):
+  - **BG2's vertical scroll** comes from the scroll counter D+`$78` (`$0178`). The loop writes the
+    counter minus 2 and then steps it, so the scroll is `$0178` - 3 once the loop ran, and the
+    table's -1 before.
+  - **BG2's horizontal scroll per line** comes from the row table at `$0D00` (HDMA channel 7,
+    mode 2): entries of a line count and a word from line 0, a count of 0 ending it. These are the
+    rows' half-column centring, ending_text_line's `$0D2E`. A repeat-mode entry, or a table
+    ending before line 224, stops.
+  - The text's "!" pause (D+`$84`, never run) stops.
+- **Against the bench** (credits.txt natively, offset 150; local tools `match_bench_lit.py`,
+  `bench_pics.sh`): every port frame compared equals a bench picture, 0 pixels, at lag 319/320:
+  - the fade-in (bench 5723-5763);
+  - the text scrolling over two row changes, all 81 frames 6403-6483;
+  - the last line and the fade-out (bench 9020-9200, all 32 lit frames).
+- **Tests:** `game_picture_credits_fade_in` (port 5430) and `game_picture_credits_text` (6120, then
+  on to 9400 with no stop).
+- **Still not drawn:** the ending's scenes before the credits (`$8A:D017`).
+  - On the bench (ending.txt with the firmware) they are lit at steps 26918-27991 and
+    28003-29537: the mothership over the stars, its beam and the typed text, then the platform,
+    the beam's column and the player's ship.
+  - The port runs them black, with no stop, from a test scaffold: `--screen ending` with `--wram`
+    the bench's memory at `$8A:D017` (step 26902, `bench_nmi_wram.sh` at that PC; local
+    `notes/movies/ending_entry`) and ending.txt's presses at `--movie-offset 26902`. Its credits
+    follow at port ~2820 (bench 29724) and are drawn.
+  - The ending's six constant colour blocks are now known palette blocks: `$8A:F586`, `$F546`,
+    `$F646`, `$F5A6`, `$F626` and `$F72A`.
+
 ## The results screen only under the game's own NMI; the split's units (2026-12-03)
 
 - **A tester's stop:** "results: unexpected backdrop colour 0x6520" at port 7829 (a race, its

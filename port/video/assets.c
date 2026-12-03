@@ -110,6 +110,8 @@ static asset_entry g_assets[ASSET_COUNT] = {
     [ASSET_VS_OBJ_TILES_B] = {"VS_OBJ_TILES_B", 0x878E04u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_VS_HUD_MAP] = {"VS_HUD_MAP", 0x9B8080u, ASSET_KIND_MAP_16, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_VS_HUD_TILES] = {"VS_HUD_TILES", 0x878C10u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_CREDITS_BG1_TILES] = {"CREDITS_BG1_TILES", 0x94C36Au, ASSET_KIND_TILES_8BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_CREDITS_BG1_MAP] = {"CREDITS_BG1_MAP", 0x87F367u, ASSET_KIND_MAP_16, ROLE_NONE, 0, NULL, 0, 0, 0},
 };
 
 /* The race's roadside objects' and cars' drawings (track_setup_load, $82:A7F9): each object kind
@@ -806,7 +808,77 @@ static bool shop_note_source(uint32_t rom) {
     return false;
 }
 
+static credits_pieces g_credits;
+
+const credits_pieces* assets_credits(void) {
+    return &g_credits;
+}
+
+/* An upload the credits' note announced: the unpacked block from $7F to its place, its bytes
+   the block's (true: taken; the generic catalogue still sees it). */
+static void credits_note_upload(uint16_t vram_word, uint32_t src, uint32_t size) {
+    const int id = g_credits.noted;
+    g_credits.noted = 0;
+    if (id == 0) {
+        return;
+    }
+    const uint16_t want = id == ASSET_CREDITS_BG1_TILES ? 0x2000u : id == ASSET_CREDITS_BG1_MAP ? 0x1000u : 0x0000u;
+    const asset_entry* e = &g_assets[id];
+    if (vram_word != want || src != 0x7F0000u || size != e->size
+        || fnv1a_32(&g_ram[0x10000u], size) != e->hash) {
+        port_fatal("credits: a block's upload not as measured (ending_credits)");
+    }
+    if (id == ASSET_CREDITS_BG1_TILES) {
+        g_credits.bg1_tiles = true;
+    } else if (id == ASSET_CREDITS_BG1_MAP) {
+        g_credits.bg1_map = true;
+    } else {
+        g_credits.font = true;
+    }
+}
+
+bool assets_note_credits_word(uint16_t vram_word, uint16_t value) {
+    if (!g_credits.font) {
+        return false;
+    }
+    if (g_credits.blank_words < 32u) {
+        if (vram_word != g_credits.blank_words || value != 0u) {
+            port_fatal("credits: the font's first tiles not cleared as measured");
+        }
+        ++g_credits.blank_words;
+        return true;
+    }
+    if (g_credits.clear_words < 0x400u) {
+        if (vram_word != 0x1800u + g_credits.clear_words || value != 0u) {
+            port_fatal("credits: the text map not cleared as measured");
+        }
+        if (++g_credits.clear_words == 0x400u) {
+            memset(g_credits.text_map, 0, sizeof(g_credits.text_map));
+            g_credits.map_ready = true;
+        }
+        return true;
+    }
+    if (vram_word >= 0x1800u && vram_word < 0x1C00u) {
+        g_credits.text_map[vram_word - 0x1800u] = value;
+        return true;
+    }
+    /* a word elsewhere: another screen's (the credits are over); the credits' pieces go */
+    memset(&g_credits, 0, sizeof(g_credits));
+    return false;
+}
+
 void assets_note_source(uint32_t rom) {
+    /* The credits' load, in ending_credits' order after its 64 KB clear */
+    if (rom == 0x94C36Au) {
+        memset(&g_credits, 0, sizeof(g_credits));
+        g_credits.noted = ASSET_CREDITS_BG1_TILES;
+    } else if (rom == 0x87F367u && g_credits.bg1_tiles && !g_credits.bg1_map) {
+        g_credits.noted = ASSET_CREDITS_BG1_MAP;
+    } else if (rom == 0x888601u && g_credits.bg1_map && !g_credits.font) {
+        g_credits.noted = ASSET_PASSWORD_TEXT_DRAWINGS;
+    } else {
+        g_credits.noted = 0;
+    }
     /* The race's HUD font: its upload follows (race_note_upload). */
     if (rom == 0x8F85F5u && assets_race_vector() && g_race.maps_sent == 4 && !g_race.has_font) {
         g_race.font_noted = true;
@@ -1985,6 +2057,7 @@ static bool race3_obj_upload(uint16_t vram_word, uint32_t src, uint32_t size) {
 
 bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
     g_upload_vram_word = vram_word;
+    credits_note_upload(vram_word, src, size);
     const int vec = race_vec();
     if (vec == 0 || g_race.mode != vec || (vec == 1 && g_race.tile_set == 0)
         || (vec == 2 && !g_race.has_font)) {
@@ -2331,6 +2404,7 @@ void assets_clear_loaded(void) {
     memset(g_shop_half, 0, sizeof(g_shop_half));
     memset(&g_ticker, 0, sizeof(g_ticker));
     memset(&g_race, 0, sizeof(g_race));
+    memset(&g_credits, 0, sizeof(g_credits));
 }
 
 bool assets_ticker_loaded(void) {

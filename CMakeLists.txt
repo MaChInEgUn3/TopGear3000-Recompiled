@@ -69,6 +69,7 @@ add_executable(tg3000
   port/video/palette.c
   port/screens/menu_screen.c
   port/screens/results_screen.c
+  port/screens/credits_screen.c
   port/screens/intro_screen.c
   port/screens/title_screen.c
   port/screens/champ_screen.c
@@ -389,6 +390,31 @@ add_test(NAME game_tester_launch_track2
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_tester_launch_track2 PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The credits (ending_credits; the decomp's credits.txt, the DISPLAY CREDITS code, offset 150):
+# every port frame compared equals the bench's, 0 pixels (lag 319/320): the fade-in, the text
+# scrolling over two row changes (port 6084-6164 = bench 6403-6483), the last line and the
+# fade-out (bench 9020-9200). Port 5430 = bench 5750 (fading in), 6120 = bench 6439; the second
+# test runs on through the credits' end (9400) with no stop.
+add_test(NAME game_picture_credits_fade_in
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/credits.txt --movie-offset 150 --fast --frames 5431 --shot 5430 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_credits_fade_in PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 5430 picture hash d8613a7008cdce96 brightness 12 drawn credits"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_credits_text
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/credits.txt --movie-offset 150 --fast --frames 9400 --shot 6120 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_credits_text PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 6120 picture hash 172f08058a6e738c brightness 15 drawn credits"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

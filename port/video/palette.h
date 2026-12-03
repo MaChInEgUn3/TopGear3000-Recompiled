@@ -20,6 +20,8 @@ typedef enum {
     PAL_SRC_RACE_COLOURS_0_31,
     PAL_SRC_VS_RACE_COLOURS_0_31,
     PAL_SRC_CAR_PICKUP_COLOURS,
+    PAL_SRC_CREDITS,
+    PAL_SRC_ENDING,
     PAL_SRC_COUNT
 } palette_source;
 
