@@ -2640,6 +2640,25 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
 Pin moved from 019ca35: request AM (platform_view_flagged, above), 79 routines renamed (the port
 calls none by its old name), track 17's minimap and other movies. Both suites pass (174).
 
+## The results screen only under the game's own NMI; the split's units (2026-12-03)
+
+- **A tester's stop:** "results: unexpected backdrop colour 0x6520" at port 7829 (a race, its
+  results, then a VS race).
+  - The VS load's first frame runs under its own vector, `$83:8623`.
+  - The results' pieces were still the current ones, and their brightness byte `$019B` had been
+    rewritten (5), so the port drew the results screen over the VS load's palette.
+  - `results_screen_active` now also requires the game's own NMI vector (`5C 80:8807`), the one
+    in effect all through the results.
+  - The session then runs into the VS race (to 9500, no stop). The results' picture is unchanged
+    (port 7800, same hash).
+  - Test `game_tester_results_to_vs` (local movie `results_6520.txt`).
+- **The owner's question, settled: player 2's speed in MPH beside player 1's KPH.**
+  - Local movie `kph_split.txt`: champ_speed.txt's way with 1 PLAYER SPLIT picked, SPEED set to
+    KPH, the shop left by EXIT, X held.
+  - On the bench (with the firmware), the top view shows KPH and the bottom view MPH, as in the
+    port. The SPEED setting is player 1's alone; the computer's view keeps MPH.
+  - So the computer's "190" was 190 mph (about 306 km/h), faster than the owner's 290 km/h.
+
 ## Decomp 7fe5708 (2026-12-03)
 
 The pin moves from fe48538 (ten commits).

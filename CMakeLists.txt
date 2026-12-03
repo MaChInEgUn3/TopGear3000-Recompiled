@@ -393,6 +393,18 @@ set_tests_properties(game_tester_launch_track2 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# A tester's session (local, notes/movies/results_6520.txt): a race, its results, then a VS race;
+# the VS load (vector $83:8623) starts with the results' pieces still current and their brightness
+# byte rewritten (port 7829): the results screen is drawn only under the game's own NMI ($80:8807).
+add_test(NAME game_tester_results_to_vs
+  COMMAND tg3000 --movie notes/movies/results_6520.txt --fast --frames 9500
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_tester_results_to_vs PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # A tester's four-player session (local, notes/movies/vs_menu.txt): the menu's VS race, whose
 # pairs' views have different road bands from its first seconds (port 3987); to 8000 with no stop.
 add_test(NAME game_tester_vs_race

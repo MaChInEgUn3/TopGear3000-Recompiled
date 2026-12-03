@@ -273,6 +273,12 @@ static void draw_results_objects(uint32_t* fb, const uint32_t pal_rgba[256]) {
 }
 
 bool results_screen_active(void) {
+    /* under the game's own NMI ($80:8807): a VS race's load (vector $83:8623) starts with the
+       results' pieces still the current ones and their brightness byte rewritten (a tester's
+       session, port 7829) */
+    if (rd8(0x0000u) != 0x5Cu || rd8(0x0003u) != 0x80u || rd16(0x0001u) != 0x8807u) {
+        return false;
+    }
     return asset_current(ROLE_TEXT_DRAWINGS_128) == ASSET_TITLE_TEXT_DRAWINGS
         && asset_current(ROLE_TEXT_DRAWINGS_256) == ASSET_PASSWORD_TEXT_DRAWINGS
         && asset_current(ROLE_OBJ_DRAWINGS) == ASSET_MENU_CURSOR_DRAWINGS
