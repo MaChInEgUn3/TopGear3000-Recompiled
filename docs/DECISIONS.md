@@ -2640,6 +2640,21 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
 Pin moved from 019ca35: request AM (platform_view_flagged, above), 79 routines renamed (the port
 calls none by its old name), track 17's minimap and other movies. Both suites pass (174).
 
+## Decomp 7fe5708 (2026-12-03)
+
+The pin moves from fe48538 (ten commits).
+- **The C reorganised, no change in behaviour:** misc.c and misc.h split by topic (race, menus,
+  road, mode1, title; `misc.h` includes the five new headers); a description line on every file;
+  the VS race's road projection and sprites moved to vs.c/vs.h.
+- **Six names corrected** (446b0c7). The port calls none of them.
+- **The rest is notes and movies:**
+  - the launch's dropped VRAM words (two-race-93; for the port, the launch's animated tiles are
+    one frame early on that burst, already listed);
+  - the second road's runs;
+  - the object stream's samples;
+  - three sprite holes no movie reaches.
+- The port's CMake glob takes the new files. Both builds are clean, and both suites pass (178).
+
 ## The VS race drawn (2026-12-03)
 
 The VS race (four players, vectors `$83:8623` for its load and `$83:9721` for the race, `$0008` =
