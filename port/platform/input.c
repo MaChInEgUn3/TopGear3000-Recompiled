@@ -12,8 +12,9 @@ static uint16_t g_test_mask = 0;
 static uint16_t g_test_mask2 = 0;       /* controller 2's buttons from a test movie */
 static bool g_pad2_force_present = false;
 /* The in-game menu (overlay.cpp): while it is open the game sees no button of the keyboard or
-   the controllers; after it closes (or after Alt+Enter), the buttons still held then stay hidden
-   from the game until they are released (the Return that chose a menu item is not a Start). */
+   the controllers; after it closes, the buttons still held then stay hidden from the game until
+   they are released (the Return that chose a menu item is not a Start); after Alt+Enter, the
+   buttons bound to that Return. */
 static bool g_blocked = false;
 static uint16_t g_hide1 = 0;
 static uint16_t g_hide2 = 0;
@@ -103,15 +104,25 @@ static uint16_t gate(uint16_t bits, uint16_t* hide) {
 }
 
 void port_input_set_blocked(bool blocked) {
-    if (g_blocked && !blocked) {
-        port_input_hide_held();
+    if (g_blocked && !blocked) {  /* closing: what is held now stays hidden until released */
+        g_hide1 = player_pad1();
+        g_hide2 = read_sdl_gamepad(g_gamepad2);
     }
     g_blocked = blocked;
 }
 
-void port_input_hide_held(void) {
-    g_hide1 = player_pad1();
-    g_hide2 = read_sdl_gamepad(g_gamepad2);
+void port_input_hide_key(SDL_Scancode key) {
+    int numkeys = 0;
+    const bool* keys = SDL_GetKeyboardState(&numkeys);
+    if (keys == NULL || (int)key < 0 || (int)key >= numkeys || !keys[key]) {
+        return;
+    }
+    const port_settings* cfg = settings_current();
+    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+        if (cfg->keys[i] == key) {
+            g_hide1 |= settings_buttons[i].bit;
+        }
+    }
 }
 
 uint16_t input_pad1(void) {

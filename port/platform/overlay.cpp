@@ -52,7 +52,8 @@ struct State {
     /* queued by overlay_frame, applied by overlay_sync */
     bool want_close = false;
     int want_pause = -1;  /* -1: no change; 0: resume; 1: pause */
-    bool hide_held = false;
+    /* Alt+Enter's key: the SNES buttons it is bound to are hidden from the game until released */
+    SDL_Scancode hide_key = SDL_SCANCODE_UNKNOWN;
     /* the settings as the menu edits them (the file's); applied and saved by overlay_sync */
     port_settings edit{};
     bool dirty = false;
@@ -62,6 +63,9 @@ struct State {
     Capture capture = CAPTURE_NONE;
     int capture_button = -1;
     char capture_message[96] = {};
+    /* the controller button just captured: until it is released, ImGui's controller navigation
+       is off (it polls the controller itself and would take the same press as "activate") */
+    int pad_release_wait = -1;
     /* windows */
     bool show_input = false;
     bool show_about = false;
@@ -171,19 +175,15 @@ bool capture_event(const SDL_Event* e) {
         end_capture();
         return true;
     }
-    if (e->type == SDL_EVENT_KEY_UP) {
-        return true;
-    }
     if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         if (g.capture == CAPTURE_PAD) {
             bind_pad(g.capture_button, (SDL_GamepadButton)e->gbutton.button);
+            g.pad_release_wait = e->gbutton.button;
             end_capture();
         }
         return true;
     }
-    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_UP || e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
-        return true;
-    }
+    /* releases (the Enter or the button that started the capture) and the rest go to ImGui */
     return false;
 }
 
@@ -219,6 +219,7 @@ void set_open(bool open) {
             note("resumed");
         }
         end_capture();
+        g.pad_release_wait = -1;
         ImGuiIO& io = ImGui::GetIO();
         io.ClearEventsQueue();
         io.ClearInputKeys();
@@ -372,21 +373,23 @@ void window_input() {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextUnformatted(k_button_label[i]);
                 ImGui::TableSetColumnIndex(1);
+                /* "###": the same ID whatever the label shows */
+                char label[96];
                 const bool waiting_key = g.capture == CAPTURE_KEY && g.capture_button == i;
-                if (ImGui::Button(waiting_key ? "press a key..." : key_name(g.edit.keys[i]), ImVec2(w, 0.0f))) {
+                snprintf(label, sizeof label, "%s###key", waiting_key ? "press a key..." : key_name(g.edit.keys[i]));
+                if (ImGui::Button(label, ImVec2(w, 0.0f))) {
                     g.capture = CAPTURE_KEY;
                     g.capture_button = i;
                     g.capture_message[0] = '\0';
                 }
                 ImGui::TableSetColumnIndex(2);
                 const bool waiting_pad = g.capture == CAPTURE_PAD && g.capture_button == i;
-                ImGui::PushID(100);
-                if (ImGui::Button(waiting_pad ? "press a button..." : pad_name(g.edit.pad[i]), ImVec2(w, 0.0f))) {
+                snprintf(label, sizeof label, "%s###pad", waiting_pad ? "press a button..." : pad_name(g.edit.pad[i]));
+                if (ImGui::Button(label, ImVec2(w, 0.0f))) {
                     g.capture = CAPTURE_PAD;
                     g.capture_button = i;
                     g.capture_message[0] = '\0';
                 }
-                ImGui::PopID();
                 ImGui::PopID();
             }
             ImGui::EndTable();
@@ -558,13 +561,16 @@ extern "C" bool overlay_event(const SDL_Event* e) {
         if ((e->key.key == SDLK_RETURN || e->key.key == SDLK_KP_ENTER) && (e->key.mod & SDL_KMOD_ALT) != 0) {
             g.edit.fullscreen = !g.edit.fullscreen;
             changed("fullscreen=%s (Alt+Enter)", g.edit.fullscreen ? "true" : "false");
-            g.hide_held = true;  /* Return is Start by default: the game must not see it */
+            g.hide_key = e->key.scancode;  /* Return is Start by default: the game must not see it */
             return true;
         }
     }
     if (e->type == SDL_EVENT_KEY_DOWN && e->key.repeat && (e->key.key == SDLK_F10 ||
         ((e->key.key == SDLK_RETURN || e->key.key == SDLK_KP_ENTER) && (e->key.mod & SDL_KMOD_ALT) != 0))) {
         return true;
+    }
+    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_UP && e->gbutton.button == g.pad_release_wait) {
+        g.pad_release_wait = -1;
     }
     if (e->type == SDL_EVENT_GAMEPAD_ADDED || e->type == SDL_EVENT_GAMEPAD_REMOVED) {
         ImGui_ImplSDL3_ProcessEvent(e);  /* the backend's own list of controllers */
@@ -577,7 +583,9 @@ extern "C" bool overlay_event(const SDL_Event* e) {
         return true;
     }
     if (e->type == SDL_EVENT_KEY_DOWN && e->key.key == SDLK_ESCAPE) {
-        set_open(false);
+        if (!e->key.repeat) {
+            set_open(false);  /* its repeats are taken too: a held Esc must not go on to quit */
+        }
         return true;
     }
     if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && e->key.key == SDLK_F12) {
@@ -603,9 +611,9 @@ extern "C" void overlay_sync(void) {
             note("%s", pause ? "paused" : "resumed");
         }
     }
-    if (g.hide_held) {
-        g.hide_held = false;
-        port_input_hide_held();
+    if (g.hide_key != SDL_SCANCODE_UNKNOWN) {
+        port_input_hide_key(g.hide_key);
+        g.hide_key = SDL_SCANCODE_UNKNOWN;
     }
     if (g.dirty) {
         g.dirty = false;
@@ -639,6 +647,12 @@ extern "C" void overlay_frame(void) {
     }
     if (SDL_GetWindowFlags(g.window) & SDL_WINDOW_MINIMIZED) {
         return;
+    }
+    ImGuiIO& nav_io = ImGui::GetIO();
+    if (g.capture != CAPTURE_NONE || g.pad_release_wait >= 0) {
+        nav_io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    } else {
+        nav_io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     }
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();

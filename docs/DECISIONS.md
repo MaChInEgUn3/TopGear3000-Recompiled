@@ -3112,13 +3112,15 @@ drawn from frame 253 to 2806.
 - **Never active in tests or replays:** main.c starts it only without `--frames` and `--movie`,
   without `TG3000_HEADLESS` and when SDL's video driver is not `dummy`. Otherwise no ImGui call is
   made at all, and every `overlay_*` call returns at once: every existing test runs as before.
-- **Input:** F10 opens and closes it; Esc closes it (Esc still quits with the menu closed);
-  Alt+Enter toggles fullscreen at any time. While the menu is open, the keyboard and the
-  controllers work the menu and the game sees no button (`port_input_set_blocked`, input.c: the
-  keyboard, both controllers and the multitap read). When the menu closes, and after Alt+Enter,
-  the buttons held at that moment stay hidden from the game until released (the Return that chose
-  a menu item, or the Return of Alt+Enter, is Start by default). F12 (the report's mark) keeps
-  working with the menu open.
+- **Input:** F10 opens and closes it; Esc closes it (Esc still quits with the menu closed, on
+  its first press only: a held Esc's repeats never quit, so holding the Esc that closed the menu
+  does not go on to quit the game); Alt+Enter toggles fullscreen at any time. While the menu is
+  open, the keyboard and the controllers work the menu and the game sees no button
+  (`port_input_set_blocked`, input.c: the keyboard, both controllers and the multitap read). When
+  the menu closes, the buttons held at that moment stay hidden from the game until released (the
+  Return that chose a menu item is Start by default). After Alt+Enter, only the SNES buttons bound
+  to that Return are hidden until released (`port_input_hide_key`; the accelerator held in a race
+  is kept). F12 (the report's mark) keeps working with the menu open.
 - **When the menu may change what the game reads:** only at the refresh's event poll
   (`poll_events` in frame.c: `overlay_event` per event, then `overlay_sync` once, then the input
   gate), before the debug report records the buttons and before the game's frame code reads them.
@@ -3137,7 +3139,10 @@ drawn from frame 253 to 2806.
   - Applied at once (the game never sees them, only the buttons): window scale (1-8), fullscreen,
     the key and controller button of each SNES button. Rebinding is "press a key": Esc cancels,
     F10 and F12 are refused, and a key whose SDL name does not read back as the same key is
-    refused (the file could not keep it). A key already used by another SNES button moves to the
+    refused (the file could not keep it). The key or button pressed goes to the capture alone:
+    ImGui gets the releases (so the Enter that started a capture is not left held) and its
+    controller navigation is off until the captured button is released (it reads the controller
+    itself and would take the same press as "activate"). A key already used by another SNES button moves to the
     button it was taken from (no key does two).
   - Next start only: `split_smooth` and `race_refreshes` change the game's pacing, so the menu
     writes them to tg3000.ini and says so, and shows the values in effect; the running session

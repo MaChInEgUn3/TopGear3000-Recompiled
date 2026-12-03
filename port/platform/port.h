@@ -70,9 +70,9 @@ void port_report_stop(unsigned long frame, const char* what);
    no button of the keyboard or the controllers; on unblocking, the buttons held then stay hidden
    from the game until released. */
 void port_input_set_blocked(bool blocked);
-/* Hide the buttons held now from the game until they are released (after Alt+Enter: Return is
-   Start by default). */
-void port_input_hide_held(void);
+/* Hide the SNES buttons bound to this key, if it is held, from the game until they are released
+   (after Alt+Enter: Return is Start by default). */
+void port_input_hide_key(SDL_Scancode key);
 /* The debug report: a line "# menu: <what> at frame <frame>" (a setting changed in the in-game
    menu; the movie reader skips it). */
 void port_report_note(unsigned long frame, const char* what);

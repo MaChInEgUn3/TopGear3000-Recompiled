@@ -428,7 +428,7 @@ static void poll_events(void) {
         if (overlay_event(&event)) {
             continue;
         }
-        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && !event.key.repeat) {
             task_cleanup_split();
             longjmp(g_quit_jmp, 1);
         }
