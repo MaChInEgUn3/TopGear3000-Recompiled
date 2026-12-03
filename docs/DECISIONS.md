@@ -2775,6 +2775,15 @@ ship) and the hard level's third (ending_scene2, NMI `$80:FCE9`). Its credits fo
   ending.txt's presses at `--movie-offset 26917`; the console's load is 15 frames longer. It proves
   the drawing, not that a player's own last race reaches the ending in the port: the last race
   still parts from the bench's (an earlier section).
+- **The owner's own run (2026-12-03):** a password to the last part of the game, every shop part
+  at its top level. The owner finished it in the port: the ending and its credits came, all drawn,
+  with no stop. In that run the Gearbox level 5 picture showed correctly (a scrambled picture seen
+  once in a long session was not reproduced; its replay parted from the session, see the open
+  item below).
+- **Open:** a tester's 197,000-frame session replayed from its inputs parted from what was
+  played (3 shop visits by frame 25,000 against a long championship). Ruled out: the replay's
+  `--fast` (pacing only), the sound (it writes no game memory) and the input path (recorded and
+  replayed at the same frame). Asked: any memory edit made from outside during the session.
 - **The third picture** (ending_scene2, NMI `$80:FCE9`, the hard level's; the decomp's
   ending_hard.txt runs it at steps 29762-30149):
   - **Its pieces:** the ship's tiles `$8A:E7F0` (`$4000`, sent twice), its sprite tiles
