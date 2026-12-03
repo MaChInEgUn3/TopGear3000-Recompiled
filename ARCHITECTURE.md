@@ -10,7 +10,10 @@
 - `extern/tg3000-decomp/` — read-only submodule with verified readable C of the SNES game logic.
 - `port/` — native PC port code: `main.c` (command line, ROM check, window), `rom.c`, `sha1.c`.
 - `port/platform/` — the port's side of the decomp's `platform.h`: `frame.c` (the frame boundary,
-  `g_ram`/`g_rom`, timing, sound message, DSP-4 stop), `input.c` (keyboard and gamepad),
+  `g_ram`/`g_rom`, timing, sound message, DSP-4 stop), `input.c` (keyboard and gamepad, mapped
+  by the settings), `settings.c` (`tg3000.ini` next to the program: a small INI reader, the
+  defaults, the key and button mapping; main.c reads it, then the command line over it; runs
+  with `--frames` or `--movie` skip it), `report.c` (`--debug-report`),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the

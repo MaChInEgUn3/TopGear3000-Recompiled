@@ -60,7 +60,7 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
 
-Ainda não há saves, arquivo de configurações (só opções de linha de comando, veja [Configurações](#configurações)), mods nem widescreen.
+Ainda não há saves, mods nem widescreen. Configurações e mapeamento de teclas: veja [Configurações](#configurações).
 
 | Etapa | Marco | Estado |
 |---|---|---|
@@ -88,8 +88,7 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 
 Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
-* Saves e um arquivo de configurações
-* Mapeamento configurável de teclado e controle
+* Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
 ## Perguntas frequentes (FAQ)
@@ -111,8 +110,63 @@ Não. O arquivo `dsp4.rom` nunca é necessário, pois todos os comandos do DSP-4
 
 ## Configurações
 
-Por enquanto as configurações são opções de linha de comando (ainda não há arquivo de
-configurações).
+As configurações ficam em `tg3000.ini`, ao lado do programa. O arquivo é criado com os valores
+padrão na primeira vez que o jogo abre; edite com qualquer editor de texto (apague o arquivo para
+voltar aos padrões).
+
+```ini
+[game]
+split_smooth=false
+race_refreshes=2
+window_scale=3
+fullscreen=false
+
+[keys]
+up=Up
+down=Down
+left=Left
+right=Right
+a=X
+b=Z
+x=S
+y=A
+l=Q
+r=W
+start=Return
+select=Right Shift
+
+[pad]
+up=dpup
+down=dpdown
+left=dpleft
+right=dpright
+a=b
+b=a
+x=y
+y=x
+l=leftshoulder
+r=rightshoulder
+start=start
+select=back
+```
+
+* `[game]`: `split_smooth` é o mesmo que `--split-smooth`, `race_refreshes` é o mesmo que
+  `--race-refreshes` (2 ou 3), `window_scale` deixa a janela com 256x224 vezes esse número (de 1
+  a 8), `fullscreen` (tela cheia) é `true` ou `false`.
+* `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
+  `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas.
+* `[pad]` usa os nomes de botão do SDL, que chamam os botões da frente pela posição num controle
+  de Xbox: `a` embaixo, `b` à direita, `x` à esquerda, `y` em cima. O B do SNES é o botão de
+  baixo, por isso o padrão é `b=a`. Outros nomes: `back`, `start`, `guide`, `leftshoulder`,
+  `rightshoulder`, `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`. O analógico
+  esquerdo sempre funciona como direcional também.
+* Comentários são linhas inteiras começando com `;` ou `#` (não depois de um valor: nomes de
+  tecla podem ter esses caracteres). Uma linha que o port não entende é avisada no console (com o
+  número da linha) e aquela configuração fica com o valor padrão.
+* As opções de linha de comando valem mais que o arquivo. Execuções com `--frames` ou `--movie`
+  (testes e replays) não leem o arquivo: usam os padrões e as próprias opções.
+
+Opções de linha de comando:
 
 * `--race-refreshes 2|3`: atualizações de tela por passo da corrida. No console a corrida roda
   mais devagar que a tela: cada passo da corrida leva de 2 a 4 atualizações de tela, conforme o
@@ -127,7 +181,9 @@ configurações).
   segundo entre os passos fica para depois.
 
 * `--debug-report`: para quem testa. Cada sessão cria `reports/<data_hora>/` ao lado do programa:
-  - `inputs.txt`: cada mudança nos botões dos controles, por quadro (reproduza com `--movie inputs.txt`);
+  - `inputs.txt`: cada mudança nos botões dos controles, por quadro (reproduza com
+    `--movie inputs.txt` e as opções listadas no cabeçalho dele: as configurações da sessão ficam
+    escritas ali);
   - numa parada: `stop.txt` (a mensagem e o quadro) e `wram_stop.bin` (a memória do jogo);
   - F12 marca um momento (uma linha em `inputs.txt` e a memória do jogo naquele quadro).
 

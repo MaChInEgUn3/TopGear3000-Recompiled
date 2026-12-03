@@ -60,7 +60,7 @@ Drawn natively, and checked pixel for pixel against the original:
 
 Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
 
-No saves, settings file (command-line settings only, see [Settings](#settings)), mods or widescreen exist yet.
+No saves, mods or widescreen exist yet. Settings and key mapping: see [Settings](#settings).
 
 | Step | Milestone | State |
 |---|---|---|
@@ -88,8 +88,7 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 
 The items below are **goals, not promises** — none of them are implemented yet:
 
-* Saves and a settings file
-* Configurable keyboard and controller mapping
+* Saves
 * Prebuilt releases for Linux and Windows x86-64
 
 ## FAQ
@@ -111,7 +110,62 @@ No. `dsp4.rom` is never needed: every DSP-4 command the game uses is already a n
 
 ## Settings
 
-Settings are command-line options for now (there is no settings file yet).
+Settings live in `tg3000.ini`, next to the program. It is written with the defaults the first
+time the game starts; edit it with any text editor (delete it to get the defaults back).
+
+```ini
+[game]
+split_smooth=false
+race_refreshes=2
+window_scale=3
+fullscreen=false
+
+[keys]
+up=Up
+down=Down
+left=Left
+right=Right
+a=X
+b=Z
+x=S
+y=A
+l=Q
+r=W
+start=Return
+select=Right Shift
+
+[pad]
+up=dpup
+down=dpdown
+left=dpleft
+right=dpright
+a=b
+b=a
+x=y
+y=x
+l=leftshoulder
+r=rightshoulder
+start=start
+select=back
+```
+
+* `[game]`: `split_smooth` is the same as `--split-smooth`, `race_refreshes` is `--race-refreshes`
+  (2 or 3), `window_scale` makes the window 256x224 times that (1 to 8), `fullscreen` is `true`
+  or `false`.
+* `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
+  `Left Shift`, `Keypad 8`, ...), in any case.
+* `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
+  controller: `a` bottom, `b` right, `x` left, `y` top. The SNES B is the bottom button, so the
+  default is `b=a`. Other names: `back`, `start`, `guide`, `leftshoulder`, `rightshoulder`,
+  `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`. The left stick always works as
+  the d-pad too.
+* Comments are whole lines starting with `;` or `#` (not after a value: key names may hold
+  those characters). A line the port does not understand is reported in the console (with its
+  line number) and that setting keeps its default.
+* Command-line options win over the file. Runs with `--frames` or `--movie` (tests and replays)
+  do not read the file: they use the defaults and their own options.
+
+Command-line options:
 
 * `--race-refreshes 2|3`: screen refreshes per race step. On the console the race runs slower
   than the screen: each step of the race takes 2 to 4 screen refreshes, depending on how much
@@ -129,7 +183,8 @@ Settings are command-line options for now (there is no settings file yet).
   second between steps is planned for later.
 
 * `--debug-report`: for testers. Each session creates `reports/<date_time>/` next to the program:
-  - `inputs.txt`: every controller change, by frame (replay it with `--movie inputs.txt`);
+  - `inputs.txt`: every controller change, by frame (replay it with `--movie inputs.txt` and the
+    options its header lists: the session's settings are written there);
   - on a stop: `stop.txt` (the message and the frame) and `wram_stop.bin` (the game's memory);
   - F12 marks a moment (a line in `inputs.txt` and the game's memory at that frame).
 
