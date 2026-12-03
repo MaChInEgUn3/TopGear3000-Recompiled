@@ -101,6 +101,8 @@ typedef enum {
     ASSET_ENDING_BEAM,             /* $9F:F422 unpacked: the beam's tiles at $6000 (tile $200 on) */
     ASSET_ENDING_TILES_B,          /* $8A:F1E8 unpacked: the second picture's BG tiles at $4000 */
     ASSET_ENDING_OBJ_B,            /* $89:FAA9 unpacked: the ship's sprite tiles at $1000 */
+    ASSET_ENDING_SHIP_BG,          /* $8A:E7F0 unpacked: the third picture's BG tiles at $4000 */
+    ASSET_ENDING_SHIP_OBJ,         /* $8A:F3F0 unpacked: its sprite tiles at VRAM word $0040 */
     ASSET_COUNT
 } asset_id;
 
@@ -480,11 +482,11 @@ const credits_pieces* assets_credits(void);
    $7F:0000), colours $20-$2F (from $81:0D00), the sprite table (from $81:0900); BG1's scroll and
    the fixed colour latched at the NMI's entry (ending_bg1_scroll's, register-only). */
 typedef struct {
-    int scene;               /* 0: none; 1 the first picture; 2 the second */
+    int scene;               /* 0: none; 1 the first picture; 2 the second; 3 the third (hard) */
     int noted;               /* the asset whose upload follows, or 0 */
     bool armed;              /* after a 64 KB clear: BG3's tiles may follow */
     unsigned font_words, obj_words, bg2_clear;
-    bool tiles_a, map_a, beam, tiles_b, obj_b;
+    bool tiles_a, map_a, beam, tiles_b, obj_b, ship_bg, ship_obj;
     unsigned bg1_fill, bg2_fill;   /* the second picture's fills ($2000 $200 words, $2800 $400) */
     uint16_t bg1_map[0x400];
     uint16_t bg2_map[0x400];
@@ -498,7 +500,8 @@ typedef struct {
 } ending_pieces;
 const ending_pieces* assets_ending(void);
 bool assets_note_ending_word(uint16_t vram_word, uint16_t value);
-/* At the ending's NMI entry ($80:FCAD, $80:FCCB): BG1's scroll and the fixed colour it sets. */
+/* At the ending's NMI entry ($80:FCAD, $80:FCCB, $80:FCE9): BG1's scroll and the fixed colour its
+   frame sets (ending_bg1_scroll, ending_bg1_scroll_clear). */
 void assets_ending_note_nmi(void);
 /* A word the game writes into video memory: the credits' (true) or another's. */
 bool assets_note_credits_word(uint16_t vram_word, uint16_t value);

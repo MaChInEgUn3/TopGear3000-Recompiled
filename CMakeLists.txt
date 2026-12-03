@@ -457,6 +457,59 @@ set_tests_properties(game_ending_runs_to_credits PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The hard level's ending (ending_hard.txt, its third picture: ending_scene2, NMI $80:FCE9), from the
+# scaffold with the bench's memory at $8A:D017 (step 27394; local notes/movies/ending_hard_entry) and
+# the presses at offset 27409. With the bench's memory at its NMI entries handed over (steps
+# 29760-29830 at port 2351-2421, local notes/movies/ending_hard_nmi) every picture equals the
+# bench's, 0 pixels; port 2391 = bench 29800. The second test runs the port's own hard ending into
+# its credits (drawn at 4000) with no stop.
+add_test(NAME game_picture_ending_third
+  COMMAND tg3000 --screen ending --wram notes/movies/ending_hard_entry/wram_nmi_27394.bin --movie extern/tg3000-decomp/tools/bench/movies/ending_hard.txt --movie-offset 27409 --fast --frames 2392 --wram-chain notes/movies/ending_hard_nmi 29760 29800 2351 --shot 2391 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_ending_third PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 2391 picture hash 3e9b5e310535ee2d brightness 15 drawn ending"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_ending_hard_runs_to_credits
+  COMMAND tg3000 --screen ending --wram notes/movies/ending_hard_entry/wram_nmi_27394.bin --movie extern/tg3000-decomp/tools/bench/movies/ending_hard.txt --movie-offset 27409 --fast --frames 6500 --shot 4000 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_ending_hard_runs_to_credits PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 4000 picture hash 84140c98bb153944 brightness 15 drawn credits"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The race after a pause (local, notes/movies/pause_hold.txt: race1.txt, X held, Start at steps 9000
+# and 9300): the step after it counts the pacing's refreshes, not 0 (docs/DECISIONS.md, "The race
+# after a pause"); the speed goes on (82, 83, 85), the picture pinned with its digits.
+add_test(NAME game_race_after_pause
+  COMMAND tg3000 --movie notes/movies/pause_hold.txt --movie-offset 150 --fast --frames 9191 --shot 9190 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_after_pause PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9190 picture hash 0eb445b7523a3202 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# Testers' shop sessions (local, notes/movies/shop_<report>.txt): the level pictures of Gearbox,
+# Armor and Boost at level 4 (rows of the lists' tables at $81:BC16.., shop_item_icon_1-5), each
+# stopped once as "an item picture not measured"; each runs past its stop, the shop drawn.
+foreach(_r 20261203_160808 20261203_161156 20261203_161311)
+  add_test(NAME game_tester_shop_${_r}
+    COMMAND tg3000 --movie notes/movies/shop_${_r}.txt --fast --frames 11300
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_tester_shop_${_r} PROPERTIES
+    FAIL_REGULAR_EXPRESSION "FATAL|unported"
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+    SKIP_RETURN_CODE 77
+  )
+endforeach()
 # A tester's session (local, notes/movies/results_6520.txt): a race, its results, then a VS race;
 # the VS load (vector $83:8623) starts with the results' pieces still current and their brightness
 # byte rewritten (port 7829): the results screen is drawn only under the game's own NMI ($80:8807).

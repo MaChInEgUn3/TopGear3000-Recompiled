@@ -2640,6 +2640,48 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
 Pin moved from 019ca35: request AM (platform_view_flagged, above), 79 routines renamed (the port
 calls none by its old name), track 17's minimap and other movies. Both suites pass (174).
 
+## The race after a pause: the step's count never 0 (2026-12-03)
+
+- **The tester's report:** after a pause, the speed came back at 0 without the accelerator, or at
+  its top with it held. So pausing after a crash restored the top speed.
+- **Measured** (local movies pause_hold.txt and pause_release.txt: race1.txt, X held, Start at
+  steps 9000 and 9300; tools bench_wram.sh, pause_port.sh):
+  - On the bench, `$00BA` grows to 298 during the pause. The step after it counts `$1E9E` = 3 and
+    the speed goes on: 71, 72, 73.
+  - In the port it counted 0, and the speed jumped from 82 to 121.
+- **The cause:**
+  - race_frame_rest requests a frame (`$00B8` bit 0) before its Start test, and the pause's own
+    NMIs take it. The count is cleared after the pause.
+  - The next race_frame_wait then finds no frame pending. The port, which runs NMIs only at
+    waits, ran none before the next rest read the count: 0.
+  - The speed's loops take 0 as 65536.
+  - On the console, the step's own work spans its NMIs.
+- **The fix:** `platform_frame_overrun` (port request AI's hook, at the rest's end) now runs the
+  race pacing's refreshes when no frame is pending and no NMI has run since the rest. That happens
+  only after a pause: any other step's rest leaves its request pending there.
+- **After it:** held, 82, 83, 85; released, 82, 80, 71.
+- **Pacing class:** the race pacing; the console's count after a pause is its own (3 here), the
+  port's the setting's (2).
+- **Test:** `game_race_after_pause`.
+
+## The shop's level pictures: every row of the lists' tables (2026-12-03)
+
+- **The stops:** testers stopped four times on "shop: an item picture not measured".
+  - The pictures were Tires at level 5 (`$7F:21E0`), and Gearbox, Armor and Boost at level 4.
+  - Each is the bought level's picture (object tile 256 on). shop_item_icon_1-5 send it from
+    their list's table of (offset, size) rows, one row a level 0-5:
+    - `$81:BC16` Engine, `$BC3A` Tires, `$BC5E` Gearbox, `$BCA6` Armor, `$BC82` Boost;
+    - decomp shop.c, shop_item_icon_from.
+- **Why they stopped:** the port's slice table held only the rows the movies had shown, mostly up
+  to level 3.
+- **The fix:** it now holds every row of those five tables. The eleven new rows are Engine
+  `$3A00`; Tires `$21E0`; Gearbox `$2C00`, `$2E40` and `$3080`; Armor `$17E0`, `$1D60` and
+  `$22E0`; Boost `$2D80`, `$3000` and `$3280`.
+- **Still checked:** each upload's bytes against the list's unpacked block, as before.
+- **Tests:** `game_tester_shop_<report>`, three sessions run past their stops with the shop
+  drawn. The Tires session (72,000 frames, about 6 minutes) was replayed once past its stop, not
+  kept as a test.
+
 ## The credits drawn (2026-12-03)
 
 The credits (ending_credits, `$8A:D8C5`) are drawn natively (`port/screens/credits_screen.c`).
@@ -2687,8 +2729,8 @@ Before, the port stopped at their colours ("unknown palette block `$8A:F926`").
 
 The game's ending (ending_run, `$8A:D017`) is drawn natively (`port/screens/ending_screen.c`).
 That covers its first picture (NMI `$80:FCAD`: the mothership over the stars, its beam, the typed
-text) and its second (ending_scene1, NMI `$80:FCCB`: the platform, the beam's column, the
-player's ship). Its credits follow (above).
+text), its second (ending_scene1, NMI `$80:FCCB`: the platform, the beam's column, the player's
+ship) and the hard level's third (ending_scene2, NMI `$80:FCE9`). Its credits follow (above).
 
 - **The pieces, recognised in the load's order after the ending's 64 KB clear** (`assets.c`,
   `ending_pieces`), each checked against the unpacked blocks or the cartridge's bytes:
@@ -2733,10 +2775,25 @@ player's ship). Its credits follow (above).
   ending.txt's presses at `--movie-offset 26917`; the console's load is 15 frames longer. It proves
   the drawing, not that a player's own last race reaches the ending in the port: the last race
   still parts from the bench's (an earlier section).
-- **Not measured:** the third part (ending_scene2, NMI `$80:FCE9`, the hard level's) never ran on
-  the bench. It is not drawn: left black, marked not drawn.
+- **The third picture** (ending_scene2, NMI `$80:FCE9`, the hard level's; the decomp's
+  ending_hard.txt runs it at steps 29762-30149):
+  - **Its pieces:** the ship's tiles `$8A:E7F0` (`$4000`, sent twice), its sprite tiles
+    `$8A:F3F0` (VRAM word `$0040`: sprite tiles 4 on), and its BG1 map as a new piece (a `$0180`
+    fill, then the text columns' words).
+  - **Latched at the NMI:** BG1 at 0, and the fixed colour from D+`$88` >> 2
+    (ending_bg1_scroll_clear).
+  - **The picture:** BG mode `$09` (8x8 tiles); BG1, BG3 and the sprites on the main screen; the
+    fixed colour added to BG1 only. Tile `$180` (the fill) lies past every block sent there, so it
+    is blank as the 64 KB clear left it; tiles an earlier picture left there stop.
+  - **Against the bench:** the scaffold from the bench's memory at `$8A:D017` (step 27394),
+    presses at offset 27409, the memory handed over at every NMI entry (steps 29760-29830 at port
+    2351-2421): all 66 pictures inside the chain equal the bench's, 0 pixels.
+  - A later chain (30040-30110) stops at the port's sound check: the memory handed over in the
+    middle of a sound set's load (a hand-over artefact; the port's own run passes there).
+  - The port's own hard ending runs into its credits with no stop.
 - **Tests:** `game_picture_ending_first` (port 813), `game_picture_ending_second` (1313),
-  `game_ending_runs_to_credits` (3600, the credits drawn).
+  `game_ending_runs_to_credits` (3600, the credits drawn), `game_picture_ending_third` (2391),
+  `game_ending_hard_runs_to_credits` (4000).
 
 ## The results screen only under the game's own NMI; the split's units (2026-12-03)
 

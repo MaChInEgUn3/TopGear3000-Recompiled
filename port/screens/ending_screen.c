@@ -43,6 +43,9 @@
 
 static uint8_t g_tiles_a[512u * 64u], g_tiles_b[512u * 64u], g_beam[128u * 64u], g_obj_b[128u * 64u];
 static size_t g_na, g_nb, g_nbeam, g_nobj_b;
+static uint8_t g_ship_bg[1024u * 64u], g_ship_obj[256u * 64u];
+static size_t g_nship_bg, g_nship_obj;
+static bool g_built3;
 static uint8_t g_font2[64u * 64u];    /* BG3 tiles $100.. (2bpp) */
 static size_t g_nfont;
 static uint8_t g_low[16u * 64u];      /* BG3 tiles 0..10 and the sprites' first tiles: VRAM 0..80 */
@@ -53,7 +56,8 @@ bool ending_screen_active(void) {
     const uint16_t sub = rd16(0x0008u);
     return e->scene != 0 && e->has_text && e->has_colours && e->has_oam && e->latched
         && rd8(0x0000u) == 0x5Cu && rd8(0x0003u) == 0x80u && rd16(0x0001u) == 0x8807u
-        && ((e->scene == 1 && sub == 0xFCADu) || (e->scene == 2 && sub == 0xFCCBu));
+        && ((e->scene == 1 && sub == 0xFCADu) || (e->scene == 2 && sub == 0xFCCBu)
+            || (e->scene == 3 && sub == 0xFCE9u));
 }
 
 static void conv4(int id, uint8_t* out, size_t* n, size_t max) {
@@ -97,6 +101,15 @@ static void ending_build(void) {
     }
     convert_tiles_4bpp(low, 16u, g_low);
     g_built = true;
+}
+
+static void ending_build3(void) {
+    if (g_built3) {
+        return;
+    }
+    conv4(ASSET_ENDING_SHIP_BG, g_ship_bg, &g_nship_bg, 1024u);
+    conv4(ASSET_ENDING_SHIP_OBJ, g_ship_obj, &g_nship_obj, 256u);
+    g_built3 = true;
 }
 
 static uint8_t g_low2[32u * 64u];
@@ -143,6 +156,17 @@ static uint8_t bg_pixel(int scene, unsigned t, int px, int py) {
             return g_beam[(t - 0x200u) * 64u + o];
         }
         return 0;
+    }
+    if (scene == 3) {
+        if (t < g_nship_bg) {
+            return g_ship_bg[t * 64u + o];
+        }
+        if (t >= g_na && t >= g_nb) {
+            return 0; /* past every block sent there: the 64 KB clear's (the map's fill, $180) */
+        }
+        char msg[80];
+        snprintf(msg, sizeof(msg), "ending: a third-picture BG1 tile an earlier picture left (%u)", t);
+        port_fatal(msg);
     }
     if (scene == 1) {
         return t < g_na ? g_tiles_a[t * 64u + o] : 0;
@@ -230,7 +254,15 @@ static void obj_line(const ending_pieces* e, int y, obj_px line[SCREEN_WIDTH]) {
             const int rx = hf ? dim - 1 - c : c;
             const unsigned t = ((unsigned)b[2] + (unsigned)(rx >> 3) + 16u * (unsigned)(ry >> 3)) & 0xFFu;
             uint8_t v = 0;
-            if (!second) {
+            if (!second && e->scene == 3 && t >= 4u) {
+                /* the third picture: $8A:F3F0 at VRAM word $0040 (tile 4 on) */
+                if (t - 4u >= g_nship_obj) {
+                    char msg[64];
+                    snprintf(msg, sizeof(msg), "ending: a third-picture sprite tile not measured (%u)", t);
+                    port_fatal(msg);
+                }
+                v = g_ship_obj[(t - 4u) * 64u + (unsigned)(ry & 7) * 8u + (unsigned)(rx & 7)];
+            } else if (!second) {
                 if (t >= 16u) { /* the 81 words cover tiles 0-5; 6-15 cleared */
                     char msg[64];
                     snprintf(msg, sizeof(msg), "ending: a sprite tile not measured (%u)", t);
@@ -275,6 +307,9 @@ void ending_screen_draw(uint32_t* fb) {
     ending_build();
     const ending_pieces* e = assets_ending();
     const int scene = e->scene;
+    if (scene == 3) {
+        ending_build3();
+    }
     const bool bg2_big = scene == 2;
     const uint16_t fixed = (uint16_t)(e->fixed | (e->fixed << 5) | (e->fixed << 10));
     static obj_px line[SCREEN_WIDTH];
@@ -291,19 +326,22 @@ void ending_screen_draw(uint32_t* fb) {
             if (scene == 2 && ((y1 / 16) & 31) >= 16) {
                 port_fatal("ending: BG1's map past its fill (not measured)");
             }
-            const uint8_t c1 = map_pixel(scene, e->bg1_map, true, (x + e->bg1_hofs) & 511, y1 & 511, &pal, &hi);
+            const bool big1 = scene != 3; /* the third picture: BG mode $09, 8x8 tiles */
+            const uint8_t c1 = map_pixel(scene, e->bg1_map, big1, (x + e->bg1_hofs) & (big1 ? 511 : 255),
+                                         y1 & (big1 ? 511 : 255), &pal, &hi);
             if (c1 != 0u) {
                 const int r = hi ? RANK_BG1_HI : RANK_BG1_LO;
                 if (r > rank) {
                     rank = r;
                     col = colour15(e, pal * 16u + c1);
-                    math = false;
+                    math = scene == 3; /* the third picture adds the fixed colour to BG1 only */
                 }
             }
             /* BG2 (the beam): main screen in the first picture, sub screen in the second */
             unsigned pal2 = 0;
             bool hi2 = false;
-            const uint8_t c2 = map_pixel(scene, e->bg2_map, bg2_big, (x - 1) & (bg2_big ? 511 : 255),
+            const uint8_t c2 = scene == 3 ? 0u
+                             : map_pixel(scene, e->bg2_map, bg2_big, (x - 1) & (bg2_big ? 511 : 255),
                                          y & (bg2_big ? 511 : 255), &pal2, &hi2);
             if (scene == 1 && c2 != 0u) {
                 const int r = hi2 ? RANK_BG2_HI : RANK_BG2_LO;
@@ -339,10 +377,15 @@ void ending_screen_draw(uint32_t* fb) {
                     if (hipal && scene == 1) {
                         port_fatal("ending: a sprite of palettes 4-7 in the first picture (colour maths not measured)");
                     }
+                    if (hipal && scene == 3) {
+                        port_fatal("ending: a sprite of palettes 4-7 in the third picture (not measured)");
+                    }
                     math = scene == 2 && hipal;
                 }
             }
             if (math) {
+                /* the second picture: the sub screen (BG2, or the fixed colour where it is clear); the
+                   third: the fixed colour (CGWSEL $00) */
                 const uint16_t subc = c2 != 0u ? colour15(e, pal2 * 16u + c2) : fixed;
                 col = add15(col, subc);
             }

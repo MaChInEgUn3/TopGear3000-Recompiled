@@ -119,6 +119,8 @@ static asset_entry g_assets[ASSET_COUNT] = {
     [ASSET_ENDING_BEAM] = {"ENDING_BEAM", 0x9FF422u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_ENDING_TILES_B] = {"ENDING_TILES_B", 0x8AF1E8u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_ENDING_OBJ_B] = {"ENDING_OBJ_B", 0x89FAA9u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_ENDING_SHIP_BG] = {"ENDING_SHIP_BG", 0x8AE7F0u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_ENDING_SHIP_OBJ] = {"ENDING_SHIP_OBJ", 0x8AF3F0u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
 };
 
 /* The race's roadside objects' and cars' drawings (track_setup_load, $82:A7F9): each object kind
@@ -203,6 +205,22 @@ static const shop_picture_slice g_shop_slices[] = {
     {ASSET_SHOP_LIST_BOOST, 0x2600u, 0x0280u, 256u},
     {ASSET_SHOP_LIST_BOOST, 0x2880u, 0x0280u, 256u},  /* shop_boost_pw: tile 256 on the bench */
     {ASSET_SHOP_LIST_BOOST, 0x2B00u, 0x0280u, 256u},  /* shop_boost_pw: tile 256 on the bench */
+    /* The rest of lists 1-5's level pictures (object tile 256 on): the rows (offset, size) of
+       their tables at $81:BC16 (Engine), $BC3A (Tires), $BC5E (Gearbox), $BCA6 (Armor) and $BC82
+       (Boost), levels 0-5, which shop_item_icon_1-5 upload (decomp shop.c,
+       shop_item_icon_from); the rows above are the measured ones. Testers' sessions met four of
+       these (Tires' level 5, Gearbox's, Armor's and Boost's level 4, 2026-12-03). */
+    {ASSET_SHOP_LIST_ENGINE, 0x3A00u, 0x0300u, 256u},
+    {ASSET_SHOP_LIST_TIRES, 0x21E0u, 0x0240u, 256u},
+    {ASSET_SHOP_LIST_GEARBOX, 0x2C00u, 0x0240u, 256u},
+    {ASSET_SHOP_LIST_GEARBOX, 0x2E40u, 0x0240u, 256u},
+    {ASSET_SHOP_LIST_GEARBOX, 0x3080u, 0x0240u, 256u},
+    {ASSET_SHOP_LIST_ARMOR, 0x17E0u, 0x0340u, 256u},
+    {ASSET_SHOP_LIST_ARMOR, 0x1D60u, 0x0340u, 256u},
+    {ASSET_SHOP_LIST_ARMOR, 0x22E0u, 0x0800u, 256u},
+    {ASSET_SHOP_LIST_BOOST, 0x2D80u, 0x0280u, 256u},
+    {ASSET_SHOP_LIST_BOOST, 0x3000u, 0x0280u, 256u},
+    {ASSET_SHOP_LIST_BOOST, 0x3280u, 0x0280u, 256u},
     /* Lists 6-8 (Jump, Attractor, Warp): the bench's upload queue in the port's movies
        notes/movies/shop_buy_*.txt (docs/DECISIONS.md, "Closing the unmeasured stops"): each
        item's picture (sent in two parts, $840 bytes and the rest) and, once bought, its level
@@ -833,8 +851,14 @@ void assets_ending_note_nmi(void) {
     if (g_ending.scene == 0) {
         return;
     }
-    g_ending.bg1_hofs = (uint16_t)(rd16(0x013Eu) >> 4);
-    g_ending.fixed = (uint8_t)(rd8(0x015Eu) & 0x1Fu);
+    if (g_ending.scene == 3) {
+        /* ending_frame_c: ending_bg1_scroll_clear (BG1 at 0, the fixed colour from D+$88 >> 2) */
+        g_ending.bg1_hofs = 0;
+        g_ending.fixed = (uint8_t)((rd8(0x0188u) >> 2) & 0x1Fu);
+    } else {
+        g_ending.bg1_hofs = (uint16_t)(rd16(0x013Eu) >> 4);
+        g_ending.fixed = (uint8_t)(rd8(0x015Eu) & 0x1Fu);
+    }
     g_ending.latched = true;
 }
 
@@ -851,7 +875,8 @@ static void ending_note_upload(uint16_t vram_word, uint32_t src, uint32_t size) 
     if (id == 0) {
         return;
     }
-    const uint16_t want = id == ASSET_ENDING_TILES_A || id == ASSET_ENDING_TILES_B ? 0x4000u
+    const uint16_t want = id == ASSET_ENDING_TILES_A || id == ASSET_ENDING_TILES_B || id == ASSET_ENDING_SHIP_BG ? 0x4000u
+                        : id == ASSET_ENDING_SHIP_OBJ ? 0x0040u
                         : id == ASSET_ENDING_MAP_A ? 0x2000u
                         : id == ASSET_ENDING_BEAM ? 0x6000u : 0x1000u;
     const asset_entry* e = &g_assets[id];
@@ -868,6 +893,10 @@ static void ending_note_upload(uint16_t vram_word, uint32_t src, uint32_t size) 
         g_ending.beam = true;
     } else if (id == ASSET_ENDING_TILES_B) {
         g_ending.tiles_b = true;
+    } else if (id == ASSET_ENDING_SHIP_BG) {
+        g_ending.ship_bg = true;
+    } else if (id == ASSET_ENDING_SHIP_OBJ) {
+        g_ending.ship_obj = true;
     } else {
         g_ending.obj_b = true;
     }
@@ -914,6 +943,17 @@ bool assets_note_ending_word(uint16_t vram_word, uint16_t value) {
             ++g_ending.bg2_fill;
         }
         g_ending.bg2_map[vram_word - 0x2800u] = value;
+        return true;
+    }
+    if (g_ending.scene == 3 && g_ending.ship_obj && vram_word >= 0x2000u && vram_word < 0x2400u) {
+        /* the third picture's BG1 map: its fill of $0180, then the text columns' words */
+        if (g_ending.bg1_fill < 0x400u) {
+            if (vram_word != 0x2000u + g_ending.bg1_fill || value != 0x0180u) {
+                port_fatal("ending: the third picture's BG1 fill not as measured");
+            }
+            ++g_ending.bg1_fill;
+        }
+        g_ending.bg1_map[vram_word - 0x2000u] = value;
         return true;
     }
     if (g_ending.scene == 2 && vram_word >= 0x2000u && vram_word < 0x2200u) {
@@ -1006,6 +1046,16 @@ void assets_note_source(uint32_t rom) {
         g_ending.noted = ASSET_ENDING_OBJ_B;
     } else if (rom == 0x9FF422u && g_ending.scene == 2 && g_ending.obj_b) {
         g_ending.noted = ASSET_ENDING_BEAM;
+    } else if (rom == 0x8AE7F0u && g_ending.scene == 2 && g_ending.obj_b) {
+        /* the third picture (ending_scene2, the hard level's): its map is a new piece */
+        g_ending.scene = 3;
+        g_ending.bg1_fill = 0;
+        memset(g_ending.bg1_map, 0, sizeof(g_ending.bg1_map));
+        g_ending.noted = ASSET_ENDING_SHIP_BG;
+    } else if (rom == 0x8AE7F0u && g_ending.scene == 3 && !g_ending.ship_obj) {
+        g_ending.noted = ASSET_ENDING_SHIP_BG; /* sent twice */
+    } else if (rom == 0x8AF3F0u && g_ending.scene == 3 && g_ending.ship_bg && !g_ending.ship_obj) {
+        g_ending.noted = ASSET_ENDING_SHIP_OBJ;
     } else if (g_ending.scene != 0) {
         /* another load (the credits' $94:C36A follows a clear): the ending's pieces go */
         memset(&g_ending, 0, sizeof(g_ending));

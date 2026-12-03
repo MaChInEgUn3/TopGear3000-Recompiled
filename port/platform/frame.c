@@ -270,7 +270,7 @@ static void run_nmi_dispatch(void) {
             /* The game's ending's three scenes (decomp 7bf46c9, ending_run). */
             case 0xFCAD: assets_ending_note_nmi(); nmi_target_80FCAD(); break;
             case 0xFCCB: assets_ending_note_nmi(); nmi_target_80FCCB(); break;
-            case 0xFCE9: nmi_target_80FCE9(); break;
+            case 0xFCE9: assets_ending_note_nmi(); nmi_target_80FCE9(); break;
             case 0xB97B:
                 port_fatal("the two-task screens (championship, shop) are not supported yet");
                 break;
@@ -936,6 +936,23 @@ static void run_vs_irqs(void) {
 void platform_frame_overrun(void) {
     if (rd16(0x0146u) != 0u && rd16(0x014Au) == rd16(0x0148u)) {
         wr16(0x0146u, 0u);
+    }
+    /* After the race's pause (a tester's report, 2026-12-03): race_frame_rest requested a frame
+       ($00B8 bit 0) before its Start test, and the pause's own NMIs took it; the step's count
+       ($00BA) is cleared after the pause. The next race_frame_wait then finds no frame pending
+       and the port runs no NMI before the next rest reads the count: 0, and the step moves
+       everything by 0 frames, which the speed's loops take as 65536 (the speed jumps to its top
+       with the accelerator held, to 0 without). On the console the step's own work spans its
+       NMIs (the bench: $1E9E = 3 after a pause, the speed going on). Here: the race pacing's
+       refreshes, as a step's, where no frame is pending and none has run since the rest (only
+       after a pause: any other step's rest leaves its request pending here). */
+    const bool one = rd16(0x0001u) == 0x8377u && rd16(0x0008u) == 0x83CEu;
+    if (nmi_enabled && rd8(0x0000u) == 0x5Cu && rd8(0x0003u) == 0x85u && one
+        && (rd16(0x00B8u) & 0x0001u) == 0u && rd16(0x00BAu) == 0u && (rd16(0x0026u) & 0x0010u) == 0u
+        && rd16(0x0146u) == 0u) {
+        for (int i = 0; i < g_race_refreshes; ++i) {
+            refresh();
+        }
     }
 }
 
