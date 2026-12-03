@@ -15,6 +15,7 @@
 #include "frame.h"
 #include "misc.h"
 #include "mixer.h"
+#include "overlay.h"
 #include "password.h"
 #include "race_frame.h"
 #include "platform.h"
@@ -34,6 +35,7 @@ static unsigned long g_sound_last_frame = 0;
 
 static SDL_Renderer* g_renderer = NULL;
 static SDL_Texture* g_texture = NULL;
+static bool g_texture_shown = false;  /* the last picture was g_texture (the menu's pause shows it again) */
 static uint32_t g_fb[SCREEN_WIDTH * SCREEN_HEIGHT];
 static unsigned long g_frame_limit = 0;
 static unsigned long g_frame_count = 0;
@@ -413,11 +415,20 @@ void platform_task_join(void) {
     task_cleanup_split();
 }
 
-static void pump_events_and_input(void) {
+/* The event queue: quit, the in-game menu's events (overlay.h: F10, Alt+Enter, the keyboard
+   while it is open), Esc, F12, the controllers plugged in or out. Then the menu's choices are
+   applied, once, before anything reads this refresh's buttons. */
+static void poll_events(void) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_EVENT_QUIT ||
-            (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE)) {
+        if (event.type == SDL_EVENT_QUIT) {
+            task_cleanup_split();
+            longjmp(g_quit_jmp, 1);
+        }
+        if (overlay_event(&event)) {
+            continue;
+        }
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
             task_cleanup_split();
             longjmp(g_quit_jmp, 1);
         }
@@ -426,6 +437,33 @@ static void pump_events_and_input(void) {
         }
         port_input_event(&event);
     }
+    overlay_sync();
+    port_input_set_blocked(overlay_open());  /* the menu open: the game sees no button */
+}
+
+/* "Pause game" in the in-game menu: no refresh runs (no game frame, no sound, no frame counted
+   or recorded); the last picture and the menu are shown until the player resumes or closes the
+   menu. Before the refresh's own events, so a replay of the session stays exact. */
+static void hold_while_paused(void) {
+    if (!overlay_paused()) {
+        return;
+    }
+    while (overlay_paused()) {
+        poll_events();
+        SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
+        SDL_RenderClear(g_renderer);
+        if (g_texture_shown) {
+            SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
+        }
+        overlay_frame();
+        SDL_RenderPresent(g_renderer);
+        SDL_Delay(16);
+    }
+    g_next_frame_ns = 0;  /* the pacing starts again from now */
+}
+
+static void pump_events_and_input(void) {
+    poll_events();
     /* Test-only scripted press (--press) and movie replay (--movie): OR'd into controller 1. */
     uint16_t test_mask = 0;
     if (g_test_press_frame != 0 && g_frame_count >= g_test_press_frame &&
@@ -630,7 +668,9 @@ static void present_frame(bool before_nmi) {
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
         SDL_RenderClear(g_renderer);
         SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
+        g_texture_shown = true;
     } else {
+        g_texture_shown = false;
         for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
             g_fb[i] = 0xFF000000u;
         }
@@ -735,6 +775,8 @@ static void present_frame(bool before_nmi) {
         write_picture_bmp(path);
     }
 
+    /* The in-game menu over the picture (after the tests' reads of it; never in tests). */
+    overlay_frame();
     SDL_RenderPresent(g_renderer);
 }
 
@@ -989,6 +1031,8 @@ void platform_wait_vblank(void) {
 
 /* One screen refresh: input, the NMI, the picture, a frame of sound, the 60.0988 Hz pacing. */
 static void refresh(void) {
+    /* The in-game menu's pause, if chosen: held here, before this refresh starts. */
+    hold_while_paused();
     /* a) Pump SDL events first, so the game's frame code (which reads the pads) sees this
        frame's input, not the last one's. */
     pump_events_and_input();

@@ -2,8 +2,11 @@
 
 ## Stack
 - **Language:** C11 (GCC or Clang; MSVC unsupported due to `__builtin_trap()` in the decomp).
+  C++17 only for the in-game menu (`port/platform/overlay.cpp`) and Dear ImGui.
 - **Build:** CMake (>= 3.24) + Ninja.
 - **Platform / Window / Audio:** SDL3 (`release-3.4.16`, static in-tree from `deps/SDL3` or system via `-DTG3000_SYSTEM_SDL=ON`).
+- **In-game menu:** Dear ImGui v1.93.1 (MIT), vendored in `deps/imgui` (in git), with its SDL3
+  and SDL_Renderer3 backends; library target `tg3000_imgui`.
 - **Game logic:** `extern/tg3000-decomp` (read-only git submodule, compiled as `tg3000_logic` static library; not yet linked into `tg3000`).
 
 ## Directory layout
@@ -13,7 +16,13 @@
   `g_ram`/`g_rom`, timing, sound message, DSP-4 stop), `input.c` (keyboard and gamepad, mapped
   by the settings), `settings.c` (`tg3000.ini` next to the program: a small INI reader, the
   defaults, the key and button mapping; main.c reads it, then the command line over it; runs
-  with `--frames` or `--movie` skip it), `report.c` (`--debug-report`),
+  with `--frames` or `--movie` skip it; `settings_file()` is the file's own copy, which the
+  menu edits and `settings_save_file` writes), `report.c` (`--debug-report`),
+  `overlay.cpp` + `overlay.h` (the in-game menu, F10: the port's only C++, Dear ImGui behind a
+  tiny C API; started by main.c only for a player, never with `--frames`, `--movie`,
+  `TG3000_HEADLESS` or the dummy video driver; frame.c calls `overlay_event` per event and
+  `overlay_sync` once at each refresh's event poll, `overlay_frame` just before the present, and
+  holds the loop while it is paused; see `docs/DECISIONS.md`, "The in-game menu (F10)"),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
@@ -48,7 +57,8 @@
   shared brightness scaling (the bench's measured rule, `(c * ((b << 16) / 15)) >> 16`).
 - `docs/proposals/` — accepted design proposals (`video-layer.md`, `sound.md`).
 - `tools/` — helper CMake scripts (`fetch_deps.cmake`).
-- `deps/` — fetched third-party dependencies (`deps/SDL3`, git-ignored).
+- `deps/` — third-party dependencies: `deps/SDL3` (fetched, git-ignored) and `deps/imgui`
+  (Dear ImGui, vendored in git; `deps/imgui/VERSION.txt`).
 - `input/` — default user ROM location (`input/TG3000.sfc`, git-ignored).
 - `build/` — out-of-source build directory (git-ignored).
 - `docs/` — architectural decisions (`docs/DECISIONS.md`) and `docs/img/` (original banner).

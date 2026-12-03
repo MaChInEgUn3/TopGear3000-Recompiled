@@ -36,8 +36,6 @@ static const SDL_GamepadButton k_default_pad[SETTINGS_BUTTONS] = {
     SDL_GAMEPAD_BUTTON_START,         SDL_GAMEPAD_BUTTON_BACK,
 };
 
-#define WINDOW_SCALE_MAX 8
-
 void settings_defaults(port_settings* s) {
     s->split_smooth = false;
     s->race_refreshes = 2;
@@ -59,33 +57,52 @@ port_settings* settings_current(void) {
     return &current;
 }
 
-static void write_defaults(const char* path) {
+static port_settings* file_copy(void) {
+    static port_settings copy;
+    static bool ready = false;
+    if (!ready) {
+        settings_defaults(&copy);
+        ready = true;
+    }
+    return &copy;
+}
+
+port_settings* settings_file(void) {
+    return file_copy();
+}
+
+static void file_path(char* path, size_t size) {
+    const char* base = SDL_GetBasePath();
+    snprintf(path, size, "%s%s", base != NULL ? base : "", SETTINGS_FILE);
+}
+
+/* The whole file for s (the defaults' file when s holds the defaults). */
+static bool write_file(const char* path, const port_settings* s) {
     FILE* f = fopen(path, "w");
     if (f == NULL) {
-        fprintf(stderr, "%s: cannot write the default settings (%s)\n", SETTINGS_FILE, path);
-        return;
+        fprintf(stderr, "%s: cannot write the settings (%s)\n", SETTINGS_FILE, path);
+        return false;
     }
-    port_settings d;
-    settings_defaults(&d);
     fprintf(f,
             "; Top Gear 3000 port settings. Written with the defaults when missing: delete this\n"
             "; file to get them back. Command-line options override it. Runs with --frames or\n"
-            "; --movie (tests, replays) do not read it.\n"
+            "; --movie (tests, replays) do not read it. The in-game menu (F10) rewrites it.\n"
             "\n"
             "[game]\n"
             "; true: the split race's halves are redrawn more often (as --split-smooth)\n"
-            "split_smooth=false\n"
+            "split_smooth=%s\n"
             "; screen refreshes per race step, 2 or 3 (as --race-refreshes)\n"
             "race_refreshes=%d\n"
             "; the window is 256x224 times this (1 to %d)\n"
             "window_scale=%d\n"
-            "fullscreen=false\n"
+            "fullscreen=%s\n"
             "\n"
             "[keys]\n"
             "; the keyboard key for each SNES button, by SDL's key name\n",
-            d.race_refreshes, WINDOW_SCALE_MAX, d.window_scale);
+            s->split_smooth ? "true" : "false", s->race_refreshes, SETTINGS_WINDOW_SCALE_MAX,
+            s->window_scale, s->fullscreen ? "true" : "false");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(d.keys[i]));
+        fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
     }
     fprintf(f,
             "\n"
@@ -95,9 +112,16 @@ static void write_defaults(const char* path) {
             "; x = left, y = top. The SNES B is the bottom one, so the default is b=a.\n"
             "; The left stick always works as the d-pad too.\n");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetGamepadStringForButton(d.pad[i]));
+        fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetGamepadStringForButton(s->pad[i]));
     }
-    fclose(f);
+    const bool ok = ferror(f) == 0;
+    return fclose(f) == 0 && ok;
+}
+
+bool settings_save_file(const port_settings* s) {
+    char path[1024];
+    file_path(path, sizeof path);
+    return write_file(path, s);
 }
 
 static char* trim(char* s) {
@@ -163,7 +187,7 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
     } else if (strcmp(key, "race_refreshes") == 0) {
         ok = parse_int(value, 2, 3, &s->race_refreshes);
     } else if (strcmp(key, "window_scale") == 0) {
-        ok = parse_int(value, 1, WINDOW_SCALE_MAX, &s->window_scale);
+        ok = parse_int(value, 1, SETTINGS_WINDOW_SCALE_MAX, &s->window_scale);
     } else {
         warn(line, "unknown setting", key, NULL);
         return;
@@ -175,12 +199,14 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
 
 void settings_load_file(port_settings* s) {
     char path[1024];
-    const char* base = SDL_GetBasePath();
-    snprintf(path, sizeof path, "%s%s", base != NULL ? base : "", SETTINGS_FILE);
+    file_path(path, sizeof path);
 
     FILE* f = fopen(path, "r");
     if (f == NULL) {
-        write_defaults(path);
+        port_settings d;
+        settings_defaults(&d);
+        write_file(path, &d);
+        *file_copy() = *s;
         return;
     }
     enum section section = SECTION_NONE;
@@ -267,4 +293,5 @@ void settings_load_file(port_settings* s) {
         }
     }
     fclose(f);
+    *file_copy() = *s;
 }

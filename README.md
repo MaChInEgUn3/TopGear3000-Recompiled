@@ -38,6 +38,7 @@ The port running natively (each of these screens is checked pixel for pixel agai
 * [Planned](#planned)
 * [FAQ](#faq)
 * [Settings](#settings)
+* [In-game menu](#in-game-menu)
 * [Building](#building)
 * [Project Layout](#project-layout)
 * [Contributing](#contributing)
@@ -192,6 +193,26 @@ Command-line options:
 
   Nothing is sent anywhere; the folder stays on your computer.
 
+## In-game menu
+
+Press **F10** during the game to open a menu over the picture (the picture itself is not
+changed). While the menu is open, the keyboard and the controller work the menu and the game
+sees no buttons; the game keeps running unless you pick **GAME > Pause game**. F10 or Esc close
+it (closing also ends a pause). **Alt+Enter** switches fullscreen on and off at any time.
+
+* **VIEW:** window scale (1x to 8x) and fullscreen, applied at once.
+* **GAME:** Pause game; `split_smooth` and `race_refreshes` (see above). These two change the
+  game's pacing, so they are saved and take effect the **next time the game starts**.
+* **INPUT:** change the key and the controller button for each SNES button: click it, then
+  press the new key or button (Esc cancels; F10 and F12 are kept for the port). Applied at once.
+  A key already in use moves to the button you took it from.
+* **HELP:** the controls, and About (version, licence).
+
+Every change is saved to `tg3000.ini` at once (the menu rewrites the whole file, so comments you
+added by hand are not kept). With `--debug-report`, each change is also noted in `inputs.txt`
+(`# menu: ... at frame N`). The menu is never started in tests or replays (`--frames`, `--movie`)
+nor without a real window.
+
 ## Building
 
 No prebuilt releases exist yet. Quick start (Linux or Windows MSYS2 UCRT64):
@@ -219,7 +240,8 @@ port/sound/             the native sound player
 tests/movies/           button recordings the tests replay (no game data)
 tools/                  helper scripts (fetch_deps.cmake, reference memory recorder)
 docs/                   decisions (DECISIONS.md) and accepted design proposals (proposals/)
-deps/                   fetched dependencies (SDL3, git-ignored)
+deps/                   fetched dependencies (SDL3, git-ignored) and Dear ImGui (deps/imgui,
+                        vendored: the in-game menu)
 input/                  default user ROM location (TG3000.sfc, git-ignored)
 build/                  out-of-source build directory (git-ignored)
 ```
@@ -233,6 +255,8 @@ Changes to the game logic itself belong in [tg3000-decomp](https://github.com/Ma
 ## Libraries Used and Special Thanks
 
 * [SDL3](https://github.com/libsdl-org/SDL) (zlib license) for cross-platform windowing, input, and audio
+* [Dear ImGui](https://github.com/ocornut/imgui) (MIT license) for the in-game menu (F10); a copy is
+  in `deps/imgui` with its `LICENSE.txt`
 * [tg3000-decomp](https://github.com/MaChInEgUn3/tg3000-decomp) (GPL-3.0-or-later) for the verified C decompilation of the game logic
 
 ## Legal

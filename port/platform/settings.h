@@ -30,11 +30,21 @@ typedef struct {
     SDL_GamepadButton pad[SETTINGS_BUTTONS]; /* [pad], by settings_buttons' order */
 } port_settings;
 
+/* The window scale's range ([game] window_scale). */
+#define SETTINGS_WINDOW_SCALE_MAX 8
+
 /* The settings in effect: the defaults until main changes them. */
 port_settings* settings_current(void);
 void settings_defaults(port_settings* s);
 /* Read tg3000.ini next to the program into s (write it with the defaults when missing). A bad
    line is reported on stderr and keeps its default; nothing here stops the program. */
 void settings_load_file(port_settings* s);
+/* The settings as the file holds them (read by settings_load_file, before the command line
+   changes the ones in effect; the defaults when it was not read): what the in-game menu edits
+   and saves, so an option given on the command line never ends up in the file. */
+port_settings* settings_file(void);
+/* Write s to tg3000.ini next to the program, the whole file (the same layout and comments as the
+   defaults'; lines a player added by hand are not kept). False when it cannot be written. */
+bool settings_save_file(const port_settings* s);
 
 #endif

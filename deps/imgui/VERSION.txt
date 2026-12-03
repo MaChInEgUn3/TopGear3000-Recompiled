@@ -1,0 +1,7 @@
+Dear ImGui v1.93.1 (https://github.com/ocornut/imgui, tag v1.93.1, commit
+1ddd7ee13d12cf2663ca175141e38398fab39711), MIT licence (LICENSE.txt).
+
+A subset, copied unchanged: the core (imgui*.cpp/.h, imconfig.h, imstb_*.h; not imgui_demo.cpp)
+and two backends (backends/imgui_impl_sdl3.*, backends/imgui_impl_sdlrenderer3.*). Used only by
+the port's in-game menu (port/platform/overlay.cpp). To update: copy the same files from a newer
+tag and change this note.

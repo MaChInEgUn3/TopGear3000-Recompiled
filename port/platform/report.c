@@ -6,7 +6,9 @@
      format (replay: --movie inputs.txt, no offset; its header names the settings);
    - on a stop (port_fatal): stop.txt (the message and the frame) and wram_stop.bin (the game's
      memory at the stop);
-   - on F12: a line in inputs.txt and wram_<frame>.bin (a moment the tester wants looked at).
+   - on F12: a line in inputs.txt and wram_<frame>.bin (a moment the tester wants looked at);
+   - a line "# menu: ... at frame N" in inputs.txt for each setting changed in the in-game menu
+     (F10): the ones that change the game wait for the next start, so the replay stays exact.
    Nothing leaves the tester's computer: they send the folder themselves. */
 
 #ifndef _WIN32
@@ -135,6 +137,14 @@ void port_report_mark(unsigned long frame) {
     snprintf(name, sizeof name, "wram_%lu.bin", frame);
     write_wram(name);
     fprintf(g_rec, "# F12 at frame %lu (%s)\n", frame, name);
+    fflush(g_rec);
+}
+
+void port_report_note(unsigned long frame, const char* what) {
+    if (g_rec == NULL) {
+        return;
+    }
+    fprintf(g_rec, "# menu: %s at frame %lu\n", what, frame);
     fflush(g_rec);
 }
 
