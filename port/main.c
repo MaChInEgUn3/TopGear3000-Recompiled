@@ -4,6 +4,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "mixer.h"
+#include "overlay.h"
 #include "port.h"
 #include "rom.h"
 #include "sequencer.h"
@@ -369,6 +370,16 @@ int main(int argc, char* argv[]) {
 
     SDL_SetRenderLogicalPresentation(renderer, 256, 224, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
+    /* The in-game menu (F10, overlay.cpp): for a player only. Never in tests or replays
+       (--frames, --movie) nor without a real window (TG3000_HEADLESS, the dummy video driver):
+       there it is not even started. */
+    const char* video_driver = SDL_GetCurrentVideoDriver();
+    if (!frames_given && movie_path == NULL && getenv("TG3000_HEADLESS") == NULL
+        && (video_driver == NULL || SDL_strcasecmp(video_driver, "dummy") != 0)
+        && !overlay_init(window, renderer)) {
+        fprintf(stderr, "the in-game menu could not start; the game runs without it\n");
+    }
+
     /* Sound: the device only outside headless runs (tests); the test outputs on request. */
     if (getenv("TG3000_HEADLESS") == NULL) {
         mixer_open_device();
@@ -401,6 +412,7 @@ int main(int argc, char* argv[]) {
     }
     int rc = port_run(renderer, screen, frame_limit);
 
+    overlay_shutdown();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();

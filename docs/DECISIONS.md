@@ -3093,3 +3093,63 @@ drawn from frame 253 to 2806.
   and `# replay options: --race-refreshes N [--split-smooth]`, the options that rebuild the
   session's settings for `--movie` (the `# options:` line still records argv as typed).
 - **In git:** never; `.gitignore` has `/tg3000.ini` and `build*/tg3000.ini`.
+
+## The in-game menu (F10) (2026-12-03)
+
+- **What:** a menu drawn over the game's picture, the base for later QoL options, cheats and
+  mods. Platform side only: no game logic, no screen drawing code changed; the game's picture
+  (`g_fb`, the texture) is never touched, the menu is drawn on top just before the present.
+- **Library:** Dear ImGui v1.93.1 (MIT), vendored in `deps/imgui` (`VERSION.txt` names the tag
+  and commit): the core and the SDL3 + SDL_Renderer3 backends, unchanged, with `LICENSE.txt`.
+  It is in git (unlike SDL3, which `tools/fetch_deps.cmake` downloads): `.gitignore` keeps
+  `/deps/*` out but lets `deps/imgui/` in, and the CI caches only `deps/SDL3`, so a cache can
+  never put an older copy over it. Built as its own library (`tg3000_imgui`) with the compiler's
+  default warnings and no exceptions or RTTI; no `imgui.ini`, no demo window.
+- **C++ only in `port/platform/overlay.cpp`;** the rest of the port stays C and calls a tiny C
+  API (`overlay.h`): `overlay_init`, `overlay_event`, `overlay_sync`, `overlay_frame`,
+  `overlay_open`, `overlay_paused`, `overlay_shutdown`. Nothing `longjmp`s through C++ frames
+  (quitting stays in frame.c's event loop).
+- **Never active in tests or replays:** main.c starts it only without `--frames` and `--movie`,
+  without `TG3000_HEADLESS` and when SDL's video driver is not `dummy`. Otherwise no ImGui call is
+  made at all, and every `overlay_*` call returns at once: every existing test runs as before.
+- **Input:** F10 opens and closes it; Esc closes it (Esc still quits with the menu closed, on
+  its first press only: a held Esc's repeats never quit, so holding the Esc that closed the menu
+  does not go on to quit the game); Alt+Enter toggles fullscreen at any time. While the menu is
+  open, the keyboard and the controllers work the menu and the game sees no button
+  (`port_input_set_blocked`, input.c: the keyboard, both controllers and the multitap read). When
+  the menu closes, the buttons held at that moment stay hidden from the game until released (the
+  Return that chose a menu item is Start by default). After Alt+Enter, only the SNES buttons bound
+  to that Return are hidden until released (`port_input_hide_key`; the accelerator held in a race
+  is kept). F12 (the report's mark) keeps working with the menu open.
+- **When the menu may change what the game reads:** only at the refresh's event poll
+  (`poll_events` in frame.c: `overlay_event` per event, then `overlay_sync` once, then the input
+  gate), before the debug report records the buttons and before the game's frame code reads them.
+  `overlay_frame` runs while the picture is drawn, which on the pre-race screen and the two-task
+  screens is before the frame code; so it only queues the player's choices for the next
+  `overlay_sync`. The report's recorded buttons are therefore always the buttons the game read.
+- **Pause:** "Pause game" (GAME) holds the loop at the start of the next refresh: no frame code,
+  no sound frame, no frame counted, nothing recorded; the last picture and the menu are shown
+  (about 60 times a second) until the player resumes or closes the menu (closing ends the pause).
+  The pacing starts again from the resume.
+- **Settings:** the menu edits the settings as the file holds them (`settings_file()`, a copy
+  taken when tg3000.ini is read, before the command line changes the ones in effect), so an
+  option typed on the command line is never written to the file. Each change is saved at once
+  (`settings_save_file`: the whole file, same layout and comments as the defaults'; lines a
+  player wrote by hand are not kept).
+  - Applied at once (the game never sees them, only the buttons): window scale (1-8), fullscreen,
+    the key and controller button of each SNES button. Rebinding is "press a key": Esc cancels,
+    F10 and F12 are refused, and a key whose SDL name does not read back as the same key is
+    refused (the file could not keep it). The key or button pressed goes to the capture alone:
+    ImGui gets the releases (so the Enter that started a capture is not left held) and its
+    controller navigation is off until the captured button is released (it reads the controller
+    itself and would take the same press as "activate"). A key already used by another SNES button moves to the
+    button it was taken from (no key does two).
+  - Next start only: `split_smooth` and `race_refreshes` change the game's pacing, so the menu
+    writes them to tg3000.ini and says so, and shows the values in effect; the running session
+    keeps its own (the debug report's header stays true for the whole session).
+- **Debug report:** each change is a line `# menu: <setting>=<value> at frame N` in `inputs.txt`
+  (also `paused` / `resumed`); the movie reader skips `#` lines, so a replay is unchanged.
+- **Version (HELP > About):** `git describe --tags --always --dirty` at configure time, else the
+  first line of a `VERSION` file at the top of the repository, else "unknown".
+- **Not checked by the agent that wrote it:** a real window (the menu's look, the mouse, a
+  controller). The build, the tests named in the change and a headless run were checked.

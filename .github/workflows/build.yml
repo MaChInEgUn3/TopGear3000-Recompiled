@@ -37,7 +37,7 @@ jobs:
       - name: Cache deps
         uses: actions/cache@v4
         with:
-          path: deps
+          path: deps/SDL3
           key: ${{ runner.os }}-deps-${{ hashFiles('tools/fetch_deps.cmake') }}
 
       - name: Fetch SDL3
@@ -69,7 +69,7 @@ jobs:
       - name: Cache deps
         uses: actions/cache@v4
         with:
-          path: deps
+          path: deps/SDL3
           key: ${{ runner.os }}-deps-${{ hashFiles('tools/fetch_deps.cmake') }}
 
       - name: Setup MSYS2

@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.24)
-project(tg3000_port LANGUAGES C)
+project(tg3000_port LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
+# C++ only for the in-game menu (port/platform/overlay.cpp) and Dear ImGui under deps/imgui.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(MSVC)
   message(FATAL_ERROR
@@ -51,6 +55,55 @@ else()
   set(TG3000_SDL_TARGET SDL3::SDL3)
 endif()
 
+# Dear ImGui (MIT, vendored: deps/imgui/VERSION.txt), for the in-game menu only. Its own
+# library, built with the compiler's default warnings: third-party code, kept unchanged.
+set(TG3000_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/imgui")
+add_library(tg3000_imgui STATIC
+  "${TG3000_IMGUI_DIR}/imgui.cpp"
+  "${TG3000_IMGUI_DIR}/imgui_draw.cpp"
+  "${TG3000_IMGUI_DIR}/imgui_tables.cpp"
+  "${TG3000_IMGUI_DIR}/imgui_widgets.cpp"
+  "${TG3000_IMGUI_DIR}/backends/imgui_impl_sdl3.cpp"
+  "${TG3000_IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp"
+)
+target_include_directories(tg3000_imgui SYSTEM PUBLIC
+  "${TG3000_IMGUI_DIR}"
+  "${TG3000_IMGUI_DIR}/backends"
+)
+# No imgui.ini, no demo window; the SDL3 backend does the clipboard and the text input.
+target_compile_definitions(tg3000_imgui PUBLIC
+  IMGUI_DISABLE_DEMO_WINDOWS
+  IMGUI_DISABLE_DEBUG_TOOLS
+  IMGUI_DISABLE_WIN32_DEFAULT_CLIPBOARD_FUNCTIONS
+  IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
+)
+target_compile_options(tg3000_imgui PRIVATE -fno-exceptions -fno-rtti)
+target_link_libraries(tg3000_imgui PUBLIC ${TG3000_SDL_TARGET})
+
+# The version the in-game menu's About shows: git describe, else a VERSION file, else "unknown".
+set(TG3000_VERSION "unknown")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _tg3000_version_lines LIMIT_COUNT 1)
+  if(_tg3000_version_lines)
+    list(GET _tg3000_version_lines 0 TG3000_VERSION)
+  endif()
+endif()
+find_package(Git QUIET)
+if(GIT_FOUND)
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" describe --tags --always --dirty
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    RESULT_VARIABLE _tg3000_git_res
+    OUTPUT_VARIABLE _tg3000_git_out
+    ERROR_QUIET
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+  if(_tg3000_git_res EQUAL 0 AND _tg3000_git_out)
+    set(TG3000_VERSION "${_tg3000_git_out}")
+  endif()
+endif()
+message(STATUS "tg3000 version (the menu's About): ${TG3000_VERSION}")
+
 add_executable(tg3000
   port/main.c
   port/rom.c
@@ -61,6 +114,7 @@ add_executable(tg3000
   port/platform/frame.c
   port/platform/report.c
   port/platform/settings.c
+  port/platform/overlay.cpp
   port/platform/sound_sets.c
   port/sound/convert_audio.c
   port/sound/mixer.c
@@ -88,7 +142,11 @@ target_include_directories(tg3000 PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/port/screens"
 )
 target_compile_options(tg3000 PRIVATE -Wall -Wextra -Wpedantic)
-target_link_libraries(tg3000 PRIVATE tg3000_logic ${TG3000_SDL_TARGET})
+target_compile_options(tg3000 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
+set_source_files_properties(port/platform/overlay.cpp PROPERTIES
+  COMPILE_DEFINITIONS "TG3000_VERSION=\"${TG3000_VERSION}\""
+)
+target_link_libraries(tg3000 PRIVATE tg3000_logic tg3000_imgui ${TG3000_SDL_TARGET})
 set_target_properties(tg3000 PROPERTIES WIN32_EXECUTABLE OFF)
 
 if(MINGW)

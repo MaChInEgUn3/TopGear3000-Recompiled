@@ -53,6 +53,10 @@ Run:
 
 MSVC is **not** supported because the decompilation C code uses GCC/Clang builtins (`__builtin_trap()`). Use **MSYS2 (UCRT64)** or **WinLibs MinGW-w64 (UCRT)** with `cmake` and `ninja` on `PATH`.
 
+A C++ compiler (`g++`, which comes with these GCC packages) is also needed: the in-game menu
+(`port/platform/overlay.cpp`) and Dear ImGui (`deps/imgui`, in the repository) are C++; the rest
+of the port is C.
+
 In MSYS2 UCRT64, install the required packages:
 
 ```bash

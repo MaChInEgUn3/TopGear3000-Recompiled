@@ -66,6 +66,16 @@ const char* port_report_dir(void);
 void port_report_inputs(unsigned long frame, uint16_t pad1, uint16_t pad2, bool pad2_present);
 void port_report_mark(unsigned long frame);
 void port_report_stop(unsigned long frame, const char* what);
+/* The in-game menu (overlay.cpp, set once per refresh by frame.c): while blocked the game sees
+   no button of the keyboard or the controllers; on unblocking, the buttons held then stay hidden
+   from the game until released. */
+void port_input_set_blocked(bool blocked);
+/* Hide the SNES buttons bound to this key, if it is held, from the game until they are released
+   (after Alt+Enter: Return is Start by default). */
+void port_input_hide_key(SDL_Scancode key);
+/* The debug report: a line "# menu: <what> at frame <frame>" (a setting changed in the in-game
+   menu; the movie reader skips it). */
+void port_report_note(unsigned long frame, const char* what);
 /* Controller 2 as the game would read it now (input.c), and whether it is present. */
 uint16_t port_input_pad2_now(bool* present);
 /* Print a summary of the currently loaded sound set (slots, sizes, total PCM samples). */

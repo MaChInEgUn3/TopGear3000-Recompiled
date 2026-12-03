@@ -38,6 +38,7 @@ O port rodando nativamente (cada uma destas telas é conferida pixel a pixel com
 * [Planejado](#planejado)
 * [Perguntas frequentes (FAQ)](#perguntas-frequentes-faq)
 * [Configurações](#configurações)
+* [Menu dentro do jogo](#menu-dentro-do-jogo)
 * [Como compilar](#como-compilar)
 * [Estrutura do projeto](#estrutura-do-projeto)
 * [Contribuindo](#contribuindo)
@@ -190,6 +191,26 @@ Opções de linha de comando:
 
   Nada é enviado a lugar nenhum; a pasta fica no seu computador.
 
+## Menu dentro do jogo
+
+Aperte **F10** durante o jogo para abrir um menu por cima da imagem (a imagem do jogo não muda).
+Com o menu aberto, o teclado e o controle mexem no menu e o jogo não vê nenhum botão; o jogo
+continua rodando, a não ser que você escolha **GAME > Pause game**. F10 ou Esc fecham o menu
+(fechar também tira a pausa). **Alt+Enter** liga e desliga a tela cheia a qualquer momento.
+
+* **VIEW:** tamanho da janela (1x a 8x) e tela cheia, na hora.
+* **GAME:** pausar o jogo; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o
+  ritmo do jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
+* **INPUT:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
+  nova tecla ou o novo botão (Esc cancela; F10 e F12 ficam reservados). Vale na hora. Uma tecla
+  que já estava em uso passa para o botão de onde você a tirou.
+* **HELP:** os controles e o About (versão, licença).
+
+Cada mudança é salva no `tg3000.ini` na hora (o menu reescreve o arquivo inteiro, então
+comentários que você escreveu à mão não ficam). Com `--debug-report`, cada mudança também fica
+anotada no `inputs.txt` (`# menu: ... at frame N`). O menu nunca é aberto em testes nem em
+replays (`--frames`, `--movie`), nem sem uma janela de verdade.
+
 ## Como compilar
 
 Ainda não existem binários prontos em Releases. Início rápido (Linux ou Windows MSYS2 UCRT64):
@@ -217,7 +238,8 @@ port/sound/             o reprodutor de som nativo
 tests/movies/           gravações de botões que os testes repetem (sem dados do jogo)
 tools/                  scripts auxiliares (fetch_deps.cmake, gravador de memória de referência)
 docs/                   decisões (DECISIONS.md) e propostas de desenho aceitas (proposals/)
-deps/                   dependências baixadas (SDL3, ignorado pelo git)
+deps/                   dependências baixadas (SDL3, ignorado pelo git) e o Dear ImGui
+                        (deps/imgui, copiado no repositório: o menu dentro do jogo)
 input/                  local padrão da ROM do usuário (TG3000.sfc, ignorado pelo git)
 build/                  diretório de compilação (ignorado pelo git)
 ```
@@ -231,6 +253,8 @@ Alterações na lógica do jogo em si devem ser enviadas ao [tg3000-decomp](http
 ## Bibliotecas usadas e agradecimentos
 
 * [SDL3](https://github.com/libsdl-org/SDL) (licença zlib) para janela, entrada e áudio multiplataforma
+* [Dear ImGui](https://github.com/ocornut/imgui) (licença MIT) para o menu dentro do jogo (F10); uma
+  cópia fica em `deps/imgui`, com o `LICENSE.txt` dela
 * [tg3000-decomp](https://github.com/MaChInEgUn3/tg3000-decomp) (GPL-3.0-or-later) pela decompilação verificada em C da lógica do jogo
 
 ## Aviso legal
