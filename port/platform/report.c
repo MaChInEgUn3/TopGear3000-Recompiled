@@ -20,6 +20,7 @@
 #include <time.h>
 
 #include "port.h"
+#include "settings.h"
 #include "tg3000.h"
 
 static FILE* g_rec = NULL;
@@ -79,11 +80,19 @@ bool port_report_start(int argc, char* argv[]) {
         return false;
     }
     fprintf(g_rec, "# Top Gear 3000 port, a tester's session (--debug-report). Replay with\n");
-    fprintf(g_rec, "# --movie inputs.txt and the same options, with no --movie-offset.\n# options:");
+    fprintf(g_rec, "# --movie inputs.txt, the same options plus the replay options\n"
+                   "# below, and no --movie-offset.\n# options:");
     for (int i = 1; i < argc; ++i) {
         fprintf(g_rec, " %s", argv[i]);
     }
     fprintf(g_rec, "\n");
+    /* The settings in effect (tg3000.ini and the command line). A replay (--movie) does not
+       read tg3000.ini, so it needs them as options. */
+    const port_settings* cfg = settings_current();
+    fprintf(g_rec, "# settings: split_smooth=%s race_refreshes=%d\n",
+            cfg->split_smooth ? "true" : "false", cfg->race_refreshes);
+    fprintf(g_rec, "# replay options: --race-refreshes %d%s\n", cfg->race_refreshes,
+            cfg->split_smooth ? " --split-smooth" : "");
     fflush(g_rec);
     return true;
 }

@@ -60,6 +60,7 @@ add_executable(tg3000
   port/platform/input.c
   port/platform/frame.c
   port/platform/report.c
+  port/platform/settings.c
   port/platform/sound_sets.c
   port/sound/convert_audio.c
   port/sound/mixer.c

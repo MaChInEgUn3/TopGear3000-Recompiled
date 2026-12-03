@@ -4,6 +4,7 @@
 
 #include "platform.h"
 #include "port.h"
+#include "settings.h"
 
 static SDL_Gamepad* g_gamepad1 = NULL;
 static SDL_Gamepad* g_gamepad2 = NULL;
@@ -45,19 +46,15 @@ static uint16_t read_sdl_gamepad(SDL_Gamepad* gp) {
     if (gp == NULL) {
         return 0;
     }
+    /* The buttons as the settings map them (settings.c; the defaults are the port's first
+       mapping); the left stick is always the d-pad too. */
+    const port_settings* cfg = settings_current();
     uint16_t bits = 0;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_SOUTH)) bits |= 0x8000u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_WEST)) bits |= 0x4000u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_BACK)) bits |= 0x2000u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_START)) bits |= 0x1000u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_UP)) bits |= 0x0800u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) bits |= 0x0400u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) bits |= 0x0200u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) bits |= 0x0100u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_EAST)) bits |= 0x0080u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_NORTH)) bits |= 0x0040u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) bits |= 0x0020u;
-    if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) bits |= 0x0010u;
+    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+        if (SDL_GetGamepadButton(gp, cfg->pad[i])) {
+            bits |= settings_buttons[i].bit;
+        }
+    }
 
     const Sint16 deadzone = 16384;
     Sint16 lx = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFTX);
@@ -75,18 +72,12 @@ uint16_t input_pad1(void) {
     int numkeys = 0;
     const bool* keys = SDL_GetKeyboardState(&numkeys);
     if (keys != NULL) {
-        if (SDL_SCANCODE_Z < numkeys && keys[SDL_SCANCODE_Z]) bits |= 0x8000u;           /* B */
-        if (SDL_SCANCODE_A < numkeys && keys[SDL_SCANCODE_A]) bits |= 0x4000u;           /* Y */
-        if (SDL_SCANCODE_RSHIFT < numkeys && keys[SDL_SCANCODE_RSHIFT]) bits |= 0x2000u; /* Select */
-        if (SDL_SCANCODE_RETURN < numkeys && keys[SDL_SCANCODE_RETURN]) bits |= 0x1000u; /* Start */
-        if (SDL_SCANCODE_UP < numkeys && keys[SDL_SCANCODE_UP]) bits |= 0x0800u;         /* Up */
-        if (SDL_SCANCODE_DOWN < numkeys && keys[SDL_SCANCODE_DOWN]) bits |= 0x0400u;     /* Down */
-        if (SDL_SCANCODE_LEFT < numkeys && keys[SDL_SCANCODE_LEFT]) bits |= 0x0200u;     /* Left */
-        if (SDL_SCANCODE_RIGHT < numkeys && keys[SDL_SCANCODE_RIGHT]) bits |= 0x0100u;   /* Right */
-        if (SDL_SCANCODE_X < numkeys && keys[SDL_SCANCODE_X]) bits |= 0x0080u;           /* A */
-        if (SDL_SCANCODE_S < numkeys && keys[SDL_SCANCODE_S]) bits |= 0x0040u;           /* X */
-        if (SDL_SCANCODE_Q < numkeys && keys[SDL_SCANCODE_Q]) bits |= 0x0020u;           /* L */
-        if (SDL_SCANCODE_W < numkeys && keys[SDL_SCANCODE_W]) bits |= 0x0010u;           /* R */
+        const port_settings* cfg = settings_current();
+        for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+            if ((int)cfg->keys[i] < numkeys && keys[cfg->keys[i]]) {
+                bits |= settings_buttons[i].bit;
+            }
+        }
     }
 
     bits |= read_sdl_gamepad(g_gamepad1);

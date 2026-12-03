@@ -3068,3 +3068,28 @@ drawn from frame 253 to 2806.
       are still black, 120-180 pixels; no neighbouring console frame matches.
 - A button in the middle (X at frames 900 and 1800) fades out to the menu with no stop.
 - **Tests:** `game_picture_intro_boot_700`, `_1790`, `_2500` (the real start, no `--screen`).
+
+## Settings file and key remapping (2026-12-03)
+
+- **The file:** `tg3000.ini` next to the program (`SDL_GetBasePath`), written with the defaults
+  and short comments when missing. `[game]`: `split_smooth`, `race_refreshes` (2 or 3),
+  `window_scale` (1-8: the window is 256x224 times it; 3 is the old fixed 768x672),
+  `fullscreen`. `[keys]`: one SDL key name per SNES button (`SDL_GetScancodeFromName`).
+  `[pad]`: one SDL gamepad button name per SNES button (`SDL_GetGamepadButtonFromString`). The
+  defaults are built from the same constants input.c used before, so an untouched file plays
+  exactly as before (checked: the written file read back gives the defaults). The left stick
+  stays the d-pad, not remappable.
+- **The reader** (port/platform/settings.c, no new library): sections, `key = value` split at
+  the first `=`, whole-line comments only (`;` or `#`), ends trimmed, a UTF-8 mark skipped. SDL's
+  key names hold spaces and punctuation (`Right Shift`, `=`, `;`), so a value is everything after
+  the `=`. A line it does not take (unknown section, key or name, a value out of range) is
+  printed with its line number and keeps the default; nothing in the file can stop the program.
+- **Command line over the file:** `--race-refreshes` (and `--split-smooth`) win.
+- **Tests and replays do not read it:** runs with `--frames` or `--movie` use the defaults and
+  their own options, and never write the file. A player's file next to the build (the tests run
+  the same program) could otherwise change the pacing under every pixel test, and a replay could
+  not be forced back to the defaults (there is no option to turn `split_smooth` off).
+- **Debug report:** `inputs.txt`'s header now also has `# settings: split_smooth=... race_refreshes=...`
+  and `# replay options: --race-refreshes N [--split-smooth]`, the options that rebuild the
+  session's settings for `--movie` (the `# options:` line still records argv as typed).
+- **In git:** never; `.gitignore` has `/tg3000.ini` and `build*/tg3000.ini`.

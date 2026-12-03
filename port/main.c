@@ -7,6 +7,7 @@
 #include "port.h"
 #include "rom.h"
 #include "sequencer.h"
+#include "settings.h"
 #include "sha1.h"
 #include "tg3000.h"
 
@@ -131,6 +132,8 @@ int main(int argc, char* argv[]) {
     const char* sound_replay_path = NULL;
     const char* race_refresh_replay_path = NULL;
     bool debug_report = false;  /* testers: reports/<date_time> next to the program (report.c) */
+    int race_refreshes = 0;
+    bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--selftest") == 0) {
@@ -206,12 +209,12 @@ int main(int argc, char* argv[]) {
             unsigned long effect_frame = strtoul(argv[++i], NULL, 10);
             port_add_test_effect(effect_frame, (uint8_t)strtoul(argv[++i], NULL, 0));
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
-            port_set_split_smooth(true);  /* QoL: the split race's views drawn more often (docs/DECISIONS.md) */
+            split_smooth_opt = true;  /* QoL: the split race's views drawn more often (docs/DECISIONS.md) */
         } else if (strcmp(argv[i], "--race-refreshes") == 0 && i + 1 < argc) {
             /* Screen refreshes per race step (docs/DECISIONS.md, "Race pacing"): 2 or 3. */
             const char* v = argv[++i];
-            if (!((strcmp(v, "2") == 0 && port_set_race_refreshes(2)) ||
-                  (strcmp(v, "3") == 0 && port_set_race_refreshes(3)))) {
+            race_refreshes = strcmp(v, "2") == 0 ? 2 : strcmp(v, "3") == 0 ? 3 : 0;
+            if (race_refreshes == 0) {
                 fprintf(stderr, "--race-refreshes: %s is not allowed (2: the game without the "
                                 "console's slowdown, 3: the console's heavy-scene rate)\n", v);
                 return 1;
@@ -321,13 +324,33 @@ int main(int argc, char* argv[]) {
         return 77;
     }
 
+    /* The settings: tg3000.ini next to the program (settings.c), the command line over it.
+       Tests and replays (--frames, --movie) leave the file alone and run on the defaults and
+       their own options, so a player's file never changes them. */
+    port_settings* cfg = settings_current();
+    if (!frames_given && movie_path == NULL) {
+        settings_load_file(cfg);
+    }
+    if (race_refreshes != 0) {
+        cfg->race_refreshes = race_refreshes;
+    }
+    port_set_race_refreshes(cfg->race_refreshes);
+    /* the split race's QoL: the file's split_smooth, or --split-smooth over it (the debug report's
+       header records the value in effect) */
+    if (split_smooth_opt) {
+        cfg->split_smooth = true;
+    }
+    port_set_split_smooth(cfg->split_smooth);
+
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         rom_free(rom_data);
         return 1;
     }
 
-    SDL_Window* window = SDL_CreateWindow("Top Gear 3000", 768, 672, SDL_WINDOW_RESIZABLE);
+    SDL_Window* window = SDL_CreateWindow(
+        "Top Gear 3000", 256 * cfg->window_scale, 224 * cfg->window_scale,
+        SDL_WINDOW_RESIZABLE | (cfg->fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (window == NULL) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
