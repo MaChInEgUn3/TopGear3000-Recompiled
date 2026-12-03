@@ -2590,6 +2590,39 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
   132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
 
+## The split screen drawn (mode 1, 2026-12-02)
+
+1 PLAYER SPLIT and the two-player race (vector `$85:8AF2`) are drawn: race_screen.c draws each
+view with the one-player race's rules (race_view_draw, a view on its rows), the top on rows 0-107,
+the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-223
+(notes/race/MODE1.md has the measurements).
+- **Each view's sources:** the top's as nmi_mode1_full sends them (sprite table, colours $71-$EF,
+  colour 0 `$6A33`, colour 7 `$00A0`, `$21`/`$31` `$003A`, bands `$0486`/`$0596` from `$00BE`,
+  window part `$4CD0`). The bottom's as irq_mode1_split does (sprite table `$19B6`/`$1BD6`,
+  colours `$6B35`, colour 0 `$6B33`, colour 7 `$00A2`, `$21`/`$31` `$0038` then the streams' first
+  chunks by `$0032`, bands `$050E`/`$061E` from `$00C4`, window part `$4CD6`, objects' second table
+  at `$2000`). One HUD map for both (mode1_hud_draw's cells for each player's run, player 2's
+  line on tile `$15D`, the two minimaps on tiles `$0F4`/`$126`).
+- **The scroll tables:** one table covers both views (4 rows; per view an optional sky from ROM
+  `$83:A5DC..` (any row of it), an optional horizon entry from `$1536-$157F`, optional rows from
+  `$83:A968..`, the road, 104 rows; 8 rows between). Any other layout stops.
+- **Listed for the owner's veto: each view's table pair.** The console's NMI names the top view's
+  pair, then the bottom's, and the later serves the whole picture. On the bench the game asks for
+  one view per NMI (`$00B8` 1 or 2 at `$85:8AF2`: 31 NMIs counted, never both), so the pair it named
+  fits both views. In the port the loop's wait is reached with both views pending (the race
+  pacing), so one NMI takes both and the bottom's pair would show the top view one step old: the
+  port then draws each view from its own pair. Read from `$00B8` at the NMI's entry, no register.
+- **Against the bench** (two_race.txt without firmware, memory handed over at the NMI's entry,
+  notes/movies/tools/bench_nmi_wram.sh and m1_handover.sh): at a top-only NMI (step 13006) the
+  port's picture equals the bench's 13010 but for the HUD's digits and 132 pixels of the bottom
+  (pieces not redrawn since the hand-over); at a bottom-only one (13010), 13014 likewise (the top
+  car's drawings from before the hand-over). Sky, mountains, road, the second road, the cars of the
+  view taken, the minimaps and the divider equal. Not yet a full-frame 0-pixel check: open.
+- The whole two_race runs drawn with no stop; 1 PLAYER SPLIT (split_probe) too. A lit picture
+  before the full NMI took a view (the race's first frames; the title's mode 1 demo, race_debug_m1)
+  was never measured: left black and marked not drawn, as before mode 1 was drawn (no stop).
+- **Test:** `game_regression_two_view_picture` (the port's own output at that hand-over).
+
 ## Decomp 019ca35: the DSP-4 window command's far-off edges (2026-12-02)
 
 Pin moved from 71b1390 to 019ca35 (six commits): in the C only src/dsp4.c's window rows

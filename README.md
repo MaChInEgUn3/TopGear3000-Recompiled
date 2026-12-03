@@ -53,10 +53,10 @@ The DSP-4 is done: every command the game sends to it is native C from the decom
 Drawn natively, and checked pixel for pixel against the original:
 - the intro (the stars, the typed text and the zoom), the title, the menus, the options, the password screens, the VS screen;
 - the shop (one and two players), the ticker, the results, the championship screens and the championship lost (FAILED TO QUALIFY);
-- the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks.
+- the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks;
+- the split-screen race (1 PLAYER SPLIT and two players), checked against the original except for a full-frame pixel count still open.
 
 Not drawn yet (they run, but the screen stays black):
-- the split-screen race (1 PLAYER SPLIT, and two players in mode 1);
 - the VS race;
 - the game's ending.
 
@@ -69,7 +69,7 @@ No saves, settings file (command-line settings only, see [Settings](#settings)),
 | 1 | Skeleton (CMake, SDL3 fetch, ROM SHA-1 check, empty window, CI) | ✅ Done |
 | 2 | Platform layer (frame loop, input; [design](docs/proposals/video-layer.md)) | ✅ Done |
 | 3 | Native sound ([design](docs/proposals/sound.md); every set's music, the menus' effects, and the race's engine, effects and echo) | ✅ Done |
-| 4 | Every screen drawn natively, pixel-exact (all above; left: the split-screen and VS races, the ending) | ⏳ In progress |
+| 4 | Every screen drawn natively, pixel-exact (all above; left: the VS race, the ending) | ⏳ In progress |
 
 ## Not Even 1% Emulator
 
@@ -90,7 +90,7 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 
 The items below are **goals, not promises** — none of them are implemented yet:
 
-* The last screens drawn natively: the split-screen race, the VS race, the ending and credits
+* The last screens drawn natively: the VS race, the ending and credits
 * Saves and a settings file
 * Configurable keyboard and controller mapping
 * Prebuilt releases for Linux and Windows x86-64

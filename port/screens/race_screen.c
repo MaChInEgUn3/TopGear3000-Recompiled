@@ -140,19 +140,41 @@ static void race_stop(const char* what, unsigned v) {
 }
 
 bool race_screen_active(void) {
-    return assets_race_vector() && assets_race_loaded();
+    return (assets_race_vector() || assets_race_two_view()) && assets_race_loaded();
 }
+
+/* Mode 1: each view's scroll-table pair (1: the top's $1E46/$1E48, 2: the bottom's $1E4A/$1E4C),
+   from the game's request word $00B8 at nmi_mode1_full's entry (not from any register). One view
+   requested: both views use its pair (the console's case, measured: render_mode1.py, 7 states).
+   Both requested: each view its own. On the console the later (the bottom's) would serve the
+   whole picture, the top's part of it one step old; but both requested at once is the port's
+   pacing (its loop reaches the wait with both views pending: "Race pacing"), not the console's
+   steady state, so each view is drawn from the tables of the step it shows (listed for veto).
+   Neither requested: the last. 0: none yet in this race. */
+static int g_m1_pair_top, g_m1_pair_bottom;
 
 void race_screen_note_nmi(uint16_t target) {
     const race_pieces* rp = assets_race();
     if (rp->generation != g_gen) {
         g_gen = rp->generation;
         g_taken = false;
+        g_m1_pair_top = g_m1_pair_bottom = 0;
     }
     g_last_target = target;
-    /* nmi_race_full takes the frame when it is requested ($00B8 bit 0 at its entry). */
-    if (target == 0x83CEu && (rd16(0x00B8u) & 0x0001u) != 0u) {
+    const uint16_t req = rd16(0x00B8u);
+    /* nmi_race_full (and nmi_mode1_full, the top view) takes the frame when it is requested
+       ($00B8 bit 0 at its entry). */
+    if ((target == 0x83CEu || target == 0x8B49u) && (req & 0x0001u) != 0u) {
         g_taken = true;
+    }
+    if (target == 0x8B49u) {
+        const uint16_t both = req & 0x0003u;
+        if (both == 0x0003u) {
+            g_m1_pair_top = 1;
+            g_m1_pair_bottom = 2;
+        } else if (both != 0u) {
+            g_m1_pair_top = g_m1_pair_bottom = both == 0x0001u ? 1 : 2;
+        }
     }
 }
 
@@ -202,6 +224,7 @@ typedef struct {
     int sky;             /* sky rows */
     int horizon;         /* horizon rows (0: none) */
     uint16_t horizon_at; /* its data (H, then V) */
+    bool m1;             /* a mode 1 table (race_table_m1) */
 } race_rows;
 
 static void race_table_stop(const char* which, uint16_t at, const uint8_t* b, int n) {
@@ -280,6 +303,105 @@ static race_rows race_table(uint16_t at, uint16_t horizon_base, const char* whic
     return r;
 }
 
+/* Mode 1's scroll table (one table for both views, notes/race/MODE1.md, measured on two_race at
+   the bench's step 12500): 4 rows; per view one plain entry from WRAM $1536-$157F (the sky and
+   the horizon: H, V) and the road from the first band (repeat, low WRAM), 104 rows; 8 rows
+   between the views (the divider, its pointer not checked); past row 220 (under the HUD's frame)
+   not read. The rows of view `part` (0 the top, rows 4-107; 1 the bottom, rows 116-219). */
+static race_rows race_table_m1(uint16_t at, int part, const char* which) {
+    enum { MAX_BYTES = 30 };
+    if (at > 0x2000u - MAX_BYTES) {
+        race_stop("a scroll table outside low WRAM", at);
+    }
+    uint8_t b[MAX_BYTES];
+    for (unsigned i = 0; i < (unsigned)MAX_BYTES; ++i) {
+        b[i] = rd8((uint32_t)at + i);
+    }
+#define RACE_PTR(i) ((uint16_t)(b[(i) + 1] | (b[(i) + 2] << 8)))
+    race_rows r;
+    memset(&r, 0, sizeof(r));
+    if (b[0] != 0x04u) {
+        race_table_stop(which, at, b, MAX_BYTES);
+    }
+    int i = 3;
+    for (int p = 0; p < 2; ++p) {
+        /* the sky first when the view's camera is low (repeat, ROM $83:A5DC.., one player's
+           table; it may start at a later row of it: each row is still checked to show the
+           horizon's map lines, race_row_scroll) */
+        int ns = 0;
+        uint16_t ps = 0;
+        if ((b[i] & 0x80u) != 0u && RACE_PTR(i) >= 0xA5DCu && RACE_PTR(i) < 0xA968u
+            && ((RACE_PTR(i) - 0xA5DCu) & 3u) == 0u) {
+            ns = b[i] & 0x7F;
+            ps = RACE_PTR(i);
+            if (ns == 0 || i + 5 >= MAX_BYTES) {
+                race_table_stop(which, at, b, MAX_BYTES);
+            }
+            i += 3;
+        }
+        /* the horizon (may be absent, as one player's): one plain entry from $1536-$157F */
+        int na = 0;
+        uint16_t pa = 0;
+        if ((b[i] & 0x80u) == 0u) {
+            na = b[i];
+            pa = RACE_PTR(i);
+            if (na == 0 || pa < 0x1536u || pa >= 0x1580u || ((pa - 0x1536u) & 3u) != 0u) {
+                race_table_stop(which, at, b, MAX_BYTES);
+            }
+            i += 3;
+        }
+        /* rows from ROM $83:A968.. (may be absent, as one player's: repeat) */
+        int nr = 0;
+        uint16_t pr = 0;
+        if (i + 2 < MAX_BYTES && (b[i] & 0x80u) != 0u && RACE_PTR(i) >= 0xA968u
+            && RACE_PTR(i) < 0xA968u + 4u * 0xD8u) {
+            nr = b[i] & 0x7F;
+            pr = RACE_PTR(i);
+            i += 3;
+        }
+        if (i + 2 >= MAX_BYTES) {
+            race_table_stop(which, at, b, MAX_BYTES);
+        }
+        const int nb = b[i] & 0x7F;
+        const uint16_t pb = RACE_PTR(i);
+        if ((b[i] & 0x80u) == 0u || nb == 0 || pb + 4u * (unsigned)nb > 0x2000u
+            || ns + na + nr + nb != 104) {
+            race_table_stop(which, at, b, MAX_BYTES);
+        }
+        if (p == part) {
+            const int first = p == 0 ? 4 : 116;
+            r.n = 0;
+            if (ns > 0) {
+                race_entry es = {ROWS_SKY, first, ns, ps, true};
+                r.e[r.n++] = es;
+                r.sky = ns;
+            }
+            if (na > 0) {
+                race_entry e0 = {ROWS_HORIZON, first + ns, na, pa, false};
+                r.e[r.n++] = e0;
+            }
+            if (nr > 0) {
+                race_entry er = {ROWS_A968, first + ns + na, nr, pr, true};
+                r.e[r.n++] = er;
+            }
+            race_entry e1 = {ROWS_ROAD, first + ns + na + nr, nb, pb, true};
+            r.e[r.n++] = e1;
+            r.horizon = na;
+            r.horizon_at = pa;
+            r.m1 = true;
+        }
+        i += 3;  /* past the road's entry */
+        if (p == 0) {
+            if (b[i] != 0x08u) {  /* the divider */
+                race_table_stop(which, at, b, MAX_BYTES);
+            }
+            i += 3;
+        }
+    }
+#undef RACE_PTR
+    return r;
+}
+
 /* The decoded HUD map: the load's words, the markers', the last HUD draw's, its strips. */
 static void race_hud_words(const race_pieces* rp, uint16_t map[32 * 28]) {
     for (unsigned i = 0; i < 32u * 28u; ++i) {
@@ -312,21 +434,113 @@ static void race_hud_words(const race_pieces* rp, uint16_t map[32 * 28]) {
     }
 }
 
+/* Mode 1's HUD (decomp race_frame.c, mode1_hud_draw and mode1_hud_player_draw; notes/race/
+   MODE1.md): player 1's 52 words and player 2's 49 in their order, each the BG3 map cell it goes
+   to (-1: the 8 words to tile $15C, player 2's to $15D). The lights come before the gauge here. */
+static const int16_t k_m1_hud_cells1[RACE_HUD_WORDS] = {
+    527,                                  /* $7E0F: $1E94 */
+    98, 99, 100, 101, 102, 103, 104,      /* $7C62..: the bar */
+    353, 354, 355, 356, 385, 386, 387, 388, /* $7D61.., $7D81..: the speed (a lead word each) */
+    77, 79, 80, 82, 83,                   /* $7C4D, $7C4F-50, $7C52-53: the clock */
+    34, 35,                               /* $7C22-23: the position */
+    58,                                   /* $7C3A: the lap */
+    286, 318, 350, 382, 414,              /* $7D1E + 32k: a column */
+    -1, -1, -1, -1, -1, -1, -1, -1,       /* BG3 tile $15C ($5AE0) */
+    380, 381, 412, 413,                   /* $7D7C-7D, $7D9C-9D */
+    118, 119, 120, 121, 122,              /* $7C76-7A: the five lights */
+    379, 407, 408, 409, 410, 411,         /* $7D7B, $7D97-9B: the gauge */
+};
+static const int16_t k_m1_hud_cells2[RACE_HUD2_WORDS] = {
+    546, 547, 548, 549, 550, 551, 552,    /* $7E22..: the bar */
+    802, 803, 804, 834, 835, 836,         /* $7F22.., $7F42..: the speed (no lead word) */
+    525, 527, 528, 530, 531,              /* $7E0D, $7E0F-10, $7E12-13: the clock */
+    482, 483,                             /* $7DE2-E3: the position */
+    506,                                  /* $7DFA: the lap */
+    734, 766, 798, 830, 862,              /* $7EDE + 32k: a column */
+    -1, -1, -1, -1, -1, -1, -1, -1,       /* BG3 tile $15D ($5AE8) */
+    828, 829, 860, 861,                   /* $7F3C-3D, $7F5C-5D */
+    566, 567, 568, 569, 570,              /* $7E36-3A: the five lights */
+    827, 855, 856, 857, 858, 859,         /* $7F3B, $7F57-5B: the gauge */
+};
+#define RACE_M1_LINE_WORD1 29u   /* player 1's 8 words to $15C start at word 29 of its run */
+#define RACE_M1_LINE_WORD2 26u   /* player 2's to $15D at word 26 of its run */
+
+static void race_hud_words_m1(const race_pieces* rp, uint16_t map[32 * 28]) {
+    for (unsigned i = 0; i < 32u * 28u; ++i) {
+        map[i] = (uint16_t)(rp->hud_map[2u * i] | (rp->hud_map[2u * i + 1u] << 8));
+    }
+    static const int marker_cell[2] = {87, 535};  /* $7C57, $7E17 */
+    static const int badge_cell[2] = {389, 837};  /* $7D85, $7F45 */
+    for (unsigned p = 0; p < 2u; ++p) {
+        const uint8_t* set = p == 0u ? rp->marker_set : rp->marker_set2;
+        for (unsigned k = 0; k < RACE_MARKER_WORDS; ++k) {
+            if (set[k] == 0u) {
+                map[marker_cell[p] + (int)k] = 0x0157u;
+            }
+        }
+        if (p == 0u ? rp->badge : rp->badge2) {
+            for (unsigned k = 0; k < 4u; ++k) {
+                map[badge_cell[p] + (int)k] = rp->badge_words[k];
+            }
+        }
+    }
+    if (rp->has_hud) {
+        for (unsigned k = 0; k < RACE_HUD_WORDS; ++k) {
+            if (k_m1_hud_cells1[k] >= 0) {
+                map[k_m1_hud_cells1[k]] = rp->hud[k];
+            }
+        }
+    }
+    if (rp->has_hud2) {  /* after player 1's: its clock writes $7E0F again */
+        for (unsigned k = 0; k < RACE_HUD2_WORDS; ++k) {
+            if (k_m1_hud_cells2[k] >= 0) {
+                map[k_m1_hud_cells2[k]] = rp->hud2[k];
+            }
+        }
+    }
+    static const int strip_cell[2][2] = {{169, 201}, {617, 649}};  /* $7CA9/$7CC9, $7E69/$7E89 */
+    for (unsigned p = 0; p < 2u; ++p) {
+        if (!(p == 0u ? rp->has_strips : rp->has_strips2)) {
+            continue;
+        }
+        for (unsigned s = 0; s < 2u; ++s) {
+            const uint8_t* src = p == 0u ? rp->strip[s] : rp->strip2[s];
+            for (unsigned k = 0; k < RACE_STRIP_BYTES / 2u; ++k) {
+                map[strip_cell[p][s] + (int)k] = (uint16_t)(src[2u * k] | (src[2u * k + 1u] << 8));
+            }
+        }
+    }
+}
+
 /* A BG3 pixel: its colour index (0 see-through), or -1 where the tile is left-over video
    memory (not drawn). */
-static int race_bg3_pixel(const uint16_t* map, const uint8_t* minimap, const uint8_t* tile15c,
-                          int x, int y) {
+/* BG3's drawings that change in the race: the minimap(s) and the HUD draw's tile(s). Mode 1 has
+   the bottom view's minimap at $5930 (tiles $126-$13E) and player 2's 8 words at $5AE8 ($15D). */
+typedef struct {
+    const uint8_t* minimap;
+    const uint8_t* minimap2;   /* NULL: the one-player race */
+    const uint8_t* tile15c;
+    const uint8_t* tile15d;    /* NULL: the font's */
+} race_bg3_src;
+#define RACE_MINIMAP2_FIRST_TILE 0x126u
+
+static int race_bg3_pixel(const uint16_t* map, const race_bg3_src* s, int x, int y) {
     uint16_t w = map[(y >> 3) * 32 + (x >> 3)];
     unsigned tile = w & 0x3FFu;
     int px = (w & 0x4000u) ? 7 - (x & 7) : (x & 7);
     int py = (w & 0x8000u) ? 7 - (y & 7) : (y & 7);
     uint8_t c;
     if (tile == RACE_TILE_15C) {
-        c = tile15c[py * 8 + px];
+        c = s->tile15c[py * 8 + px];
+    } else if (tile == RACE_TILE_15C + 1u && s->tile15d != NULL) {
+        c = s->tile15d[py * 8 + px];
     } else if (tile >= RACE_FONT_FIRST_TILE && tile < RACE_FONT_FIRST_TILE + RACE_FONT_TILES) {
         c = g_font[(tile - RACE_FONT_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
     } else if (tile >= RACE_MINIMAP_FIRST_TILE && tile < RACE_MINIMAP_FIRST_TILE + RACE_MINIMAP_TILES) {
-        c = minimap[(tile - RACE_MINIMAP_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
+        c = s->minimap[(tile - RACE_MINIMAP_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
+    } else if (s->minimap2 != NULL && tile >= RACE_MINIMAP2_FIRST_TILE
+               && tile < RACE_MINIMAP2_FIRST_TILE + RACE_MINIMAP_TILES) {
+        c = s->minimap2[(tile - RACE_MINIMAP2_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
     } else if (tile == RACE_TILE_LEFT_OVER) {
         /* never sent in the race: what the game last wrote there (video_left_over_157), when
            known; otherwise not drawn */
@@ -349,7 +563,10 @@ static int race_bg3_pixel(const uint16_t* map, const uint8_t* minimap, const uin
     return (int)(((w >> 10) & 7u) * 4u + c);
 }
 
-static uint32_t race_colour(uint8_t index) {
+static uint32_t race_colour(uint8_t index, bool has7, uint16_t colour7) {
+    if (index == 7u && has7) {
+        return convert_color(colour7);  /* mode 1: each view's colour 7 as its NMI or split sent it */
+    }
     palette_source s = palette_source_of(index);
     if (s != PAL_SRC_RACE_COLOURS_0_31 && s != PAL_SRC_SINGLE_COLOR) {
         race_stop("a HUD colour the race did not set", index);
@@ -379,6 +596,10 @@ typedef struct {
     int win_row0, win_split;     /* the screen row of win_at's first entry, of win_b's */
     int y0, y1;                  /* the view's rows [y0, y1) */
     int bg_y0, bg_y1;            /* its rows the scroll tables cover (the HUD's frame outside) */
+    int m1_part;                 /* -1 the one-player race; mode 1: 0 the top view, 1 the bottom */
+    bool pre1, pre3;             /* mode 1's bottom: the split sent a first chunk of stream 1 / 3 */
+    uint16_t colour7;            /* the HUD's colour 7 for this view ($00A0, the bottom's $00A2) */
+    bool has_colour7;            /* false: colour 7 as the palette holds it */
 } race_view;
 
 /* The road's bands, read in bands_merge's layout from the first band the taking NMI named
@@ -394,6 +615,13 @@ static void race_bands_read(race_bands* bd, const race_view* v) {
     uint16_t first = rd16(v->band_first_at);
     uint16_t s1 = rd16(v->stream1_at);
     uint16_t s3 = rd16(v->stream3_at);
+    /* mode 1's bottom: the split already sent the streams' first chunks (above its first band) */
+    if (v->pre1) {
+        s1 = (uint16_t)(s1 + 8u);
+    }
+    if (v->pre3) {
+        s3 = (uint16_t)(s3 + 8u);
+    }
     int n = 0;
     for (;;) {
         uint8_t line = rd8((uint32_t)v->band_lines + (uint32_t)first + (uint32_t)n);
@@ -647,10 +875,15 @@ static uint32_t race_obj_colour(const race_view* v, uint8_t index) {
 }
 
 static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view* v,
-                           const uint16_t* map, const uint8_t* minimap, const uint8_t* tile15c,
-                           uint32_t back);
+                           const uint16_t* map, const race_bg3_src* bg3, uint32_t back);
+
+static void race_screen_draw_m1(uint32_t* fb);
 
 void race_screen_draw(uint32_t* fb) {
+    if (assets_race_two_view()) {
+        race_screen_draw_m1(fb);
+        return;
+    }
     const race_pieces* rp = assets_race();
     uint8_t braw = rd8(0x014Bu);
     if (braw == 0u || (braw & 0x80u) != 0u) {
@@ -718,6 +951,7 @@ void race_screen_draw(uint32_t* fb) {
         .y1 = SCREEN_HEIGHT,
         .bg_y0 = 4,
         .bg_y1 = RACE_TABLE_ROWS_END,
+        .m1_part = -1,
     };
 
     uint16_t map[32 * 28];
@@ -741,15 +975,15 @@ void race_screen_draw(uint32_t* fb) {
     if (palette_source_of(0) != PAL_SRC_SINGLE_COLOR) {
         race_stop("colour 0 not set by the NMI", 0);
     }
-    race_view_draw(fb, rp, &view, map, minimap, tile15c, back);
+    race_bg3_src bg3 = {minimap, NULL, tile15c, NULL};
+    race_view_draw(fb, rp, &view, map, &bg3, back);
     screen_apply_brightness(fb, bright);
 }
 
 /* One view on its rows [v->y0, v->y1): the backgrounds from its scroll tables, bands and
    windows, its objects, the HUD (BG3) in front. */
 static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view* v,
-                           const uint16_t* map, const uint8_t* minimap, const uint8_t* tile15c,
-                           uint32_t back) {
+                           const uint16_t* map, const race_bg3_src* bg3, uint32_t back) {
     static race_bands bd;
     race_bands_read(&bd, v);
     const uint8_t first_band = rd8((uint16_t)(v->band_lines + rd16(v->band_first_at)));
@@ -758,8 +992,10 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
        $C2), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0): drawn there from its own rows
        (on SUBRAT and TOYGETA BG2's horizon scroll differs, $1556 against $1536; on the autopilot
        race BG2 is BG1's copy; render_check.py 0 pixels, DECISIONS "The star-name track census"). */
-    race_rows r1 = race_table(v->table1, v->horizon1, "BG1");
-    race_rows r2 = race_table(v->table2, v->horizon2, "BG2");
+    race_rows r1 = v->m1_part < 0 ? race_table(v->table1, v->horizon1, "BG1")
+                                  : race_table_m1(v->table1, v->m1_part, "BG1");
+    race_rows r2 = v->m1_part < 0 ? race_table(v->table2, v->horizon2, "BG2")
+                                  : race_table_m1(v->table2, v->m1_part, "BG2");
     const uint16_t win_a = v->win_at, win_b = v->win_b;
 
     int band = -1;
@@ -804,9 +1040,9 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
         }
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             int i = y * SCREEN_WIDTH + x;
-            int c3 = race_bg3_pixel(map, minimap, tile15c, x, y);
+            int c3 = race_bg3_pixel(map, bg3, x, y);
             if (c3 > 0) {
-                fb[i] = race_colour((uint8_t)c3);
+                fb[i] = race_colour((uint8_t)c3, v->has_colour7, v->colour7);
                 g_drawn[i] = 1u;
                 continue;
             }
@@ -841,4 +1077,149 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
             g_drawn[i] = 1u;
         }
     }
+}
+
+/* An 8-word BG3 drawing (2bpp) from a HUD run's words. */
+static void race_tile_from_words(const uint16_t* w, uint8_t out[64]) {
+    uint8_t raw[16];
+    for (unsigned k = 0; k < 8u; ++k) {
+        raw[2u * k] = (uint8_t)(w[k] & 0xFFu);
+        raw[2u * k + 1u] = (uint8_t)(w[k] >> 8);
+    }
+    convert_tiles_2bpp(raw, 1u, out);
+}
+
+/* Mode 1 (1 PLAYER SPLIT and the two-player race, vector $85:8AF2): the top view on rows 0-107
+   (player 1), rows 108-114 the divider (irq_mode1_split blanks them), the bottom view on rows
+   115-223 (player 2), each drawn as the one-player race's view from its own sources
+   (notes/race/MODE1.md): the top's as nmi_mode1_full sends them (sprite table, colours $71-$EF,
+   colour 0 $6A33, colour 7 $00A0, $21/$31 $003A, bands from $00BE, window part $4CD0), the
+   bottom's as irq_mode1_split does (sprite table $19B6/$1BD6, colours $6B35, colour 0 $6B33,
+   colour 7 $00A2, $21/$31 $0038 then the streams' first chunks by $0032, bands from $00C4 in
+   $050E/$061E, window part $4CD6, its objects' second table at $2000). Each view's scroll-table
+   pair as race_screen_note_nmi keeps it. The HUD is one BG3 map for both. */
+static void race_screen_draw_m1(uint32_t* fb) {
+    const race_pieces* rp = assets_race();
+    uint8_t braw = rd8(0x014Bu);
+    if (braw == 0u || (braw & 0x80u) != 0u) {
+        screen_apply_brightness(fb, 0u);
+        memset(g_drawn, 1, sizeof(g_drawn));
+        return;
+    }
+    if ((braw & 0x70u) != 0u) {
+        race_stop("unexpected brightness byte $014B", braw);
+    }
+    const uint8_t bright = braw & 0x0Fu;
+    if (!g_taken || g_last_target != 0x8B49u || g_m1_pair_top == 0 || g_m1_pair_bottom == 0) {
+        /* lit before the full NMI took a view (the race's first frames, the demos): not measured;
+           left black and marked not drawn, as before mode 1 was drawn */
+        for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
+            fb[i] = 0xFF000000u;
+        }
+        memset(g_drawn, 0, sizeof(g_drawn));
+        return;
+    }
+    if (rd8(0x01B0u) != 0xC2u || rd8(0x01B1u) != 0xB0u || rd8(0x01B2u) != 0xA1u
+        || rd8(0x01BCu) != 0xC2u || rd8(0x01BDu) != 0xB0u || rd8(0x01BEu) != 0xA1u) {
+        race_stop("mode 1: window or colour-maths settings not measured: $01B0/$01BC",
+                  (unsigned)rd16(0x01B0u) << 16 | rd16(0x01BCu));
+    }
+    if (!rp->has_oam || !rp->has_colours || !rp->has_minimap || !rp->has_oam2
+        || !rp->has_colours2 || !rp->has_minimap2) {
+        race_stop("mode 1: a view's sprite table, colours or minimap missing", 0);
+    }
+    /* The windows' table: 4 rows, the top's part (repeat 105 rows from $4CD0's word), 7 rows,
+       the bottom's (repeat 104 from $4CD6's), the end. */
+    static const struct { uint8_t at, want; } k_win[5] = {
+        {0u, 0x04u}, {3u, 0xE9u}, {6u, 0x07u}, {9u, 0xE8u}, {12u, 0x00u}};
+    for (unsigned i = 0; i < 5u; ++i) {
+        if (rd8(0x4CCCu + k_win[i].at) != k_win[i].want) {
+            race_stop("mode 1: the windows' table not measured at $7E:4CCC +", k_win[i].at);
+        }
+    }
+    const uint8_t fb1 = rd8((uint16_t)(0x0486u + rd16(0x00BEu)));
+    const uint8_t fb2 = rd8((uint16_t)(0x050Eu + rd16(0x00C4u)));
+    /* as one player's guard (1..219: the rows above take mode $09), per view */
+    if (fb1 < 1u || fb1 > 107u || fb2 < 115u || fb2 > 219u) {
+        race_stop("mode 1: a view's first band line not measured (top, bottom)", (unsigned)fb1 << 8 | fb2);
+    }
+    race_build(rp);
+    const uint8_t mask0 = rd8(0x0032u);
+    race_view top = {
+        .oam = rp->oam,
+        .obj_second = 0x1000u,
+        .colours = rp->colours,
+        .car_colours = rp->has_car_colours ? rp->car_colours : NULL,
+        .band_first_at = 0x00BEu,
+        .band_lines = 0x0486u,
+        .band_masks = 0x0596u,
+        .stream1_at = 0x00C8u,
+        .stream3_at = 0x00CCu,
+        .mode_at = rd16(0x00B4u) ? 0x047Eu : 0x0480u,
+        .c21_above = rd16(0x003Au),
+        .table1 = rd16(g_m1_pair_top == 1 ? 0x1E46u : 0x1E4Au),
+        .table2 = rd16(g_m1_pair_top == 1 ? 0x1E48u : 0x1E4Cu),
+        .win_at = rd16(0x4CD0u),
+        .win_b = 0u,
+        .win_row0 = 4,
+        .win_split = SCREEN_HEIGHT,
+        .y0 = 0,
+        .y1 = 108,
+        .bg_y0 = 4,
+        .bg_y1 = 108,
+        .m1_part = 0,
+        .colour7 = rd16(0x00A0u),
+        .has_colour7 = true,
+    };
+    race_view bottom = top;
+    bottom.oam = rp->oam2;
+    bottom.obj_second = 0x2000u;
+    bottom.colours = rp->colours2;
+    bottom.car_colours = rp->has_car_colours2 ? rp->car_colours2 : NULL;
+    bottom.band_first_at = 0x00C4u;
+    bottom.band_lines = 0x050Eu;
+    bottom.band_masks = 0x061Eu;
+    bottom.stream1_at = 0x00CAu;
+    bottom.stream3_at = 0x00CEu;
+    bottom.mode_at = rd16(0x00B6u) ? 0x0482u : 0x0484u;
+    bottom.pre1 = (mask0 & 0x02u) != 0u;
+    bottom.pre3 = (mask0 & 0x08u) != 0u;
+    /* above its first band, $21 is the split's $0038, or the first chunk's when it sent one */
+    bottom.c21_above = bottom.pre1 ? rd16(rd16(0x00CAu)) : rd16(0x0038u);
+    bottom.table1 = rd16(g_m1_pair_bottom == 1 ? 0x1E46u : 0x1E4Au);
+    bottom.table2 = rd16(g_m1_pair_bottom == 1 ? 0x1E48u : 0x1E4Cu);
+    bottom.win_at = rd16(0x4CD6u);
+    bottom.win_row0 = 116;
+    bottom.y0 = 115;
+    bottom.y1 = SCREEN_HEIGHT;
+    bottom.bg_y0 = 116;
+    bottom.bg_y1 = RACE_TABLE_ROWS_END;
+    bottom.m1_part = 1;
+    bottom.colour7 = rd16(0x00A2u);
+
+    uint16_t map[32 * 28];
+    race_hud_words_m1(rp, map);
+    static uint8_t minimap[RACE_MINIMAP_TILES * 64u], minimap2[RACE_MINIMAP_TILES * 64u];
+    convert_tiles_2bpp(rp->minimap, RACE_MINIMAP_TILES, minimap);
+    convert_tiles_2bpp(rp->minimap2, RACE_MINIMAP_TILES, minimap2);
+    uint8_t tile15c[64], tile15d[64];
+    if (rp->has_hud) {
+        race_tile_from_words(&rp->hud[RACE_M1_LINE_WORD1], tile15c);
+    } else {
+        memcpy(tile15c, &g_font[(RACE_TILE_15C - RACE_FONT_FIRST_TILE) * 64u], 64u);
+    }
+    if (rp->has_hud2) {
+        race_tile_from_words(&rp->hud2[RACE_M1_LINE_WORD2], tile15d);
+    } else {
+        memcpy(tile15d, &g_font[(RACE_TILE_15C + 1u - RACE_FONT_FIRST_TILE) * 64u], 64u);
+    }
+    race_bg3_src bg3 = {minimap, minimap2, tile15c, tile15d};
+
+    race_view_draw(fb, rp, &top, map, &bg3, convert_color(rd16(0x6A33u)));
+    for (int i = 108 * SCREEN_WIDTH; i < 115 * SCREEN_WIDTH; ++i) {
+        fb[i] = 0xFF000000u;  /* the divider: forced blank */
+        g_drawn[i] = 1u;
+    }
+    race_view_draw(fb, rp, &bottom, map, &bg3, convert_color(rd16(0x6B33u)));
+    screen_apply_brightness(fb, bright);
 }

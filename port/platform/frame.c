@@ -318,6 +318,7 @@ static void run_nmi_dispatch(void) {
            the tail or the full frame. In C since decomp adaebdb. Nothing of mode 1 is drawn yet;
            its raster IRQs are not run (the port runs no raster IRQ in the races). */
         uint16_t sub = rd16(0x0008);
+        race_screen_note_nmi(sub);  /* which view it takes, the scroll tables it names */
         nmi_mode1_prologue();
         switch (sub) {
             case 0x8B05: nmi_mode1_tail(); break;
