@@ -31,6 +31,14 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   ("two-race-2": seven routines and the text functions take the caller's direct page).
 
 ## High
+- **AM. A platform hook when mode 1 flags a view** (2026-12-03, asked; the decomp's explanation
+  in its message of that day). The port runs NMIs only at the loop's waits, so one NMI takes both
+  views (`$00B8` 7; the bench's are 1 or 2) and mode1_view_scrolls writes only the last view's
+  horizon slots (`$00E2` = `$01DE`): the top view's buffer goes stale, the top view flickers in
+  1 PLAYER SPLIT. Asked: `void platform_view_flagged(uint16_t bit)`, empty on the bench, right
+  after the `$00B8 |= bit` store at the end of mode1_frame_head (bit 2) and of mode1_frame_view1
+  (bit 1); the port runs the pending NMI there (as the console's comes during the next stretch).
+  Mode 1 only for now.
 - **X (the decomp's "port-req-U") — DONE in decomp `3644e2c` for the one-player race (road_colour_object blends each object's four
   colour words toward D+`$E4` with dsp4_colour_blend; check movie infra_race.txt; mode 1 with the colour
   on still traps at `$83:D31D`/`$83:CECC`/`$83:DB39`/`$83:D741`).** **X. The road's colour commands `$0F`/`$10` (Infra-Red) in C** (2026-11-29; found by the decomp
