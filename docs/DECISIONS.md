@@ -2590,6 +2590,15 @@ planet), and a shop item picture not in the catalogue (`$7F:2AC4`, 3072 bytes).
   handler $8C72, the bench's memory at step 29391): 73 of 161 frames equal, the ground equal in
   132; the scene's first ~80 frames still differ in the ground, and small spots elsewhere: open.
 
+## Decomp 019ca35: the DSP-4 window command's far-off edges (2026-12-02)
+
+Pin moved from 71b1390 to 019ca35 (six commits): in the C only src/dsp4.c's window rows
+($08: the old end wrapped to 16 bits, the difference doubled in 16 bits, the clamp to $FF for
+$8000-$80FF), every $08 run on the decomp's firmware tapes now equal; the rest is the decomp's
+movies and notes (the star-name SUBRAT race full and split, track 17 at the hard level). Still
+open there: 3 of 4,945 second-road ($07) runs on race_track17 (one line word). Both suites pass
+(173).
+
 ## FAILED TO QUALIFY drawn (2026-12-02)
 
 The championship lost ($8A:C379, qualify_failed_screen) is one more of the menus' text screens:

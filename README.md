@@ -48,7 +48,7 @@ The port running natively (each of these screens is checked pixel for pixel agai
 
 The project is currently at **step 4 of 4** (pre-alpha). **No releases exist yet.** The executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the whole game from the decomp's C at the console's frame rate, with native sound (music, effects, the race's engine and echo) and keyboard and gamepad input. The one-player championship can be played: title, menus, passwords, shop, races, results and the championship screens. Some screens are still black (below), and the port may stop with a message where something is not checked yet.
 
-The DSP-4 is done: every command the game sends to it is native C from the decomp, checked against the real chip; no firmware and no chip model. Known limits (the decomp's `src/dsp4.h`): a few answers that depend on the chip's history, and the window command's far-off edges (a few window lines in rare cases), which the decomp is still fitting.
+The DSP-4 is done: every command the game sends to it is native C from the decomp, checked against the real chip; no firmware and no chip model. Known limits (the decomp's `src/dsp4.h`): a few answers that depend on the chip's history, and the second road's command in rare cases (one line value; 3 of about 5,000 runs on one track), which the decomp is still fitting.
 
 Drawn natively, and checked pixel for pixel against the original:
 - the intro (the stars, the typed text and the zoom), the title, the menus, the options, the password screens, the VS screen;
