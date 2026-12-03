@@ -51,7 +51,7 @@ static unsigned long g_shots_every = 1;
 static unsigned long g_wram_out_frame = 0;
 static const char* g_wram_out_path = NULL;
 /* --wram-at, repeatable (test only): the original's memory handed over at these refreshes */
-#define WRAM_AT_MAX 64
+#define WRAM_AT_MAX 2048
 static unsigned long g_wram_at_frame[WRAM_AT_MAX];
 static const char* g_wram_at_path[WRAM_AT_MAX];
 static int g_wram_at_n = 0;
@@ -240,6 +240,7 @@ void port_fatal(const char* what) {
 }
 
 static void run_mode1_irqs(void);
+static void run_vs_irqs(void);
 
 static void run_nmi_dispatch(void) {
     uint8_t op = rd8(0x0000);
@@ -307,9 +308,13 @@ static void run_nmi_dispatch(void) {
         /* The VS race's NMI (vs_race_start sets it, with $0008 = $9777): its prologue, then its
            one target, the full frame. Nothing of the VS race is drawn yet. */
         uint16_t sub = rd16(0x0008);
+        race_screen_note_nmi(sub);  /* the frame taken, the two scroll tables it loads */
         nmi_vs_prologue();
         if (sub == 0x9777u) {
+            assets_race_set_view(0);
             nmi_vs_full();
+            run_vs_irqs();
+            assets_race_set_view(0);
         } else {
             char msg[128];
             snprintf(msg, sizeof(msg), "unknown VS race NMI target 0x%04X", sub);
@@ -886,6 +891,32 @@ static void run_mode1_irqs(void) {
     port_fatal("mode 1's raster IRQs: more than 128 in one frame");
 }
 
+/* The VS race's raster IRQs, as mode 1's (decomp race_frame.c): the top pair's bands
+   (irq_vs_band, $83:8A26), the split once ($83:8A84, irq_vs_split: its sends are the bottom
+   pair's), the bottom pair's bands ($83:8BE3). The port draws from the game's tables, not from
+   these calls' register writes; they run for what they send (the bottom pair's sprite table). */
+static void run_vs_irqs(void) {
+    bool split = false;
+    for (int n = 0; n < 128; ++n) {
+        const uint16_t h = rd16(0x0005u);
+        if (h == 0x8A26u && !split) {
+            irq_vs_band();
+        } else if (h == 0x8A84u && !split) {
+            assets_race_set_view(1);
+            irq_vs_split();
+            split = true;
+        } else if (h == 0x8BE3u && split) {
+            if (g_irq_v == 0u) {
+                return;
+            }
+            irq_vs_band2();
+        } else {
+            return;
+        }
+    }
+    port_fatal("the VS race's raster IRQs: more than 128 in one frame");
+}
+
 /* Port request AI (decomp 121b542): the race loops' way-out test ($0146 == 0, $014A's bits 8-11
    clear). On the console the step's non-taking NMIs run after the frame tail's write of $0146;
    this port runs a step's NMIs at its wait, before that write. The fade steps per loop step are
@@ -994,7 +1025,7 @@ void port_set_wram_out(unsigned long frame, const char* path) {
 
 void port_set_wram_at(unsigned long frame, const char* path) {
     if (g_wram_at_n >= WRAM_AT_MAX) {
-        port_fatal("--wram-at: more than 64 hand-overs");
+        port_fatal("--wram-at: more than 2048 hand-overs");
     }
     g_wram_at_frame[g_wram_at_n] = frame;
     g_wram_at_path[g_wram_at_n] = path;

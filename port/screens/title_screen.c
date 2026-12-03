@@ -437,6 +437,20 @@ void title_screen_draw(uint32_t* fb) {
             }
             uint16_t tile = entry & 0x03FFu;
             uint16_t pal = (entry >> 10) & 7u;
+            if (pal != 7u && tile >= 766u && tile < 766u + htiles) {
+                /* one map word of track 2's horizon (planet handler 2, right half, row 0, column
+                   29) is $22FE, its neighbours' $1EFE plus $400: the same tile, palette 0,
+                   priority 1. A tile with no pixel set draws nothing whatever its palette and
+                   priority; any other stops */
+                const uint8_t* t = &hz->tiles[(size_t)(tile - 766u) * 32u];
+                bool empty = true;
+                for (unsigned k = 0; k < 32u; ++k) {
+                    empty = empty && t[k] == 0u;
+                }
+                if (empty) {
+                    continue;
+                }
+            }
             if (tile < 766u || tile >= 766u + htiles || pal != 7u) {
                 char msg[96];
                 snprintf(msg, sizeof(msg), "title: unexpected Mode 2 BG1 entry 0x%04X",

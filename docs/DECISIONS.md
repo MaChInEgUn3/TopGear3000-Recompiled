@@ -930,7 +930,8 @@ and checked on the decomp's bench).
   chosen routine entries (`BENCH_MSG_LOG`, `BENCH_PC_MARKS`; local tool `msgs.py`).
   - `autopilot_60k.txt` over 60,000 frames reaches set 3 (frame 7981), set 4 (17461), set 5
     (30188), set 6 (41859) and set 3 again (54200), with set 1 between the races.
-  - Set 7 (the VS race) needs the DSP-4's firmware on this bench, which is not available here.
+  - Set 7 (the VS race) needs the DSP-4's firmware on this bench, which was not available when
+    this was measured (it is now, `input/dsp4.rom`); set 7 is not measured yet.
   - Set 2 is reached by no bench movie; the code that loads it is not located.
 - **What the race messages use** (all five races):
   - the engine flag on every race step, always on voice 6;
@@ -2638,6 +2639,104 @@ the divider 108-114 black (irq_mode1_split's forced blank), the bottom on 115-22
 
 Pin moved from 019ca35: request AM (platform_view_flagged, above), 79 routines renamed (the port
 calls none by its old name), track 17's minimap and other movies. Both suites pass (174).
+
+## The VS race drawn (2026-12-03)
+
+The VS race (four players, vectors `$83:8623` for its load and `$83:9721` for the race, `$0008` =
+`$9777`) is now drawn natively (`race_screen.c`, `race_screen_draw_vs`; map in the local
+`notes/race/VS.md`). Before, it ran with the screen black, and the owner's four-player game stopped
+at its load ("modo 4 player não carrega").
+
+- **The load, recognised in vs_race_load's order** (`assets.c`, `race3_note_upload`; mode 3 of
+  `assets_race()`):
+  - the objects' tiles `$9B:8125` and `$87:8E04`;
+  - the road, the track's maps and tile set (as the one-player race's);
+  - 32 colours from `$8E:8000`;
+  - the HUD map `$9B:8080` and its BG3 tiles `$87:8C10` (tiles `$F4-$14A`), each checked against
+    the unpacked data.
+  - Then per frame:
+    - vs_hud_draw's 64 words, checked against its order (per player: bar, words, count, then the
+      progress strip's word at the address in `$A4`/`$AC`/`$A6`/`$AE`);
+    - the 8 message rows of `$1A` bytes (from `$7E:4E61..` or `$83:A3DD`/`$A3F7`);
+    - the object slots `$1000-$2FFF` from the `$7F` object blocks.
+  - Anything else stops.
+- **Colours.**
+  - `$71-$BF` come from `$7E:6A35` (79 colours) and colour 0 from `$6A33`.
+  - `$C1-$FF` are vs_race_reset's: five rows of 15 colours from `$85:A118`, each row's 16th made
+    of its last byte twice. They are read from the cartridge at draw time; nothing writes them
+    later in the VS race.
+- **The picture.**
+  - The top pair (players 1 and 2) is on rows 4-107, as nmi_vs_full sends it:
+    - sprite table `$1576`/`$1796`, second object table `$1000`;
+    - bands from `$00BE`, streams `$00C8`/`$00CC`.
+  - Rows 108-115 are black: irq_vs_split's forced blank.
+  - The bottom pair (players 3 and 4) is on rows 116-219, as irq_vs_split sends it:
+    - sprite table `$19B6`/`$1BD6`, second object table `$2000`;
+    - bands from `$00C4`, streams `$00CA`/`$00CE` after its first chunk (`$0032`).
+  - BG1 shows the left player on x 0-119 and BG2 the right player on x 136-255. The gap between
+    them is black, BG3 is in front, and the sprites are hidden in the gap.
+  - One BG3 map holds the HUD.
+  - Each layer is drawn from its own scroll table, `($00D0)` and `($00D2)`, latched at the NMI
+    that takes the frame (`$00B8` bit 0). In mode 1's layout the bottom part has 108 rows.
+- **Each layer's own bands.**
+  - bands_merge joins the left player's line list (BG1) and the right player's (BG2), so a band's
+    mask names what it sends:
+    - `$02`: BG1's colours only;
+    - `$0C`: BG2's only;
+    - `$0E`: both;
+    - `$80`: a BG mode byte, on each layer's first band. It is one `$39` when both start on one
+      line; else `$19` or `$29` for the first, then `$39`.
+  - Each layer takes its colours from its own bands, and its tiles are 16x16 from its own first
+    band.
+  - Above that first band, `$21`/`$31` are `$0038`; the bottom's `$31` is the split's first chunk
+    of stream 3 when `$0032` sends one.
+  - The owner's session stopped on a `$82` mask (port 3987): fixed.
+- **Against the bench** (the DSP-4 firmware, the bench's memory handed over at its NMI entries
+  `$83:9721`, local tools `vs_chain.sh` and `vs_chain_hash.sh`):
+  - race1's VS demo before the start: 0 pixels.
+  - With the cars moving (steps 20150-20166 at port 19740-19756): 0 pixels in all 17 frames,
+    covering all four views, the HUD, the gap's markers and the objects.
+  - With different bands in a pair (masks `$82`/`$8C`/`$02`/`$0C`): the memory was handed over at
+    every NMI from step 19700, so the objects' drawings the game sends follow the bench's. Port
+    20258-20280 equal bench 20602-20623, 0 pixels.
+  - A later single hand-over keeps two things from the port's own run (VS memory not handed
+    over): object drawings and the gap's progress-bar rows. The game never clears the bars (they
+    grow row by row, on the bench too).
+- **Listed for the owner's veto** (per-line and split-screen effects, drawn from the game's tables):
+  - the 2x2 split, rows 108-115 black;
+  - each layer's own bands and tile size (8x8 above its first band, 16x16 from it);
+  - the black gap with BG3 in front;
+  - a sprite table per half;
+  - the gap's progress strips, kept as the game writes them by address (as the race HUD's
+    left-over tile).
+- **The owner's question: 1 PLAYER SPLIT's speeds and pacing, measured.** A local movie, split_hold
+  (split_infra's menus, then X held from step 7290), ran on the bench with the firmware and in the
+  port.
+  - **Steps:** the console counts mostly 4 refreshes a step (`$1E9E`: 4 1061 times, 3 403, 5 220);
+    the port counts 4.
+  - **Positions:** both cars match the bench within about 1% at equal times after the press. For
+    example, port 7500 has player 1 at 10584 and player 2 at 23908; bench 8250 has 10883 and
+    23337.
+  - **The two halves:** each changes 30 to 31 times in 60 frames, alternating.
+  - **Conclusion:** the computer's car pulling away at a lower shown speed is the game's own.
+- **Also:** `--wram-at` now takes up to 2048 hand-overs, and `--wram-chain DIR S0 S1 F0` names a
+  bench_nmi_wram.sh folder's steps S0..S1 at frames F0.. in one argument: the test's 919
+  hand-overs passed one by one overran Windows' command line. The temporary upload log is
+  removed.
+- **Tests:**
+  - `game_picture_vs_race` (moving cars, hand-over);
+  - `game_picture_vs_race_bands` (different bands, hand-over every step; local memory files);
+  - `game_tester_vs_race` (the owner's four-player session to 8000);
+  - `game_tester_launch_track2` (below).
+
+## The launch's horizon: an empty tile on palette 0 (2026-12-03)
+
+The owner's session stopped at track 2's launch (planet handler 2, port 32939): "title: unexpected
+Mode 2 BG1 entry 0x22FE". The pieces are the ones the game sent: in the right half, row 0,
+column 29 is `$22FE`, its neighbours' `$1EFE` plus `$400` (tile 766, palette 0, priority 1).
+Tile 766 has no pixel set, so it draws nothing whatever its palette and priority. title_screen.c
+now skips a horizon tile with no pixel set on any palette; any other palette than 7 still stops.
+Test `game_tester_launch_track2`: the session to 33000 with no stop.
 
 ## Decomp 019ca35: the DSP-4 window command's far-off edges (2026-12-02)
 

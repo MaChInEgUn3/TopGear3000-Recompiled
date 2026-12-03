@@ -91,7 +91,7 @@ static void print_usage(const char* prog) {
             "Usage: %s [--selftest] [--check-rom] [--screen NAME] [--frames N] [--press F] "
             "[--movie FILE] [--movie-offset N] [--movie-offset-from FRAME N] [--expect-return] "
             "[--fast] [--shot F PATH] [--shots FIRST LAST EVERY DIR] "
-            "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--compare F PNG] "
+            "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
@@ -166,6 +166,25 @@ int main(int argc, char* argv[]) {
             wram_at_frame = strtoul(argv[++i], NULL, 10);
             wram_at_path = argv[++i];
             port_set_wram_at(wram_at_frame, wram_at_path);  /* repeatable: one per refresh */
+        } else if (strcmp(argv[i], "--wram-chain") == 0 && i + 4 < argc) {
+            /* --wram-at for every step S0..S1 of a bench_nmi_wram.sh folder: DIR/wram_nmi_S.bin
+               at frame F0 + S - S0 (one argument instead of hundreds: Windows' command line) */
+            const char* dir = argv[++i];
+            const unsigned long s0 = strtoul(argv[++i], NULL, 10);
+            const unsigned long s1 = strtoul(argv[++i], NULL, 10);
+            const unsigned long f0 = strtoul(argv[++i], NULL, 10);
+            for (unsigned long s = s0; s <= s1; ++s) {
+                const size_t len = strlen(dir) + 32u;
+                char* path = (char*)malloc(len);
+                if (path == NULL) {
+                    port_fatal("--wram-chain: out of memory");
+                }
+                snprintf(path, len, "%s/wram_nmi_%lu.bin", dir, s);
+                port_set_wram_at(f0 + (s - s0), path);
+                if (s == s0) {
+                    wram_at_path = path;
+                }
+            }
         } else if (strcmp(argv[i], "--compare") == 0 && i + 2 < argc) {
             compare_frame = strtoul(argv[++i], NULL, 10);
             compare_path = argv[++i];

@@ -348,6 +348,62 @@ set_tests_properties(game_picture_two_view PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The VS race (race1.txt's title demo, the four-player split), identical to the original: the
+# bench's memory at its NMI entries ($83:9721) of steps 20150-20166, cars moving (local,
+# notes/movies/vs_nmi2, bench_nmi_wram.sh with the DSP-4 firmware) handed over one a refresh at
+# port frames 19740-19756; every picture equals the bench's, 0 pixels, all four views, the HUD,
+# the gap's markers and the objects. (Handed over later, the gap's progress bars keep a row the
+# port's own run drew: the game never clears them, as on the console.) Frame 19756 = the bench's
+# picture 20168.
+add_test(NAME game_picture_vs_race
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --frames 19757 --wram-chain notes/movies/vs_nmi2 20150 20166 19740 --shot 19756 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_vs_race PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 19756 picture hash 152d15f1e4104881 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The VS race where a pair's two views have different road bands (bands_merge's masks $82/$8C/
+# $02/$0C: one layer's colours only, each layer's tiles 16x16 from its own first band, mode bytes
+# $19/$29 then $39): the bench's memory at every NMI entry of steps 19700-20618 (local,
+# notes/movies/vs_full) handed over at port frames 19360-20278, so the objects' drawings the game
+# sends follow the bench's too; pictures 20258-20280 equal the bench's 20602-20623, 0 pixels.
+# Frame 20278 = the bench's picture 20618.
+add_test(NAME game_picture_vs_race_bands
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --frames 20279 --wram-chain notes/movies/vs_full 19700 20618 19360 --shot 20278 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_vs_race_bands PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 20278 picture hash 195b577f8e163708 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# A tester's session (local, notes/movies/title_22fe.txt, --debug-report inputs, no offset): the
+# championship to track 2's launch, whose horizon (planet handler 2) has one map word $22FE, an
+# empty tile on palette 0 (port 32939): it draws nothing. Runs to 33000 with no stop.
+add_test(NAME game_tester_launch_track2
+  COMMAND tg3000 --movie notes/movies/title_22fe.txt --fast --frames 33000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_tester_launch_track2 PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# A tester's four-player session (local, notes/movies/vs_menu.txt): the menu's VS race, whose
+# pairs' views have different road bands from its first seconds (port 3987); to 8000 with no stop.
+add_test(NAME game_tester_vs_race
+  COMMAND tg3000 --movie notes/movies/vs_menu.txt --fast --frames 8000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_tester_vs_race PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The whole game in the original's order (decomp game_main): boot, title card, intro, options menu.
 add_test(NAME game_main_to_options
   COMMAND tg3000 --fast --frames 3400 --shot 3300 -

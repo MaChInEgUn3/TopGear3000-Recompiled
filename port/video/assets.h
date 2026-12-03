@@ -89,6 +89,11 @@ typedef enum {
     ASSET_RACE_OBJ_DOTS,           /* $99:B3D5 unpacked: objects' tiles $0EE-$0FF (the minimap dots) */
     ASSET_RACE_HUD_MAP_M1,         /* $8F:852E unpacked: mode 1's HUD map, 14 rows sent twice
                                       (mode1_load: $7C00 the top view's, $7DC0 the bottom's) */
+    /* The VS race's load (vs_race_load, notes/race/VS.md), each announced by its source: */
+    ASSET_VS_OBJ_TILES,            /* $9B:8125 unpacked: objects' tiles from video word $0000 */
+    ASSET_VS_OBJ_TILES_B,          /* $87:8E04 unpacked: objects' tiles from video word $0E40 */
+    ASSET_VS_HUD_MAP,              /* $9B:8080 unpacked: the HUD's BG3 map, 28 rows ($7C00) */
+    ASSET_VS_HUD_TILES,            /* $87:8C10 unpacked: the HUD's BG3 tiles $0F4.. ($57A0, 2bpp) */
     ASSET_COUNT
 } asset_id;
 
@@ -351,6 +356,9 @@ const ticker_pieces* assets_ticker(void);
 #define RACE_OBJ_WORDS 0x3000u
 #define RACE_OBJ_WORDS_ONE 0x2000u
 #define RACE_CAR_COLOUR_BYTES 0x001Eu /* colours $F1-$FF (the player's car) */
+#define RACE_VS_TILE_BYTES 0x0570u   /* the VS HUD's 87 2bpp tiles, BG3 $0F4..$14A */
+#define RACE_VS_FIRST_TILE 0x0F4u
+#define RACE_VS_COLOUR_BYTES 0x009Eu /* colours $71..$BF */
 
 typedef struct {
     uint32_t generation;   /* +1 at each race load seen */
@@ -417,6 +425,18 @@ typedef struct {
     uint8_t oam2[RACE_OAM_BYTES];
     bool has_car_colours2; /* player 2's car, colours $F1-$FF from $7E:($02FD) or $93:801E */
     uint8_t car_colours2[RACE_CAR_COLOUR_BYTES];
+    /* The VS race only (mode 3; notes/race/VS.md): its HUD's BG3 map (the unpacked $9B:8080 as
+       sent, then vs_hud_draw's words and message rows, each checked against the cell its order
+       names) and its BG3 tiles from $0F4 (the unpacked $87:8C10 as sent, then the progress
+       strip's words vs_hud_draw writes into them, at the address $00A4/$00AC/$00A6/$00AE names).
+       Colours $71.. as vs_race_track_tail sent them: colours_n bytes. */
+    int vs_noted;          /* the HUD block announced for the next upload (asset id), or 0 */
+    bool vs_has_tiles;
+    uint8_t vs_tiles[RACE_VS_TILE_BYTES];
+    uint16_t vs_map[32 * 32];
+    int vs_word;           /* the next of vs_hud_draw's 64 words (16 a player) */
+    bool vs_has_hud;       /* one whole vs_hud_draw seen */
+    uint32_t colours_n;
 } race_pieces;
 
 /* The race NMI is the vector ($0000 = JML $85:8377). */
@@ -424,6 +444,12 @@ bool assets_race_vector(void);
 /* Mode 1's NMI is ($0000 = JML $85:8AF2): the two-view race (assets_race() then holds its
    pieces, mode 2). */
 bool assets_race_two_view(void);
+/* The VS race's NMI ($83:9721) or its load's ($83:8623) is the vector: assets_race() then holds
+   the VS race's pieces (mode 3). */
+bool assets_race_vs(void);
+/* A word the game writes into video memory (video_write_vram_word): the VS race's HUD words are
+   taken here (true); any other goes on to assets_note_word. */
+bool assets_note_vs_word(uint16_t vram_word, uint16_t value);
 /* Mode 1: the sends that follow are the top view's (0: the NMI's) or the bottom view's (1:
    irq_mode1_split's); frame.c says so around the split. */
 void assets_race_set_view(int view);

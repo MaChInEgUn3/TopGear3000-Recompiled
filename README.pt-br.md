@@ -54,10 +54,10 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 - a abertura (as estrelas, o texto digitado e o zoom), o título, os menus, as opções, as telas de senha e a tela VS;
 - a loja (um e dois jogadores), a tela de parabéns (com o zoom do 1º lugar), os resultados, o campeonato (com o submenu SPEED) e a tela de desclassificação (FAILED TO QUALIFY);
 - a corrida de um jogador (pista, cenário, carros e objetos, HUD, pausa) nas 47 pistas;
-- a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores), idêntica pixel a pixel ao original.
+- a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores), idêntica pixel a pixel ao original;
+- a corrida VS (as quatro telas, os painéis e as barras de progresso), idêntica pixel a pixel ao original.
 
 Ainda não desenhado (roda, mas a tela fica preta):
-- a corrida VS;
 - o final do jogo.
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
@@ -69,7 +69,7 @@ Ainda não há saves, arquivo de configurações (só opções de linha de coman
 | 1 | Esqueleto (CMake, download do SDL3, checagem SHA-1 da ROM, janela vazia, CI) | ✅ Feito |
 | 2 | Camada de plataforma (laço de quadros, controles; [desenho](docs/proposals/video-layer.md)) | ✅ Feito |
 | 3 | Som nativo ([desenho](docs/proposals/sound.md); a música de todos os conjuntos, os efeitos dos menus e o motor, os efeitos e o eco da corrida) | ✅ Feito |
-| 4 | Todas as telas desenhadas nativamente, idênticas pixel a pixel (as de cima; faltam a corrida VS e o final) | ⏳ Em andamento |
+| 4 | Todas as telas desenhadas nativamente, idênticas pixel a pixel (as de cima; falta o final) | ⏳ Em andamento |
 
 ## Nem 1% emulador
 
@@ -90,7 +90,7 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 
 Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
-* As últimas telas desenhadas nativamente: a corrida VS, o final e os créditos
+* As últimas telas desenhadas nativamente: o final e os créditos
 * Saves e um arquivo de configurações
 * Mapeamento configurável de teclado e controle
 * Versões prontas para baixar, para Linux e Windows x86-64
