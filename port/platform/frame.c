@@ -268,8 +268,8 @@ static void run_nmi_dispatch(void) {
             case 0xE175: nmi_target_80E175(); break;
             case 0xD784: nmi_target_80D784(); break;
             /* The game's ending's three scenes (decomp 7bf46c9, ending_run). */
-            case 0xFCAD: nmi_target_80FCAD(); break;
-            case 0xFCCB: nmi_target_80FCCB(); break;
+            case 0xFCAD: assets_ending_note_nmi(); nmi_target_80FCAD(); break;
+            case 0xFCCB: assets_ending_note_nmi(); nmi_target_80FCCB(); break;
             case 0xFCE9: nmi_target_80FCE9(); break;
             case 0xB97B:
                 port_fatal("the two-task screens (championship, shop) are not supported yet");
@@ -571,7 +571,7 @@ static void compare_picture(const char* path, const uint8_t* mask, const char* d
 static void present_frame(bool before_nmi) {
     /* The pre-race screen alone is drawn before the NMI (race_start_screen_note_nmi); the
        others after it. */
-    bool active_credits = !before_nmi && credits_screen_active();
+    bool active_credits = !before_nmi && (credits_screen_active() || ending_screen_active());
     bool active_racestart = !active_credits && (before_nmi || race_start_screen_first_after_nmi());
     bool active_intro = !active_racestart && !active_credits && intro_screen_active();
     bool active_title = !active_racestart && !active_credits && !active_intro && title_screen_active();
@@ -590,7 +590,10 @@ static void present_frame(bool before_nmi) {
                           ? -1
                           : menu_screen_active();
     const char* drawn_name = "none";
-    if (active_credits) {
+    if (active_credits && ending_screen_active()) {
+        ending_screen_draw(g_fb);
+        drawn_name = "ending";
+    } else if (active_credits) {
         credits_screen_draw(g_fb);
         drawn_name = "credits";
     } else if (active_intro) {

@@ -2681,16 +2681,62 @@ Before, the port stopped at their colours ("unknown palette block `$8A:F926`").
   - the last line and the fade-out (bench 9020-9200, all 32 lit frames).
 - **Tests:** `game_picture_credits_fade_in` (port 5430) and `game_picture_credits_text` (6120, then
   on to 9400 with no stop).
-- **Still not drawn:** the ending's scenes before the credits (`$8A:D017`).
-  - On the bench (ending.txt with the firmware) they are lit at steps 26918-27991 and
-    28003-29537: the mothership over the stars, its beam and the typed text, then the platform,
-    the beam's column and the player's ship.
-  - The port runs them black, with no stop, from a test scaffold: `--screen ending` with `--wram`
-    the bench's memory at `$8A:D017` (step 26902, `bench_nmi_wram.sh` at that PC; local
-    `notes/movies/ending_entry`) and ending.txt's presses at `--movie-offset 26902`. Its credits
-    follow at port ~2820 (bench 29724) and are drawn.
-  - The ending's six constant colour blocks are now known palette blocks: `$8A:F586`, `$F546`,
-    `$F646`, `$F5A6`, `$F626` and `$F72A`.
+- The ending's scenes before the credits: next section.
+
+## The ending drawn (2026-12-03)
+
+The game's ending (ending_run, `$8A:D017`) is drawn natively (`port/screens/ending_screen.c`).
+That covers its first picture (NMI `$80:FCAD`: the mothership over the stars, its beam, the typed
+text) and its second (ending_scene1, NMI `$80:FCCB`: the platform, the beam's column, the
+player's ship). Its credits follow (above).
+
+- **The pieces, recognised in the load's order after the ending's 64 KB clear** (`assets.c`,
+  `ending_pieces`), each checked against the unpacked blocks or the cartridge's bytes:
+  - **BG3's tiles:** 240 words at `$0800`, the first 16 bytes of every 32 of `$88:FEC3`.
+  - **The first picture:** its tiles `$8A:DBFF` (`$4000`), its BG1 map `$8A:F662` (`$2000`,
+    7 rows), the beam's tiles `$9F:F422` (`$6000`, tile `$200` on).
+  - **The sprites' tiles:** 81 words at 0 from `$8A:DB47`.
+  - **BG2's map:** cleared, then ending_column_draw's words.
+  - **The second picture:** its tiles `$8A:F1E8`, the ship's sprite tiles `$89:FAA9` (`$1000`),
+    the beam's tiles again, and its BG1 and BG2 maps as new pieces (the `$0026` fills and
+    ending_scene2_setup's words).
+  - **Each frame, as sent:** the text map (`$3000` from `$7F:0000`), colours `$20-$2F` (from
+    `$81:0D00`, rotated after the send), and the sprite table (from `$81:0900`).
+  - **Latched at the NMI's entry** (ending_bg1_scroll's, register-only): BG1's scroll
+    (`$013E` >> 4) and the fixed colour (`$015E`).
+  - The ending's six colour blocks (previous section).
+- **The picture** (the screen table `$8A:DBA7` and the scenes' settings):
+  - **Layout:** BG mode 1 with BG3 in front. The first picture uses 16x16 tiles for BG1; the
+    second (`$39`) for BG1 and BG2.
+  - **Main screen, first picture:** BG1, BG2, BG3 and the sprites; no colour maths (a sprite of
+    palettes 4-7 there stops).
+  - **Second picture:** BG1, BG3 and the sprites on the main screen, BG2 on the sub screen. The
+    backdrop and sprites of palettes 4-7 have the sub screen added (BG2, or the fixed colour where
+    BG2 is clear).
+  - **Tiles left as the 64 KB clear left them** (blank): BG3's tiles 21-`$FF` and past the font.
+    Tiles the first picture's block left in the second, BG1's map past its fill, more than 32
+    sprites on a line, and sprite tiles past those sent all stop.
+- **Listed for the owner's veto:** the colour maths (the beam added to the backdrop and the ship,
+  the fixed colour), mode 1's priorities with BG3 in front, and the per-frame colour rotation
+  taken as sent.
+- **Against the bench** (ending.txt with the firmware, from the scaffold below):
+  - The bench's pictures are lit at steps 26918-27991 and 28003-29537.
+  - **The port's own run:** the first picture matches 0 pixels at lag 26917 through step 27618.
+    Then the text starts 3 frames early in the port: the typing runs in the ending's loop, and the
+    console loses loop turns to its CPU time, the race's pacing class. The second picture's stars
+    then differ by about 135 pixels.
+  - **With the bench's memory handed over at every NMI entry (`$80:8807`)** (local
+    `notes/movies/ending_nmi`, `ending_chain.sh`), every picture inside the chain equals the
+    bench's, 0 pixels: the first picture at steps 27693-27740, all 46 frames; the second at
+    28195-28245, all 51.
+- **The scaffold:** `--screen ending` with the bench's memory at `$8A:D017` (step 26902) and
+  ending.txt's presses at `--movie-offset 26917`; the console's load is 15 frames longer. It proves
+  the drawing, not that a player's own last race reaches the ending in the port: the last race
+  still parts from the bench's (an earlier section).
+- **Not measured:** the third part (ending_scene2, NMI `$80:FCE9`, the hard level's) never ran on
+  the bench. It is not drawn: left black, marked not drawn.
+- **Tests:** `game_picture_ending_first` (port 813), `game_picture_ending_second` (1313),
+  `game_ending_runs_to_credits` (3600, the credits drawn).
 
 ## The results screen only under the game's own NMI; the split's units (2026-12-03)
 

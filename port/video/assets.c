@@ -35,6 +35,8 @@ typedef struct {
     uint32_t generation;
 } asset_entry;
 
+static ending_pieces g_ending; /* the game's ending's pieces (assets_ending, below) */
+
 static asset_entry g_assets[ASSET_COUNT] = {
     [ASSET_MENU_BG_DRAWINGS] = {"MENU_BG_DRAWINGS", 0x96EE52u, ASSET_KIND_TILES_8BPP, ROLE_BG_DRAWINGS, 0, NULL, 0, 0, 0},
     [ASSET_MENU_BG_ARRANGEMENT] = {"MENU_BG_ARRANGEMENT", 0x85FA8Bu, ASSET_KIND_MAP_16, ROLE_BG_ARRANGEMENT, 0, NULL, 0, 0, 0},
@@ -112,6 +114,11 @@ static asset_entry g_assets[ASSET_COUNT] = {
     [ASSET_VS_HUD_TILES] = {"VS_HUD_TILES", 0x878C10u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_CREDITS_BG1_TILES] = {"CREDITS_BG1_TILES", 0x94C36Au, ASSET_KIND_TILES_8BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
     [ASSET_CREDITS_BG1_MAP] = {"CREDITS_BG1_MAP", 0x87F367u, ASSET_KIND_MAP_16, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_ENDING_TILES_A] = {"ENDING_TILES_A", 0x8ADBFFu, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_ENDING_MAP_A] = {"ENDING_MAP_A", 0x8AF662u, ASSET_KIND_MAP_16, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_ENDING_BEAM] = {"ENDING_BEAM", 0x9FF422u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_ENDING_TILES_B] = {"ENDING_TILES_B", 0x8AF1E8u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
+    [ASSET_ENDING_OBJ_B] = {"ENDING_OBJ_B", 0x89FAA9u, ASSET_KIND_TILES_4BPP, ROLE_NONE, 0, NULL, 0, 0, 0},
 };
 
 /* The race's roadside objects' and cars' drawings (track_setup_load, $82:A7F9): each object kind
@@ -662,6 +669,14 @@ static void race_fatal(const char* what, unsigned v);
 static int g_race_view; /* mode 1: 0 the top view's sends, 1 the bottom view's (the split's) */
 
 void assets_note_oam(uint32_t src, uint32_t size) {
+    if (g_ending.scene != 0) {
+        if (src != 0x810900u || size != 0x220u) {
+            port_fatal("ending: a sprite table not from $81:0900 (not measured)");
+        }
+        memcpy(g_ending.oam, &g_ram[0x0900u], 0x220u);
+        g_ending.has_oam = true;
+        return;
+    }
     /* The VS race: the top pair's table as its NMI sends it ($81:1576 or $81:1796 by $00B4), the
        bottom pair's as irq_vs_split does ($81:19B6 or $81:1BD6 by $00B6). */
     if (assets_race_vs() && g_race.mode == 3 && assets_race_loaded() && size == RACE_OAM_BYTES) {
@@ -810,6 +825,111 @@ static bool shop_note_source(uint32_t rom) {
 
 static credits_pieces g_credits;
 
+const ending_pieces* assets_ending(void) {
+    return &g_ending;
+}
+
+void assets_ending_note_nmi(void) {
+    if (g_ending.scene == 0) {
+        return;
+    }
+    g_ending.bg1_hofs = (uint16_t)(rd16(0x013Eu) >> 4);
+    g_ending.fixed = (uint8_t)(rd8(0x015Eu) & 0x1Fu);
+    g_ending.latched = true;
+}
+
+/* An upload the ending's note announced (its block from $7F to its place, its bytes the block's),
+   and each frame's text map from $7F:0000 to $3000. */
+static void ending_note_upload(uint16_t vram_word, uint32_t src, uint32_t size) {
+    const int id = g_ending.noted;
+    g_ending.noted = 0;
+    if (g_ending.scene != 0 && id == 0 && vram_word == 0x3000u && src == 0x7F0000u && size == 0x800u) {
+        memcpy(g_ending.text_map, &g_ram[0x10000u], 0x800u);
+        g_ending.has_text = true;
+        return;
+    }
+    if (id == 0) {
+        return;
+    }
+    const uint16_t want = id == ASSET_ENDING_TILES_A || id == ASSET_ENDING_TILES_B ? 0x4000u
+                        : id == ASSET_ENDING_MAP_A ? 0x2000u
+                        : id == ASSET_ENDING_BEAM ? 0x6000u : 0x1000u;
+    const asset_entry* e = &g_assets[id];
+    if (vram_word != want || src != 0x7F0000u || size != e->size
+        || fnv1a_32(&g_ram[0x10000u], size) != e->hash) {
+        port_fatal("ending: a block's upload not as measured (ending_run, ending_scene1)");
+    }
+    if (id == ASSET_ENDING_TILES_A) {
+        g_ending.tiles_a = true;
+    } else if (id == ASSET_ENDING_MAP_A) {
+        memcpy(g_ending.bg1_map, e->data, size);
+        g_ending.map_a = true;
+    } else if (id == ASSET_ENDING_BEAM) {
+        g_ending.beam = true;
+    } else if (id == ASSET_ENDING_TILES_B) {
+        g_ending.tiles_b = true;
+    } else {
+        g_ending.obj_b = true;
+    }
+}
+
+bool assets_note_ending_word(uint16_t vram_word, uint16_t value) {
+    /* BG3's tiles, right after the ending's clear: $88:FEC3's first 16 bytes of every 32 */
+    if (g_ending.armed && g_ending.scene == 0 && g_ending.font_words < 240u
+        && vram_word == 0x0800u + g_ending.font_words) {
+        const asset_entry* f = &g_assets[ASSET_MENU_TEXT_A];
+        const unsigned k = g_ending.font_words;
+        const size_t at = (size_t)(k / 8u) * 32u + (size_t)(k % 8u) * 2u;
+        if (f->data != NULL && at + 1u < f->size && value == (uint16_t)(f->data[at] | (f->data[at + 1u] << 8))) {
+            ++g_ending.font_words;
+            return true;
+        }
+        g_ending.armed = false;
+        g_ending.font_words = 0;
+        return false;
+    }
+    if (g_ending.scene == 0) {
+        return false;
+    }
+    /* the sprites' tiles: 81 words at 0 from $8A:DB47 (after the first picture's blocks) */
+    if (g_ending.scene == 1 && g_ending.beam && g_ending.obj_words < 81u && vram_word == g_ending.obj_words) {
+        if (value != bus_rd16(0x8ADB47u + 2u * g_ending.obj_words)) {
+            port_fatal("ending: the sprites' tiles not as measured ($8A:DB47)");
+        }
+        ++g_ending.obj_words;
+        return true;
+    }
+    if (vram_word >= 0x2800u && vram_word < 0x2C00u) {
+        if (g_ending.scene == 1 && g_ending.bg2_clear < 0x400u) {
+            if (vram_word != 0x2800u + g_ending.bg2_clear || value != 0u) {
+                port_fatal("ending: BG2's map not cleared as measured");
+            }
+            ++g_ending.bg2_clear;
+            return true;
+        }
+        if (g_ending.scene == 2 && g_ending.bg2_fill < 0x400u) {
+            if (vram_word != 0x2800u + g_ending.bg2_fill || value != 0x0026u) {
+                port_fatal("ending: the second picture's BG2 fill not as measured");
+            }
+            ++g_ending.bg2_fill;
+        }
+        g_ending.bg2_map[vram_word - 0x2800u] = value;
+        return true;
+    }
+    if (g_ending.scene == 2 && vram_word >= 0x2000u && vram_word < 0x2200u) {
+        if (g_ending.bg1_fill < 0x200u) {
+            if (vram_word != 0x2000u + g_ending.bg1_fill || value != 0x0026u) {
+                port_fatal("ending: the second picture's BG1 fill not as measured");
+            }
+            ++g_ending.bg1_fill;
+        }
+        g_ending.bg1_map[vram_word - 0x2000u] = value;
+        return true;
+    }
+    port_fatal("ending: a word written outside the measured places");
+    return false;
+}
+
 const credits_pieces* assets_credits(void) {
     return &g_credits;
 }
@@ -868,6 +988,28 @@ bool assets_note_credits_word(uint16_t vram_word, uint16_t value) {
 }
 
 void assets_note_source(uint32_t rom) {
+    /* The ending's blocks, in ending_run's and ending_scene1's order */
+    if (rom == 0x8ADBFFu && g_ending.armed && g_ending.font_words == 240u && g_ending.scene == 0) {
+        g_ending.scene = 1;
+        g_ending.noted = ASSET_ENDING_TILES_A;
+    } else if (rom == 0x8AF662u && g_ending.scene == 1 && g_ending.tiles_a && !g_ending.map_a) {
+        g_ending.noted = ASSET_ENDING_MAP_A;
+    } else if (rom == 0x9FF422u && g_ending.scene == 1 && g_ending.map_a && !g_ending.beam) {
+        g_ending.noted = ASSET_ENDING_BEAM;
+    } else if (rom == 0x8AF1E8u && g_ending.scene == 1 && g_ending.obj_words == 81u) {
+        /* the second picture: its maps are new pieces (fills and words follow) */
+        g_ending.scene = 2;
+        memset(g_ending.bg1_map, 0, sizeof(g_ending.bg1_map));
+        memset(g_ending.bg2_map, 0, sizeof(g_ending.bg2_map));
+        g_ending.noted = ASSET_ENDING_TILES_B;
+    } else if (rom == 0x89FAA9u && g_ending.scene == 2 && g_ending.tiles_b && !g_ending.obj_b) {
+        g_ending.noted = ASSET_ENDING_OBJ_B;
+    } else if (rom == 0x9FF422u && g_ending.scene == 2 && g_ending.obj_b) {
+        g_ending.noted = ASSET_ENDING_BEAM;
+    } else if (g_ending.scene != 0) {
+        /* another load (the credits' $94:C36A follows a clear): the ending's pieces go */
+        memset(&g_ending, 0, sizeof(g_ending));
+    }
     /* The credits' load, in ending_credits' order after its 64 KB clear */
     if (rom == 0x94C36Au) {
         memset(&g_credits, 0, sizeof(g_credits));
@@ -2058,6 +2200,7 @@ static bool race3_obj_upload(uint16_t vram_word, uint32_t src, uint32_t size) {
 bool assets_note_upload_at(uint16_t vram_word, uint32_t src, uint32_t size) {
     g_upload_vram_word = vram_word;
     credits_note_upload(vram_word, src, size);
+    ending_note_upload(vram_word, src, size);
     const int vec = race_vec();
     if (vec == 0 || g_race.mode != vec || (vec == 1 && g_race.tile_set == 0)
         || (vec == 2 && !g_race.has_font)) {
@@ -2302,6 +2445,10 @@ static bool race2_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
 }
 
 void assets_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
+    if (g_ending.scene != 0 && index == 0x20u && src == 0x810D00u && size == 0x20u) {
+        memcpy(g_ending.colours20, &g_ram[0x0D00u], 0x20u);
+        g_ending.has_colours = true;
+    }
     {   /* the horizon's colours (palette_load_70: the set's first $20 bytes to colour $70) */
         uint16_t o[3], tile_bytes;
         const uint16_t base = title_horizon_base(o, &tile_bytes);
@@ -2405,6 +2552,8 @@ void assets_clear_loaded(void) {
     memset(&g_ticker, 0, sizeof(g_ticker));
     memset(&g_race, 0, sizeof(g_race));
     memset(&g_credits, 0, sizeof(g_credits));
+    memset(&g_ending, 0, sizeof(g_ending));
+    g_ending.armed = true;
 }
 
 bool assets_ticker_loaded(void) {

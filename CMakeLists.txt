@@ -70,6 +70,7 @@ add_executable(tg3000
   port/screens/menu_screen.c
   port/screens/results_screen.c
   port/screens/credits_screen.c
+  port/screens/ending_screen.c
   port/screens/intro_screen.c
   port/screens/title_screen.c
   port/screens/champ_screen.c
@@ -415,6 +416,43 @@ add_test(NAME game_picture_credits_text
 )
 set_tests_properties(game_picture_credits_text PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 6120 picture hash 172f08058a6e738c brightness 15 drawn credits"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The game's ending (ending_run, $8A:D017), from a test scaffold: --screen ending with the bench's
+# memory at that PC (ending.txt step 26902, with the DSP-4 firmware; local notes/movies/ending_entry)
+# and ending.txt's presses (--movie-offset 26917: the console's load is 15 frames longer). With the
+# bench's memory at its NMI entries ($80:8807) handed over (local notes/movies/ending_nmi), every
+# picture equals the bench's, 0 pixels: the first picture (steps 27690-27740 at port 773-823) and
+# the second (28190-28240 at 1273-1323). Port 813 = bench 27730, 1313 = bench 28230. The third test
+# runs the port's own ending into its credits (drawn at 3600).
+add_test(NAME game_picture_ending_first
+  COMMAND tg3000 --screen ending --wram notes/movies/ending_entry/wram_nmi_26902.bin --movie extern/tg3000-decomp/tools/bench/movies/ending.txt --movie-offset 26917 --fast --frames 814 --wram-chain notes/movies/ending_nmi 27690 27730 773 --shot 813 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_ending_first PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 813 picture hash ef37b4fc7f314f9a brightness 15 drawn ending"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_ending_second
+  COMMAND tg3000 --screen ending --wram notes/movies/ending_entry/wram_nmi_26902.bin --movie extern/tg3000-decomp/tools/bench/movies/ending.txt --movie-offset 26917 --fast --frames 1314 --wram-chain notes/movies/ending_nmi 28190 28230 1273 --shot 1313 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_ending_second PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 1313 picture hash 81e6d55beaab360d brightness 15 drawn ending"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_ending_runs_to_credits
+  COMMAND tg3000 --screen ending --wram notes/movies/ending_entry/wram_nmi_26902.bin --movie extern/tg3000-decomp/tools/bench/movies/ending.txt --movie-offset 26917 --fast --frames 6000 --shot 3600 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_ending_runs_to_credits PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 3600 picture hash bc6428eac21fa272 brightness 15 drawn credits"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

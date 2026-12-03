@@ -61,6 +61,9 @@ void results_screen_draw(uint32_t* fb);
 bool credits_screen_active(void);
 void credits_screen_draw(uint32_t* fb);
 
+bool ending_screen_active(void);
+void ending_screen_draw(uint32_t* fb);
+
 bool intro_screen_active(void);
 void intro_screen_draw(uint32_t* fb);
 

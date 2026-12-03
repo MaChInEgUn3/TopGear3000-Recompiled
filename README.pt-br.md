@@ -56,10 +56,9 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 - a corrida de um jogador (pista, cenário, carros e objetos, HUD, pausa) nas 47 pistas;
 - a corrida em tela dividida (1 PLAYER SPLIT e dois jogadores), idêntica pixel a pixel ao original;
 - a corrida VS (as quatro telas, os painéis e as barras de progresso), idêntica pixel a pixel ao original;
-- os créditos, idênticos pixel a pixel ao original.
+- o final do jogo e os créditos, idênticos pixel a pixel ao original.
 
-Ainda não desenhado (roda, mas a tela fica preta):
-- as cenas do final do jogo, antes dos créditos.
+Ainda não desenhado (roda, mas a tela fica preta): a terceira parte do final, que só aparece no nível difícil e que nenhuma gravação alcançou ainda.
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
 
@@ -70,7 +69,7 @@ Ainda não há saves, arquivo de configurações (só opções de linha de coman
 | 1 | Esqueleto (CMake, download do SDL3, checagem SHA-1 da ROM, janela vazia, CI) | ✅ Feito |
 | 2 | Camada de plataforma (laço de quadros, controles; [desenho](docs/proposals/video-layer.md)) | ✅ Feito |
 | 3 | Som nativo ([desenho](docs/proposals/sound.md); a música de todos os conjuntos, os efeitos dos menus e o motor, os efeitos e o eco da corrida) | ✅ Feito |
-| 4 | Todas as telas desenhadas nativamente, idênticas pixel a pixel (as de cima; faltam as cenas do final) | ⏳ Em andamento |
+| 4 | Todas as telas desenhadas nativamente, idênticas pixel a pixel (as de cima; falta a última parte do final no nível difícil) | ⏳ Em andamento |
 
 ## Nem 1% emulador
 
@@ -91,7 +90,7 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 
 Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
-* As últimas telas desenhadas nativamente: as cenas do final
+* A última parte do final no nível difícil desenhada nativamente
 * Saves e um arquivo de configurações
 * Mapeamento configurável de teclado e controle
 * Versões prontas para baixar, para Linux e Windows x86-64

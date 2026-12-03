@@ -56,10 +56,9 @@ Drawn natively, and checked pixel for pixel against the original:
 - the one-player race (road, scenery, cars and objects, HUD, pause) on all 47 tracks;
 - the split-screen race (1 PLAYER SPLIT and two players), pixel-exact against the original;
 - the VS race (four views, the panels and the progress bars), pixel-exact against the original;
-- the credits, pixel-exact against the original.
+- the game's ending and its credits, pixel-exact against the original.
 
-Not drawn yet (it runs, but the screen stays black):
-- the game's ending scenes before the credits.
+Not drawn yet (it runs, but the screen stays black): the ending's third part, shown only at the hard level, which no recording has reached yet.
 
 Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
 
@@ -70,7 +69,7 @@ No saves, settings file (command-line settings only, see [Settings](#settings)),
 | 1 | Skeleton (CMake, SDL3 fetch, ROM SHA-1 check, empty window, CI) | ✅ Done |
 | 2 | Platform layer (frame loop, input; [design](docs/proposals/video-layer.md)) | ✅ Done |
 | 3 | Native sound ([design](docs/proposals/sound.md); every set's music, the menus' effects, and the race's engine, effects and echo) | ✅ Done |
-| 4 | Every screen drawn natively, pixel-exact (all above; left: the ending's scenes) | ⏳ In progress |
+| 4 | Every screen drawn natively, pixel-exact (all above; left: the hard level's last ending part) | ⏳ In progress |
 
 ## Not Even 1% Emulator
 
@@ -91,7 +90,7 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 
 The items below are **goals, not promises** — none of them are implemented yet:
 
-* The last screens drawn natively: the ending's scenes
+* The hard level's last ending part drawn natively
 * Saves and a settings file
 * Configurable keyboard and controller mapping
 * Prebuilt releases for Linux and Windows x86-64

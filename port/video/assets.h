@@ -96,6 +96,11 @@ typedef enum {
     ASSET_VS_HUD_TILES,            /* $87:8C10 unpacked: the HUD's BG3 tiles $0F4.. ($57A0, 2bpp) */
     ASSET_CREDITS_BG1_TILES,       /* $94:C36A unpacked: the credits' galaxy, 8bpp tiles at VRAM $2000 */
     ASSET_CREDITS_BG1_MAP,         /* $87:F367 unpacked: its map at VRAM $1000 (32x28) */
+    ASSET_ENDING_TILES_A,          /* $8A:DBFF unpacked: the ending's first picture, BG tiles at VRAM $4000 */
+    ASSET_ENDING_MAP_A,            /* $8A:F662 unpacked: its BG1 map, the first 7 rows at $2000 */
+    ASSET_ENDING_BEAM,             /* $9F:F422 unpacked: the beam's tiles at $6000 (tile $200 on) */
+    ASSET_ENDING_TILES_B,          /* $8A:F1E8 unpacked: the second picture's BG tiles at $4000 */
+    ASSET_ENDING_OBJ_B,            /* $89:FAA9 unpacked: the ship's sprite tiles at $1000 */
     ASSET_COUNT
 } asset_id;
 
@@ -466,6 +471,35 @@ typedef struct {
     uint16_t text_map[32 * 32];
 } credits_pieces;
 const credits_pieces* assets_credits(void);
+
+/* The game's ending's two pictures (ending_run, $8A:D017; ending_scene1, $8A:D186), in their load
+   order after the ending's 64 KB clear: BG3's tiles (240 words at $0800, $88:FEC3's first 16 bytes
+   of every 32), the first picture's tiles, BG1 map and beam tiles, the sprites' tiles (81 words at
+   0 from $8A:DB47), BG2's map cleared; the second picture's tiles, the ship's sprite tiles, its BG1
+   and BG2 maps built from fills and words. Each frame's sends as sent: the text map ($3000 from
+   $7F:0000), colours $20-$2F (from $81:0D00), the sprite table (from $81:0900); BG1's scroll and
+   the fixed colour latched at the NMI's entry (ending_bg1_scroll's, register-only). */
+typedef struct {
+    int scene;               /* 0: none; 1 the first picture; 2 the second */
+    int noted;               /* the asset whose upload follows, or 0 */
+    bool armed;              /* after a 64 KB clear: BG3's tiles may follow */
+    unsigned font_words, obj_words, bg2_clear;
+    bool tiles_a, map_a, beam, tiles_b, obj_b;
+    unsigned bg1_fill, bg2_fill;   /* the second picture's fills ($2000 $200 words, $2800 $400) */
+    uint16_t bg1_map[0x400];
+    uint16_t bg2_map[0x400];
+    uint16_t text_map[0x400];
+    bool has_text, has_colours, has_oam;
+    uint8_t colours20[32];
+    uint8_t oam[0x220];
+    uint16_t bg1_hofs;
+    uint8_t fixed;
+    bool latched;
+} ending_pieces;
+const ending_pieces* assets_ending(void);
+bool assets_note_ending_word(uint16_t vram_word, uint16_t value);
+/* At the ending's NMI entry ($80:FCAD, $80:FCCB): BG1's scroll and the fixed colour it sets. */
+void assets_ending_note_nmi(void);
 /* A word the game writes into video memory: the credits' (true) or another's. */
 bool assets_note_credits_word(uint16_t vram_word, uint16_t value);
 /* Mode 1: the sends that follow are the top view's (0: the NMI's) or the bottom view's (1:
