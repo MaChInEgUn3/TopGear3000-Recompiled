@@ -546,7 +546,8 @@ static bool hd_buffer_for(int k, bool texture) {
     return true;
 }
 
-/* The scale to draw the race at now: 1 (the 256x224 picture) outside a player's window. */
+/* The scale to draw the race or a Mode 7 screen at now: 1 (the 256x224 picture) outside a
+   player's window. */
 static int hd_scale_now(void) {
     const int want = settings_current()->internal_scale;
     SDL_FRect dst;

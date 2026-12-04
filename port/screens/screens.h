@@ -104,20 +104,6 @@ static inline void screen_hd_step_next(screen_hd_step* s) {
 bool title_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
 bool intro_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
 bool ticker_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
-/* The repeated picture (every pixel k x k), the start of the three above. */
-static inline void screen_hd_repeat(const uint32_t* fb, uint32_t* hd, int k) {
-    const int W = SCREEN_WIDTH * k;
-    for (int Y = 0; Y < SCREEN_HEIGHT * k; ++Y) {
-        const uint32_t* src = &fb[(Y / k) * SCREEN_WIDTH];
-        uint32_t* out = &hd[(size_t)Y * (size_t)W];
-        for (int x = 0; x < SCREEN_WIDTH; ++x) {
-            const uint32_t c = src[x];
-            for (int j = 0; j < k; ++j) {
-                *out++ = c;
-            }
-        }
-    }
-}
 
 int menu_screen_active(void);
 void menu_screen_draw(int which, uint32_t* fb);
