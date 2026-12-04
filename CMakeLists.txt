@@ -597,8 +597,8 @@ set_tests_properties(game_bonus_helper_prize PROPERTIES
 )
 # Bonus B, a mod (docs/DECISIONS.md, "Bonus B, a mod"), on only with --bonus-b-mod in tests: the
 # same race, whose last lap is counted with no jump or warp active (the line's trace says so),
-# pays as before and the mod writes nothing. No local movie crosses the line with a jump or a warp
-# active (all were scanned), so the paying case has no test yet.
+# pays as before and the mod writes nothing. No local movie the tests use crosses the line with a
+# jump or a warp active (docs/DECISIONS.md, "Bonus B, a mod"), so the paying case has no test yet.
 add_test(NAME game_bonus_b_mod_no_jump
   COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --bonus-trace --bonus-b-mod
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

@@ -3138,7 +3138,7 @@ drawn from frame 253 to 2806.
   player wrote by hand are not kept).
   - Applied at once (the game never sees them, only the buttons): window scale (1-8), fullscreen,
     the key and controller button of each SNES button. Rebinding is "press a key": Esc cancels,
-    F10 and F12 are refused, and a key whose SDL name does not read back as the same key is
+    F10 and F12 are refused (since then also F1, and F5, F6, F7, F9 for the save states), and a key whose SDL name does not read back as the same key is
     refused (the file could not keep it). The key or button pressed goes to the capture alone:
     ImGui gets the releases (so the Enter that started a capture is not left held) and its
     controller navigation is off until the captured button is released (it reads the controller
@@ -3701,7 +3701,7 @@ title. Phase 1.5, still in memory and for the session only:
   **game time**, the session's refresh count when it was saved shown as h:mm:ss at the console's
   60.0988 refreshes a second (the time since the program started, menus included; not the
   race's clock). The slots, the current slot and the labels are savestate.c's, which a load does
-  not touch. About 3.3 MB a used slot (3,565,472 bytes of globals, the 128 KB task-2 stack
+  not touch. About 3.7 MB a used slot (3,565,472 bytes of globals, the 128 KB task-2 stack
   included, plus the state heap's 127-203 KB and a few KB of stack).
 - **A notice on the picture** (`overlay_toast`, overlay.cpp): "Saved to slot N", "Loaded slot N",
   "Nothing in slot N", "Cannot save on this screen (save states are off in this build / out of
@@ -3739,6 +3739,9 @@ title. Phase 1.5, still in memory and for the session only:
   there (seen on the small program); a vectored handler now reports faults whose stack pointer is
   in the coroutine's stack (`coro_on_own_stack`), and only those. Seen in the port: the test below
   with the stack left out of the state crashes at the load, and the crash line is printed.
+- **Also run once (not kept as tests):** saved in the ticker (shop_lvl5 8500), loaded at 9300 on
+  another two-task screen: PASS, 800 refreshes; saved in the championship (1050, its picture
+  checked: `drawn champ`), loaded at 1300 in the shop: PASS, 250 refreshes.
 - **Tests:** the four state tests pass: the three of phase 1 (`game_state_test_load_in_shop` still
   prints "loading on a two-task screen: its second task ended") and **`game_state_test_save_in_shop`**
   (shop_lvl5: saved at 1300 on the shop's two-task screen, loaded at 9100 in the race after it;
@@ -3820,5 +3823,11 @@ with a jump or a warp active** (all `jump 0 warp 0`). The movies that buy the JU
 (shop_buy_jump, shop_leave_jump, shop_buy_warp) end in the shop. So the paying case has no test:
   `game_bonus_b_mod_no_jump`: shop_lvl5 with `--bonus-b-mod`, its first race's last lap counted
   with neither (jump 0 warp 0): paid 170000 = predicted, bits `0009`, and no award line.
-- **Not checked:** the paying case in a run (no movie crosses the line with a jump or a warp), the
-  two-player race, the "refresh before" leniency on a real warp's end.
+- **The write path, checked once with a temporary build (not kept)** whose condition was forced
+  true: shop_lvl5 with `--bonus-b-mod`, the mod set bit 1 at the refresh of the line (8096, bits
+  `0008` -> `000B`), the race left with `000B` (8368) and the game paid it: `paid frame 9197 player 1
+  place 1 bits 000B predicted 220000 paid 220000` (170000 + 50000; the results screen, showing one
+  more bonus, paid 160 refreshes later than without). The local movies the tests do not use
+  (tester sessions and probes, run with the offset their header names, else 150): SCAN2_PLACEHOLDER
+- **Not checked:** the paying case with a real jump or warp (no movie has one), the two-player
+  race, the "refresh before" leniency on a real warp's end.

@@ -270,7 +270,7 @@ its own calls, copied between two frames. Nothing is emulated (docs/DECISIONS.md
 (in-session)" and "Save states, phase 1.5"). Every screen can be saved, the championship, the shop
 and the ticker included. For now:
 
-* the states live in memory only (about 3.3 MB each): they are gone when the game quits (no save
+* the states live in memory only (about 3.7 MB each): they are gone when the game quits (no save
   file yet);
 * a notice on the picture says what happened ("Saved to slot 3", "Loaded slot 3", "Nothing in slot
   3", "Slot 4: Race, 0:12:34"), also in fullscreen with the bar hidden; the menu's **Save states**

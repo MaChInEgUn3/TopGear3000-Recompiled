@@ -270,7 +270,7 @@ está nas suas próprias chamadas, copiados entre dois quadros. Nada é emulado 
 "Save states (in-session)" e "Save states, phase 1.5"). Toda tela pode ser salva, inclusive o
 campeonato, a loja e o ticker. Por enquanto:
 
-* os estados ficam só na memória (uns 3,3 MB cada): somem quando o jogo fecha (ainda não há
+* os estados ficam só na memória (uns 3,7 MB cada): somem quando o jogo fecha (ainda não há
   arquivo de save);
 * um aviso na imagem diz o que aconteceu ("Saved to slot 3", "Loaded slot 3", "Nothing in slot 3",
   "Slot 4: Race, 0:12:34"), também em tela cheia com a barra escondida; a seção **Save states** do
