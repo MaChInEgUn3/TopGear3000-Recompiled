@@ -259,7 +259,7 @@ the game's C code is in its own calls, copied between two frames. Nothing is emu
 (docs/DECISIONS.md, "Save states (in-session)"). For now:
 
 * the state lives in memory only: it is gone when the game quits (no save file yet);
-* no save on the championship and shop screens (the game runs two tasks there); F9 works there;
+* no save on the championship, shop and ticker screens (the game runs two tasks there); F9 works there;
 * the window's title says "state saved (F5)" or "state loaded (F9)" for two seconds (not seen in
   fullscreen); with `--debug-report` each one is a line in `inputs.txt` (a session with loads
   cannot be replayed);

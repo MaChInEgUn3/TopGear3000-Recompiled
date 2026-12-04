@@ -262,7 +262,8 @@ o ponto em que o código C do jogo está nas suas próprias chamadas, copiados e
 é emulado (docs/DECISIONS.md, "Save states (in-session)"). Por enquanto:
 
 * o estado fica só na memória: some quando o jogo fecha (ainda não há arquivo de save);
-* não dá para salvar nas telas do campeonato e da loja (lá o jogo roda duas tarefas); F9 funciona;
+* não dá para salvar nas telas do campeonato, da loja e do ticker (lá o jogo roda duas tarefas); F9
+  funciona;
 * o título da janela mostra "state saved (F5)" ou "state loaded (F9)" por dois segundos (não
   aparece em tela cheia); com `--debug-report` cada um vira uma linha em `inputs.txt` (uma sessão
   com carregamentos não pode ser repetida);

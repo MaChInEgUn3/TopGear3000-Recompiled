@@ -1241,7 +1241,7 @@ void platform_wait_vblank(void) {
 
 /* Save states (savestate.h; docs/DECISIONS.md, "Save states (in-session)"): the one save point,
    the top of a refresh, the game's code waiting for its frame. F5/F9 (poll_events) or
-   --state-test ask; the request is taken here. On the two-task screens (championship, shop) a
+   --state-test ask; the request is taken here. On the two-task screens (championship, shop, ticker) a
    save is refused (task 2 runs on a second thread, whose stack is not saved); a load there ends
    task 2 first (a saved state never has it). savestate_save returns a second time when a load
    jumps back to it: the refresh then goes on from the saved state. */

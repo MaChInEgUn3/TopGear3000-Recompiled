@@ -3515,9 +3515,10 @@ Nothing of the SNES is modelled: what is copied is the port's process memory tha
   KB, the screens' picture buffers, `g_ram`, the mixer's echo line ...), and of those objects
   only the `PORT_UNSAVED` variables outside. At start `savestate_init` checks that `g_ram` is in
   them, else save states stay off.
-- **The rule for new code:** a new source file is not saved unless both scripts list it (so new
-  presentation files, e.g. a GPU renderer's `port/video/gpu_present.c`, stay out on their own; a new
-  game-state module must be added). A new variable in a saved module (frame.c above all) that holds
+- **The rule for new code:** `port/screens/*` and `port/sound/*` are saved by wildcard, so a new
+  file there is saved; anywhere else (`port/video`, `port/platform`) a new file is not saved unless
+  both scripts list it (so a GPU renderer's `port/video/gpu_present.c` stays out on its own; a new
+  game-state module there must be added). A new variable in a saved module (frame.c above all) that holds
   an SDL or GPU handle (device, texture, shader, render state), a presentation buffer, a setting or
   anything the pacing or the window owns must be `PORT_UNSAVED`, or a load brings back a stale handle.
 - **The state heap**: an 8 MB arena in `savestate.c` (first fit), for the blocks the saved modules
@@ -3549,7 +3550,7 @@ Nothing of the SNES is modelled: what is copied is the port's process memory tha
 deep in recursive calls, a load from another depth, a C library `longjmp` across the restored
 frames afterwards), then in the port.
 
-**Two-task screens (the championship, the shop):** task 2 is its own SDL thread (another stack), not
+**Two-task screens (the championship, the shop, the ticker after a race):** task 2 is its own SDL thread (another stack), not
 saved: F5 is refused there ("no save on this screen (two tasks)"); F9 there first ends task 2 (a
 saved state never has one) and loads. To save there later: run task 2 on a stack the port owns,
 saved with the state (a context made once).
@@ -3563,7 +3564,9 @@ without save states): `game_state_test_race` (pause_hold, 8500 -> 8800, a race),
 `game_state_test_race_to_race` (shop_lvl5, 8000 -> 11800: the first race's end, the ticker, the
 results, the pre-race screen, the shop, the next race's start: the sound sets, the assets and the
 decomp's state change in between), `game_state_test_load_in_shop` (shop_lvl5, 1150 -> 1300: a load
-on the shop's screen, task 2 ended first). All pass. **The test can fail** (temporary builds, not
+on the shop's screen, task 2 ended first). All pass. Also run once (temporary scripted requests,
+not kept): save, load, load again from the same slot, save again after the load, load: the picture
+at a later frame was the same on all four passes. **The test can fail** (temporary builds, not
 kept): without `port/sound` in the sections, 300 of 300 frames differ (sound); without the decomp's
 library, 4 of 1050 frames over a race's end differ (game memory); without the heap written back,
 FATAL "a song uses a command the game's songs never use" at the next sound set. Without
