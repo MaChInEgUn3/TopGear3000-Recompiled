@@ -132,6 +132,10 @@ add_executable(tg3000
   port/platform/cheats.c
   port/platform/crash.c
   port/platform/game_codes.c
+  port/platform/game_names.c
+  port/platform/password_vault.c
+  port/platform/track_records.c
+  port/platform/speed_units.c
   port/video/present_filter.c
   port/video/gpu_present.c
   port/platform/frame.c
@@ -590,6 +594,39 @@ add_test(NAME game_bonus_helper_prize
 )
 set_tests_properties(game_bonus_helper_prize PROPERTIES
   PASS_REGULAR_EXPRESSION "bonus: paid frame 9037 player 1 place 1 bits 0009 predicted 170000 paid 170000"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The password vault (docs/DECISIONS.md, "The password vault"): a tester's session (local
+# shop_2ae0.txt) wins MERAK's three races on the hard level; the game then shows the password for
+# ZOSMAR's first track (HAAHE, $0444 = 3), the one --password-trace prints (the picture of port
+# frame 34060 shows these letters). Then the same display from the original's saved memory.
+add_test(NAME game_password_vault_session
+  COMMAND tg3000 --movie notes/movies/shop_2ae0.txt --fast --frames 34000 --password-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_vault_session PROPERTIES
+  PASS_REGULAR_EXPRESSION "password: shown frame 33979 \"CSY9 LFR1 ZH19 B6RZ L26\" track 3 system 1 money 176000 difficulty 2"
+)
+add_test(NAME game_password_vault_wram
+  COMMAND tg3000 --wram notes/pw/wram_before_pw.bin --screen password_show --frames 140 --password-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_vault_wram PROPERTIES
+  PASS_REGULAR_EXPRESSION "password: shown frame 35 \"CSY9 LFR1 MH[?]J B6R1 V16\" track 3 system 1 money 380000 difficulty 1"
+)
+# Track records (docs/DECISIONS.md, "Track records"): shop_lvl5.txt's first race (MISK, 4 laps),
+# timed by the game's clock at each lap; the race's time is the HUD's own (1'39"84 on the
+# pictures of port frames 8107-8120), and the laps add up to it from the start line (0:05.14).
+add_test(NAME game_track_records_race
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 8200 --records-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_track_records_race PROPERTIES
+  PASS_REGULAR_EXPRESSION "records: start line frame 2269 clock 0:05.14\nrecords: lap frame 3839 lap 1 time 0:26.16 best\nrecords: lap frame 5522 lap 2 time 0:25.64 best\nrecords: lap frame 6876 lap 3 time 0:22.56 best\nrecords: lap frame 8096 lap 4 time 0:20.34 best\nrecords: finish frame 8096 race 1:39.84 best"
+)
+set_tests_properties(game_password_vault_session game_password_vault_wram game_track_records_race PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

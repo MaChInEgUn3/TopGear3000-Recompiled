@@ -23,6 +23,8 @@
      them;
    - split_smooth and race_refreshes change the game's pacing: they are written to tg3000.ini and
      take effect at the next start, so a session's replay stays exact;
+   - game memory is written only at overlay_sync: the cheats (cheats.h) and the speed units
+     (speed_units.h); the passwords and the records sections only read what their modules keep;
    - each change is saved to tg3000.ini and noted in the debug report ("# menu: ... at frame N"). */
 
 #include "overlay.h"
@@ -32,6 +34,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include <float.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -42,9 +45,14 @@ extern "C" {
 #include "cheats.h"
 #include "game_codes.h"
 #include "gpu_present.h"
+#include "game_names.h"
+#include "mixer.h"
+#include "password_vault.h"
 #include "port.h"
 #include "present_filter.h"
 #include "settings.h"
+#include "speed_units.h"
+#include "track_records.h"
 }
 
 #ifndef TG3000_VERSION
@@ -222,8 +230,12 @@ const char* const k_button_label[SETTINGS_BUTTONS] = {
 };
 
 enum Capture { CAPTURE_NONE, CAPTURE_KEY, CAPTURE_PAD };
-enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_BONUS, TAB_CODES, TAB_CHEATS, TAB_ABOUT, TAB_COUNT };
-const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Bonus", "Codes", "Cheats", "About"};
+enum Tab {
+    TAB_VIDEO, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_BONUS, TAB_RECORDS, TAB_PASSWORDS, TAB_CODES, TAB_CHEATS,
+    TAB_ABOUT, TAB_COUNT
+};
+const char* const k_tab_label[TAB_COUNT] = {"Video",     "Game",  "Sound",  "Controls", "Bonus",
+                                            "Records",   "Passwords", "Codes", "Cheats", "About"};
 
 /* Queued notes for the debug report (one line each). */
 const int k_notes_max = 32;
@@ -261,6 +273,9 @@ struct State {
        is off (it polls the controller itself and would take the same press as "activate") */
     int pad_release_wait = -1;
     char status[128] = {};
+    /* the sound (mixer.h): the window in front, and the volumes to tell the mixer at overlay_sync */
+    bool focused = true;
+    bool sound_dirty = true;
 };
 
 State g;
@@ -648,6 +663,9 @@ void drop_shadow() {
 /* The padding of the dropdown opened next: 3 units at the sides, 4 above the first row. */
 void push_drop_padding() {
     const float f = ImGui::GetFontSize();
+    /* never taller than the window below the bar: a long dropdown in a small window scrolls */
+    const float room = ImGui::GetIO().DisplaySize.y - 2.0f * f - 2.0f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, room > 4.0f * f ? room : 4.0f * f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(3.0f * g_u), roundf(4.0f * g_u) + f * 0.5f));
 }
 
@@ -742,6 +760,12 @@ void menu_game() {
     }
     if (drop_item("How the secret bonuses work...")) {
         open_panel(TAB_BONUS);
+    }
+    if (drop_item("Passwords...")) {
+        open_panel(TAB_PASSWORDS);
+    }
+    if (drop_item("Track records...")) {
+        open_panel(TAB_RECORDS);
     }
     drop_separator();
     drop_note("Next start (saved now):");
@@ -1329,6 +1353,14 @@ void page_game() {
         g.edit.bonus_helper = !g.edit.bonus_helper;
         changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
     }
+    static const char* const k_units_label[SPEED_UNITS_COUNT] = {"Game's choice", "KPH both", "MPH both"};
+    if (const int d = setting_row("units", "Speed units",
+                                  "In the race, both players' speed in the same units. The game's choice: each "
+                                  "player's own SPEED (the split race's second view stays MPH). Set from the next race",
+                                  k_units_label[g.edit.speed_units])) {
+        g.edit.speed_units = wrap_step(g.edit.speed_units, d, SPEED_UNITS_COUNT);
+        changed("speed_units=%s", speed_units_names[g.edit.speed_units]);
+    }
     heading("Next start");
     if (setting_row("ss", "Split race", "Smoother: each half redrawn about twice as often",
                     g.edit.split_smooth ? "Smoother" : "Original")) {
@@ -1438,6 +1470,110 @@ void page_controls() {
     }
     if (setting_row("rp", "Controller", "Every button as it was", "Reset")) {
         reset_pad();
+    }
+}
+
+void page_sound() {
+    char value[32];
+    heading("Volume");
+    snprintf(value, sizeof value, "%d%%", g.edit.music_volume);
+    if (const int d = setting_row("music", "Music", "The songs", value)) {
+        g.edit.music_volume = 10 * wrap_step(g.edit.music_volume / 10, d, 11);
+        changed("music=%d", g.edit.music_volume);
+    }
+    snprintf(value, sizeof value, "%d%%", g.edit.effects_volume);
+    if (const int d = setting_row("effects", "Sound effects", "The effects, the race's engine included", value)) {
+        g.edit.effects_volume = 10 * wrap_step(g.edit.effects_volume / 10, d, 11);
+        changed("effects=%d", g.edit.effects_volume);
+    }
+    heading("Window");
+    if (setting_row("mute", "Mute in the background", "No sound while the window is not in front",
+                    g.edit.mute_unfocused ? "On" : "Off")) {
+        g.edit.mute_unfocused = !g.edit.mute_unfocused;
+        changed("mute_unfocused=%s", g.edit.mute_unfocused ? "true" : "false");
+    }
+    para("Applied at once and saved to tg3000.ini. 100% is the game's own mix.");
+}
+
+void page_records() {
+    char line[160];
+    char a[24];
+    char b[24];
+    track_race_now r;
+    if (track_records_race(&r)) {
+        char name[40];
+        game_track_name(r.track, name, sizeof name);
+        heading("This race");
+        track_records_time_text(r.clock_cs, a, sizeof a);
+        snprintf(line, sizeof line, "%u laps, %s", r.laps_total, track_records_pacing_name(r.pacing));
+        info_row(name[0] != '\0' ? name : "Track", k_text, a, line);
+        const track_record* best = track_records_get(r.track, r.pacing);
+        for (int i = 0; i < r.laps_timed && i < RECORD_LAPS_MAX; ++i) {
+            char label[24];
+            snprintf(label, sizeof label, "Lap %d", i + 1);
+            track_records_time_text(r.lap_cs[i], a, sizeof a);
+            info_row(label, r.lap_cs[i] == best->lap_cs ? k_yellow : k_text, a, nullptr);
+        }
+        if (r.finished) {
+            track_records_time_text(r.race_cs, a, sizeof a);
+            info_row("Race", r.race_cs == best->race_cs ? k_yellow : k_text, a, nullptr);
+        }
+    }
+    const int pacing = track_records_pacing_now();
+    snprintf(line, sizeof line, "Best times (%s)", track_records_pacing_name(pacing));
+    heading(line);
+    int shown = 0;
+    for (unsigned t = 0; t < GAME_TRACKS; ++t) {
+        const track_record* rec = track_records_get(t, pacing);
+        if (rec->lap_cs == 0 && rec->race_cs == 0) {
+            continue;
+        }
+        char name[40];
+        char system[40];
+        game_track_name(t, name, sizeof name);
+        const int sys = game_track_system(t);
+        game_system_name(sys < 0 ? 0xFFu : (unsigned)sys, system, sizeof system);
+        snprintf(a, sizeof a, "-");
+        snprintf(b, sizeof b, "-");
+        if (rec->lap_cs != 0) {
+            track_records_time_text(rec->lap_cs, a, sizeof a);
+        }
+        if (rec->race_cs != 0) {
+            track_records_time_text(rec->race_cs, b, sizeof b);
+        }
+        char figure[56];
+        snprintf(figure, sizeof figure, "lap %s   race %s", a, b);
+        snprintf(line, sizeof line, "%s%s%s", system, rec->race_when[0] != '\0' ? "; race set " : "", rec->race_when);
+        info_row(name, k_green, figure, line);
+        ++shown;
+    }
+    if (shown == 0) {
+        para("No records yet at this pacing. Finish a championship race: each lap and each race is timed by the "
+             "game's own clock.");
+    }
+    para("Player 1's times, by the race clock the game shows. Kept in records.txt next to the program, one table "
+         "for each pacing (the Game section's race pacing and the split race).");
+}
+
+void page_passwords() {
+    para("Every password the game shows (at the end of each system) is kept here, newest first, and in "
+         "passwords.txt next to the program. Click one to copy it; type it on the game's PASSWORD screen to "
+         "continue from there.");
+    const int n = password_vault_count();
+    for (int i = 0; i < n; ++i) {
+        const vault_entry* e = password_vault_entry(i);
+        char id[16];
+        char line[200];
+        snprintf(id, sizeof id, "pw%d", i);
+        snprintf(line, sizeof line, "%s   %s   %s   %s", e->when, e->where, e->money, e->difficulty);
+        if (setting_row(id, e->password, line, "Copy")) {
+            if (SDL_SetClipboardText(e->password)) {
+                snprintf(g.status, sizeof g.status, "password copied");
+            }
+        }
+    }
+    if (n == 0) {
+        para("No password yet: the game shows one when a system's races are done.", k_text);
     }
 }
 
@@ -1565,22 +1701,25 @@ void draw_page(int t) {
     switch (t) {
         case TAB_VIDEO: page_video(); break;
         case TAB_GAME: page_game(); break;
+        case TAB_SOUND: page_sound(); break;
         case TAB_CONTROLS: page_controls(); break;
         case TAB_BONUS: page_bonus(); break;
+        case TAB_RECORDS: page_records(); break;
+        case TAB_PASSWORDS: page_passwords(); break;
         case TAB_CODES: page_codes(); break;
         case TAB_CHEATS: page_cheats(); break;
         default: page_about(); break;
     }
 }
 
-/* The sections' list: a row of 26 units each (down to 20 when they would not all fit), the open
+/* The sections' list: a row of 26 units each (down to 17 when they would not all fit), the open
    one filled in blue. Returns the one clicked, or -1. */
 int draw_sections(bool mark_open) {
     const float u = pu();
     const float f = g_pf;
     int clicked = -1;
     float h = floorf((ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y * TAB_COUNT) / TAB_COUNT);
-    h = h > roundf(26.0f * u) ? roundf(26.0f * u) : (h < roundf(20.0f * u) ? roundf(20.0f * u) : h);
+    h = h > roundf(26.0f * u) ? roundf(26.0f * u) : (h < roundf(f * 1.3f) ? roundf(f * 1.3f) : h);
     for (int t = 0; t < TAB_COUNT; ++t) {
         ImGui::PushID(t);
         const ImVec2 a = ImGui::GetCursorScreenPos();
@@ -1801,6 +1940,8 @@ extern "C" bool overlay_init(SDL_Window* window, SDL_Renderer* renderer) {
     g.renderer = renderer;
     g.edit = *settings_file();
     g.bar = settings_current()->show_menu;
+    g.focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    g.sound_dirty = true;
     g.ready = true;
     /* the menu places the game's picture itself (overlay_game_rect): below the bar, whole scale */
     SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
@@ -1826,6 +1967,10 @@ extern "C" void overlay_shutdown(void) {
 extern "C" bool overlay_event(const SDL_Event* e) {
     if (!g.ready || e->type == SDL_EVENT_QUIT) {
         return false;
+    }
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
+        g.focused = e->type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+        g.sound_dirty = true;
     }
     const bool alt_enter = (e->type == SDL_EVENT_KEY_DOWN)
                            && (e->key.key == SDLK_RETURN || e->key.key == SDLK_KP_ENTER)
@@ -1904,6 +2049,8 @@ extern "C" void overlay_sync(void) {
         note("cheat money +%lu", (unsigned long)g.want_money);
         g.want_money = 0;
     }
+    /* both players' speed units (speed_units.h): the game's bytes, outside a race */
+    speed_units_apply(settings_current()->speed_units);
     if (g.hide_key != SDL_SCANCODE_UNKNOWN) {
         port_input_hide_key(g.hide_key);
         g.hide_key = SDL_SCANCODE_UNKNOWN;
@@ -1926,6 +2073,11 @@ extern "C" void overlay_sync(void) {
         now->picture_filter = g.edit.picture_filter;
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
+        now->speed_units = g.edit.speed_units;
+        now->music_volume = g.edit.music_volume;
+        now->effects_volume = g.edit.effects_volume;
+        now->mute_unfocused = g.edit.mute_unfocused;
+        g.sound_dirty = true;
         g.bar = g.edit.show_menu;
         if (!g.bar && g.paused) {
             set_pause(false);  /* no pause the player cannot see */
@@ -1935,6 +2087,12 @@ extern "C" void overlay_sync(void) {
         } else {
             snprintf(g.status, sizeof g.status, "tg3000.ini could not be written");
         }
+    }
+    if (g.sound_dirty) {
+        g.sound_dirty = false;
+        const port_settings* now = settings_current();
+        mixer_set_volumes((float)now->music_volume / 100.0f, (float)now->effects_volume / 100.0f);
+        mixer_set_device_gain(now->mute_unfocused && !g.focused ? 0.0f : 1.0f);
     }
     const bool engaged = g.popup_open || g.panel || g.paused || g.capture != CAPTURE_NONE;
     if (g.engaged && !engaged) {

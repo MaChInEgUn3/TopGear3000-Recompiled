@@ -22,7 +22,8 @@
   with `--frames` or `--movie` skip it; `settings_file()` is the file's own copy, which the
   menu edits and `settings_save_file` writes), `report.c` (`--debug-report`),
   `overlay.cpp` + `overlay.h` (the in-game menu: a menu bar above the picture, F10 hides it, and
-  a tabbed settings panel, F1; the port's only C++, Dear ImGui behind a tiny C API, with the
+  a settings panel with sections, F1, in the look of the owner's Forbidden Memories port; the
+  port's only C++, Dear ImGui behind a tiny C API, with the
   Roboto font built in; started by main.c only for a player, never with `--frames`, `--movie`,
   `TG3000_HEADLESS` or the dummy video driver; frame.c calls `overlay_event` per event and
   `overlay_sync` once at each refresh's event poll, draws the picture where `overlay_game_rect`
@@ -35,6 +36,12 @@
   thread's stack from `port_run` down to the save point, the top of `refresh` in frame.c;
   `PORT_UNSAVED` marks the variables of saved modules a load leaves alone; `tools/savestate.cmake`
   adds the script after checking the linker; docs/DECISIONS.md, "Save states (in-session)"),
+  the QoL modules that only read game memory (frame.c calls them once a refresh, before the
+  frame code; files only in a player's session, a `--...-trace` print for tests):
+  `password_vault.c` (each password shown, `passwords.txt`), `track_records.c` (the race
+  clock's laps, `records.txt`), `game_names.c` (track and system names from the cartridge),
+  `bonus_helper.c`; and the only ones that write it, from `overlay_sync` alone: `cheats.c`,
+  `speed_units.c` (both players' `$03A7`/`$03D6`),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
@@ -44,7 +51,8 @@
   1)"): `convert_audio.c` (every sound conversion, at load: BRR -> PCM, envelope codes ->
   seconds/levels, pitch values -> Hz, volume scale -> gains), `sequencer.c` (the game's songs
   and effects with named state, one step per game message, calls the mixer), `mixer.c` (our
-  own voices, interpolation, envelope curves, echo delay line and one fixed output headroom; SDL3 audio stream and/or WAV,
+  own voices, interpolation, envelope curves, echo delay line and one fixed output headroom; the
+  player's music and effects volumes per voice, the sequencer telling which is which, 1 = untouched; SDL3 audio stream and/or WAV,
   one game frame at a time from the main thread).
 - `port/video/` — `convert.c` (every format conversion), `assets.c` (named cartridge blocks,
   recognised when the game uploads them; for the race also the track's tile sets and the road's

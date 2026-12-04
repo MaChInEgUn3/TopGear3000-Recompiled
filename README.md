@@ -94,7 +94,8 @@ The items below are **goals, not promises** — none of them are implemented yet
 
 * More quality-of-life options: an experimental 60 pictures a second in races, a higher internal
   resolution, save states kept after the game quits (the ones already in: the smoother split race,
-  the secret-bonus helper, the picture filters and quick save states inside one session, all
+  the secret-bonus helper, the picture filters, quick save states inside one session, the password
+  vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
@@ -134,6 +135,12 @@ picture_filter=sharp
 crt_curvature=false
 renderer=auto
 internal_scale=1
+speed_units=game
+
+[sound]
+music=100
+effects=100
+mute_unfocused=false
 
 [keys]
 up=Up
@@ -180,7 +187,10 @@ select=back
   split screen, VS) and the Mode 7 pictures (the title and its launch, the intro's zoom, the ticker
   and its zoom-in) at that many times the lines and columns, up to the window's own scale: curves,
   the road's edges and its stripes, turned and scaled pictures come out smooth (1, the original, is
-  the default).
+  the default). `speed_units` is the race's speed for both players: `game` (each player's own SPEED
+  choice, the original), `kph` or `mph` (also `--speed-units`).
+* `[sound]`: `music` and `effects` are the volumes, 0 to 100 (the effects include the race's
+  engine); `mute_unfocused` (`true` or `false`) silences the game while its window is not in front.
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), in any case.
 * `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
@@ -238,12 +248,12 @@ menu of the owner's Yu-Gi-Oh! Forbidden Memories port: a flat dark bar, the open
 square dropdowns with check boxes, radio buttons, shortcuts in grey and sub-menus beside them, the
 row under the cursor in blue. **F10** hides and shows the bar (also View > Hide menu bar;
 remembered in `tg3000.ini` as `show_menu`). **F1** opens the settings panel, a framed box over the
-dimmed game: its sections down the left (Video, Game, Controls, Bonus, Codes, Cheats, About) and
-the open one beside them, one setting per row with its value at the right (a check box for on /
-off, else the value between two small arrows; a click, Enter / A, or Left / Right changes it). Its
-text grows with the window, long lines wrap, a long section scrolls, and a narrow window shows the
-sections as a list first; the dropdowns' "... settings" items open it too. **Alt+Enter** switches
-fullscreen at any time.
+dimmed game: its sections down the left (Video, Game, Sound, Controls, Bonus, Records, Passwords,
+Codes, Cheats, About) and the open one beside them, one setting per row with its value at the
+right (a check box for on / off, else the value between two small arrows; a click, Enter / A, or
+Left / Right changes it). Its text grows with the window, long lines wrap, a long section scrolls,
+and a narrow window shows the sections as a list first; the dropdowns' "... settings" items open
+it too. **Alt+Enter** switches fullscreen at any time.
 
 * With only the bar shown, the keyboard and the controller play the game as usual; the bar only
   takes the mouse. While a dropdown or the panel is open (or the game is paused), the keyboard and
@@ -257,12 +267,21 @@ fullscreen at any time.
   next start.
 * **Game:** pause; `split_smooth` and `race_refreshes` (see above). These two change the game's
   pacing, so they are saved and take effect the **next time the game starts**. The experimental
-  `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it).
+  `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it). **Speed units:** both
+  players' speed in KPH or in MPH (the game's own choice is per player, and the split race's second
+  view stays MPH); set from the next race.
+* **Sound:** the music's and the effects' volume (0-100%), and mute while the window is not in
+  front; applied at once.
 * **Controls:** change the key and the controller button for each SNES button: click it, then
   press the new key or button (Esc cancels; F1, F5, F9, F10 and F12 are kept for the port). Applied at
   once. A key already in use moves to the button you took it from. The panel's sections change
   with L1/R1 on a controller or Ctrl+PgUp/PgDn.
 * **Bonus:** the secret bonuses (see below); show or hide them on the bar.
+* **Records:** player 1's best lap and best race on each track, timed by the game's own race clock
+  (this race's laps too); kept in `records.txt` next to the program, one table per race pacing.
+* **Passwords:** every password the game shows (at the end of each system), newest first, with the
+  date, where it continues, the money and the difficulty; click one to copy it. Kept in
+  `passwords.txt` next to the program, so a password is never lost.
 * **Cheats:** the game's own track select (Select in a race) and never failing to qualify, the
   switches its secret codes set, and money; for the session only, and noted in a debug report.
 * **About:** version, licence.

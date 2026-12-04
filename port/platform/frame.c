@@ -18,6 +18,8 @@
 #include "mixer.h"
 #include "overlay.h"
 #include "password.h"
+#include "password_vault.h"
+#include "track_records.h"
 #include "race_frame.h"
 #include "platform.h"
 #include "port.h"
@@ -673,6 +675,8 @@ static void pump_events_and_input(void) {
     if (g_bonus_trace) {
         bonus_helper_trace(g_frame_count);
     }
+    password_vault_frame(g_frame_count);  /* read only (QoL): the passwords shown, */
+    track_records_frame(g_frame_count);   /* the race clock at each lap */
     if (g_wram_out_path != NULL && g_frame_count == g_wram_out_frame) {
         FILE* wf = fopen(g_wram_out_path, "wb");
         if (wf == NULL || fwrite(g_ram, 1, sizeof(g_ram), wf) != sizeof(g_ram)) {

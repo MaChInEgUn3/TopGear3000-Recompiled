@@ -28,6 +28,14 @@ void mixer_cut(int voice);
 /* Silence every voice at once and forget their samples (a new set is about to replace them). */
 void mixer_stop_all(void);
 void mixer_set_master(float gain);
+/* The player's volumes (QoL, the in-game menu's Sound section): each voice is music or an effect
+   (an effect, or the race's engine: the sequencer says which at each step), and each kind is
+   scaled by its own gain before the mix and the echo's send. 1 and 1 (the defaults, and every
+   test) leave the mix exactly as the game plays it. */
+void mixer_set_voice_effect(int voice, bool effect);
+void mixer_set_volumes(float music, float effects);
+/* The audio device's gain only (0: silent while the window is not in front); the WAV is not. */
+void mixer_set_device_gain(float gain);
 /* The echo: the voices that feed it, delayed by `delay_s`, come back at `volume` (not scaled
    by the master gain); `feedback` of the delayed sound goes round again. A new delay starts
    from silence. */

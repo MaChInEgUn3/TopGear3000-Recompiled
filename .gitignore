@@ -27,6 +27,11 @@ build*/tg3000.ini
 # Microsoft's shader compiler (DXC), downloaded by hand for tools/shaders.sh (BUILDING.md); the
 # compiled shaders are in git, so the build never needs it.
 /tools/dxc/
+# The password vault and the track records, written next to the program (QoL): the player's own
+/passwords.txt
+build*/passwords.txt
+/records.txt
+build*/records.txt
 # Build output
 /build*/
 /out/
