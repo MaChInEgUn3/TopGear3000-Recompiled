@@ -89,7 +89,9 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 
 The items below are **goals, not promises** — none of them are implemented yet:
 
-* More quality-of-life options (the first: `--split-smooth`, the split race's halves redrawn about twice as often; the original pacing stays the default)
+* More quality-of-life options: an experimental 60 pictures a second in races, a higher internal
+  resolution, save states (the ones already in: the smoother split race, the secret-bonus helper
+  and the picture filters, all optional, with the original experience the default)
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
 

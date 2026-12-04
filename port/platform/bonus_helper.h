@@ -18,7 +18,9 @@
      starts (track_snap / money_skip_bonus); shown as a fixed rule, it is not a race state.
 
    Values are read from the player's ROM, never written in this code. VS races (4 cars) clear
-   both words and pay no prize: the helper reports no race there. */
+   both words and pay no prize, and the title's demo races ($03DC bit 13) pay nothing: the helper
+   reports no race there. Money picked up on the track during a race (track_object_money, +4000;
+   road.c's item pay-outs) is not a prize and not predicted. */
 
 #ifndef TG3000_BONUS_HELPER_H
 #define TG3000_BONUS_HELPER_H

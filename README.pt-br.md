@@ -89,6 +89,9 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 
 Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
+* Mais opções de conforto: 60 quadros por segundo nas corridas (experimental), resolução interna
+  maior, salvar o estado (as que já existem: a corrida dividida mais suave, o ajudante de bônus
+  secretos e os filtros de imagem, todas opcionais, com a experiência original como padrão)
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 

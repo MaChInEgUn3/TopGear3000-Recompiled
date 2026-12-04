@@ -45,6 +45,7 @@ uint16_t bonus_helper_laps_left(const BonusCar* c) {
 bool bonus_helper_read(BonusStatus* s) {
     memset(s, 0, sizeof *s);
     if (!race_screen_active() || assets_race_vs()) return false;
+    if (rd16(0x03DC) & 0x2000) return false;  /* the title's demo race (timer_0d7e_tick sets bit 13) */
     s->in_race = true;
     s->players = (rd16(0x03DC) & 0x0003) != 0 ? 2 : 1;  /* contact_slot's test: both cars race */
     for (int i = 0; i < 2; i++) {
