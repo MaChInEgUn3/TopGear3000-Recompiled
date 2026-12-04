@@ -133,6 +133,7 @@ add_executable(tg3000
   port/platform/crash.c
   port/platform/game_codes.c
   port/video/present_filter.c
+  port/video/gpu_present.c
   port/platform/frame.c
   port/platform/report.c
   port/platform/settings.c

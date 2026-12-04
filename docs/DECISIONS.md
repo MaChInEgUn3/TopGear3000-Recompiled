@@ -3245,7 +3245,8 @@ so they never reach a filter. Plain SDL renderer calls, no shaders:
 - **crt:** sharp, the picture again bilinear and added at 56/255 (a faint glow), the scanlines at
   150/255, and from k = 3 a 3 x 1 red/green/blue mask multiplied over it.
 Checked by window captures at 3x (offscreen driver, sound off, a temporary probe removed before
-the commit).
+the commit). On the GPU renderer the same four filters are fragment shaders ("The GPU renderer and
+the filters as shaders", below); this file's way stays the classic renderer's.
 
 **Open (2026-12-03):** `game_tester_vs_race` crashed once (SegFault) in a full Windows run with 6
 tests at once; it passed 3 times alone, 16 times as 8 copies at once on Windows, and 96 times as 8
@@ -3557,3 +3558,91 @@ repeated one (nothing to gain); on a turned or scaled one it is the picture at m
   3.4 ms (9.6 ms in a second run: the machine's noise); at 8x the title 13.7 ms, the intro 12.1 ms,
   the ticker 20.6 ms (the race in the same runs: 3.7 ms and 19.1 ms). The colours are taken at
   the picture's brightness once a picture, not per pixel.
+
+## The GPU renderer and the filters as shaders (QoL, 2026-12-04)
+
+**The owner's goal:** the port must run on weak machines, so the graphics card should draw as much
+as it can and the CPU only run the game. The 256x224 CPU picture stays the reference (every test
+reads it) and the fallback. This step: phases 1 and 2 (the renderer, the filters as shaders); the
+road drawn by a shader (phase 3) is not done.
+
+- **The renderer** (`port/video/gpu_present.c`, `[game] renderer` = auto | gpu | classic, default
+  auto, `--renderer`, Video > Renderer, applied at the next start, recorded in the `--debug-report`
+  header as `# renderer: SETTING (in use: ...)`): a player's window asks for SDL's GPU renderer
+  (`SDL_GPU_RENDERER`, saying our shaders come as SPIR-V and DXIL) and makes the four filters'
+  shaders and render states at once. Any failure there (no renderer, no device, a shader or a
+  state refused) destroys it and makes SDL's default renderer, the **classic** one (Direct3D 11 on
+  this PC), exactly as before, with present_filter.c's filters. Tests and headless runs
+  (`TG3000_HEADLESS`, the dummy video driver) are untouched: SDL's software renderer, no GPU driver
+  loaded ("A crash's last words"), so no hash changes. SDL picks the backend: Direct3D 12 first on
+  Windows, then Vulkan (`SDL_GPU_DRIVER` chooses).
+- **The menu** (Dear ImGui's SDL_Renderer backend) works unchanged on the GPU renderer: the custom
+  state is set only around the game's draw (`SDL_SetGPURenderState(renderer, NULL)` right after),
+  so everything else uses SDL's own shaders. Seen: the bar and all seven sections captured on both
+  backends are identical, pixel for pixel, to the classic renderer's (768x760).
+- **The shaders** (`port/video/shaders/present_filters.hlsl`, ours; SDL's sample was read for the
+  API only): one entry point per filter, reading only the finished picture (256x224, or the
+  internal resolution's 256k x 224k) and two uniforms (the texture's and the picture's sizes, k,
+  the curvature):
+  - **sharp:** each texel fetched whole (`Load`, no sampler): the same pixels as before;
+  - **smooth:** the sampler's bilinear filtering;
+  - **scanlines:** sharp, with present_filter.c's own pattern over each game line's k rows (the
+    lower third darker down to 120/255, a quarter as dark above it from k = 4);
+  - **crt:** the game's 224 lines as beams (a Gaussian per line, wider where the line is
+    brighter, the two lines around each pixel added), columns kept crisp (soft only over the last
+    window pixel of a texel), a soft glow (four bilinear taps 0.8 game pixel away, added at 0.16),
+    an aperture mask (red, green, blue columns in window pixels, the other two colours at 0.72,
+    from k = 3), the corners darker (`(16 x(1-x) y(1-y))^0.12`) and a gain of 1.22; the light mixed
+    as squares of the colour values. `[game] crt_curvature` (off by default; Video > CRT curvature,
+    applied at once) bends the glass (0.045), black outside. The scanlines follow the game's lines
+    whatever the texture's size.
+  No model of any chip: these only present the picture the port already drew.
+- **Build:** DXC (Microsoft's DirectXShaderCompiler release, v1.10.2611 here) in the git-ignored
+  `tools/dxc/`; `tools/shaders.sh` compiles each entry point to SPIR-V (`-spirv`, entry named main,
+  interface kept) and DXIL (signed by `dxil.dll`, validator 1.0, Shader Model 6.0), written as C
+  arrays to `port/video/shaders/present_filters_blobs.h` (in git: the build needs no DXC).
+  **Found on the way:** SDL's own vertex shaders reach DXIL through SPIRV-Cross, which names every
+  output `TEXCOORD<location>`; a pixel shader taking `COLOR0` does not link on Direct3D 12
+  (`CreateGraphicsPipelineState` E_INVALIDARG, "Semantic COLOR not provided", read from the D3D12
+  debug layer). Ours take the colour as `TEXCOORD0` and the position as `TEXCOORD1` (locations 0
+  and 1 for Vulkan). SDL logs the failed pipeline only with `SDL_RENDER_GPU_DEBUG`; otherwise the
+  draw is silently dropped (a black picture).
+- **Checked** (shop_lvl5.txt, frame 5000, a race; 768x760 window, the picture at 3x;
+  `--menu-capture` with `--shot` at the same frame):
+  - sharp on Direct3D 12 and on Vulkan: the window's picture equals the 256x224 picture as 3x3
+    blocks, 0 pixels differing; and the classic renderer's capture, 0 pixels;
+  - with `--internal-scale 3` (the race's road at 3x): sharp on both backends equals the classic
+    renderer's capture, 0 pixels (the larger picture is the one shown: it differs from the plain
+    one in 2565 pixels);
+  - smooth: 0 pixels against the classic one on both; scanlines: 5610 of 516096 pixels 1 level
+    apart (the classic one blends a black texture, the shader multiplies);
+  - crt, and crt with the curvature, looked at (the race and the HUD): Vulkan and Direct3D 12 give
+    the same picture but for 3 pixels 1 level apart;
+  - fallback: `SDL_GPU_DRIVER=nosuchdriver` with `auto` prints "GPU renderer unavailable ...; the
+    classic renderer draws" and runs on Direct3D 11 with the classic filters.
+- **Captures:** `--menu-capture` now opens a hidden window. SDL's Vulkan backend draws nothing for a
+  hidden window (no swapchain image; its read-back then fails: a crash in SDL's fence wait, seen),
+  so on Vulkan the capture window is shown off every screen (-32000, -32000) instead. Sound is
+  off as before.
+- **Measured** (`--present-timing 5000 250`: the main thread's wall time per picture, shop_lvl5
+  race frames 5000-5249, `--fast`, no vsync on either, a 2048x1900 window (the picture at 8x),
+  one run each, an RTX 3080, other programs running):
+
+  | | upload | draw | menu | present | total | process CPU a refresh |
+  |---|---|---|---|---|---|---|
+  | internal 8x, sharp, classic (Direct3D 11) | 2.21 | 0.01 | 0.06 | 0.58 | 2.86 ms | 17.8 ms |
+  | internal 8x, sharp, GPU (Direct3D 12) | 4.52 | 0.01 | 0.06 | 1.39 | 5.98 ms | 18.0 ms |
+  | internal 8x, sharp, GPU (Vulkan) | 3.95 | 0.01 | 0.07 | 3.60 | 7.63 ms | 19.9 ms |
+  | internal 8x, crt, GPU (Direct3D 12) | 6.27 | 0.01 | 0.08 | 2.62 | 8.98 ms | 19.4 ms |
+  | internal 1x, crt, classic (Direct3D 11) | 0.14 | 0.01 | 0.06 | 0.39 | 0.61 ms | 2.9 ms |
+  | internal 1x, crt, GPU (Direct3D 12) | 0.41 | 0.01 | 0.05 | 0.63 | 1.09 ms | 2.1 ms |
+
+  So far the GPU renderer does **not** save CPU time: the 14 MB picture at 8x goes through SDL GPU's
+  transfer buffer (a copy more than Direct3D 11's update) and its present waits for the previous
+  frame (one frame in flight). Most of a refresh's CPU time at 8x is the larger road's drawing on
+  the CPU ("Internal resolution": about 19 ms a picture at 8x). The gain is for phase 3: the road
+  drawn by a shader, no large upload.
+- **Not checked:** a weak or integrated GPU, an old Windows 10's Direct3D 12, Linux (Vulkan there),
+  a window that is minimised or resized while on the GPU renderer, the shader-creation failure path
+  (only the renderer's), the scanlines filter at k >= 4 against the classic one (seen at 3x only),
+  input or sound with the GPU renderer beyond the captures' runs.

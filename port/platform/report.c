@@ -22,7 +22,9 @@
 #include <time.h>
 
 #include "file_utf8.h"
+#include "gpu_present.h"
 #include "port.h"
+#include "present_filter.h"
 #include "settings.h"
 #include "tg3000.h"
 
@@ -94,6 +96,11 @@ bool port_report_start(int argc, char* argv[]) {
     const port_settings* cfg = settings_current();
     fprintf(g_rec, "# settings: split_smooth=%s race_refreshes=%d race_60=%s\n",
             cfg->split_smooth ? "true" : "false", cfg->race_refreshes, cfg->race_60 ? "true" : "false");
+    /* what drew the window (presentation only: a replay's game is the same on any renderer) */
+    fprintf(g_rec, "# renderer: %s (in use: %s), picture_filter=%s crt_curvature=%s internal_scale=%d\n",
+            gpu_present_renderer_names[cfg->renderer], gpu_present_in_use(),
+            present_filter_names[cfg->picture_filter], cfg->crt_curvature ? "true" : "false",
+            cfg->internal_scale);
     fprintf(g_rec, "# replay options: --race-refreshes %d%s%s\n", cfg->race_refreshes,
             cfg->split_smooth ? " --split-smooth" : "", cfg->race_60 ? " --race-60" : "");
     fflush(g_rec);
