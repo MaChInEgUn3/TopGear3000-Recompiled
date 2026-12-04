@@ -1048,7 +1048,8 @@ static void run_vs_irqs(void) {
    cars have moved by so far: 1 (race_track_start_tail's $1E9E for step 1) plus every count a rest
    kept before this one (a step's head and body move by the count the last rest kept); "nmis" adds
    this rest's count (the race clock runs in the NMI). Then the clock ($5A-$5C, BCD), the two
-   players' records ($0200, $02B3: speed +$12/+$14, track position +$25/+$27, sideways +$06) and
+   players' records ($0200, $02B3: speed +$12/+$14, track position +$25/+$27, sideways +$04/+$06,
+   side speed +$21) and
    the 20 cars' progress ($FAB5/$FAB7/$FAD3 + n*$35). One line a step; the reader picks the game
    times both runs reach. */
 static bool g_race_trace = false;
@@ -1077,10 +1078,11 @@ static void race_trace_step(void) {
     static const uint16_t players[2] = {0x0200u, 0x02B3u};
     for (int p = 0; p < 2; ++p) {
         const uint16_t d = players[p];
-        printf(" p%d %u %u %d", p + 1,
+        printf(" p%d %u %u %d %d", p + 1,
                (unsigned)(rd16(d + 0x12u) | ((uint32_t)rd16(d + 0x14u) << 16)),
                (unsigned)(rd16(d + 0x25u) | ((uint32_t)rd16(d + 0x27u) << 16)),
-               (int)(int16_t)rd16(d + 0x06u));
+               (int)(int32_t)(rd16(d + 0x04u) | ((uint32_t)rd16(d + 0x06u) << 16)),
+               (int)(int16_t)rd16(d + 0x21u));
     }
     printf(" cars");
     for (uint32_t n = 0; n < 20u; ++n) {

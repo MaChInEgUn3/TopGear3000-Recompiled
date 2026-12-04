@@ -195,11 +195,12 @@ Command-line options:
 * `--race-60` (**experimental**, off by default; `race_60` in `tg3000.ini`): the race runs one step
   per screen refresh, 60 pictures a second, the HUD redrawn every step. The game moves everything
   by the refreshes it counts, so the speed stays about the game's, but the console never ran a
-  step that short and it is **not** an exact match: measured against the default, the start and
-  the first seconds differ by up to about 0.6% in distance (more in speed at the start), and
-  steering taps are rounded differently (left a little stronger, right weaker at low speed); the
-  message strip flashes twice as fast. The split race (1 PLAYER SPLIT, two players) runs as with
-  `--split-smooth`; the VS race is unchanged. Details: docs/DECISIONS.md, "Experimental: 60
+  step that short and it is **not** an exact match: measured against the default, the car ends
+  up about two frames of travel behind (1-4% of the distance in the seconds after
+  the start, still 0.5% at 20 seconds; the 3-refresh setting differs about twice as much, ahead),
+  and steering taps come out differently (as they do between 2 and 3); the message strip flashes
+  twice as fast. The split race (1 PLAYER SPLIT, two players) runs as with `--split-smooth`; the
+  VS race is unchanged. Details: docs/DECISIONS.md, "Experimental: 60
   pictures a second in the race".
 
 * `--debug-report`: for testers. Each session creates `reports/<date_time>/` next to the program:

@@ -192,12 +192,12 @@ Opções de linha de comando:
 * `--race-60` (**experimental**, desligado por padrão; `race_60` no `tg3000.ini`): a corrida roda
   um passo por atualização de tela, 60 quadros por segundo, com o HUD redesenhado a cada passo. O
   jogo move tudo pelo número de atualizações que conta, então a velocidade fica perto da do jogo,
-  mas o console nunca rodou um passo tão curto e **não** é idêntico: medido contra o padrão, a
-  largada e os primeiros segundos diferem até cerca de 0,6% na distância (mais na velocidade da
-  largada), e os toques de direção são arredondados de outro jeito (esquerda um pouco mais forte,
-  direita mais fraca em baixa velocidade); a faixa de mensagem pisca duas vezes mais rápido. A
-  corrida em tela dividida (1 PLAYER SPLIT, dois jogadores) roda como com `--split-smooth`; a
-  corrida VS não muda. Detalhes: docs/DECISIONS.md, "Experimental: 60 pictures a second in the
+  mas o console nunca rodou um passo tão curto e **não** é idêntico: medido contra o padrão, o
+  carro fica cerca de dois quadros de percurso atrás (1-4% da distância nos segundos depois da
+  largada, ainda 0,5% aos 20 segundos; o ajuste de 3 atualizações difere cerca do dobro, à frente),
+  e os toques de direção saem diferentes (como entre 2 e 3); a faixa de mensagem pisca duas vezes
+  mais rápido. A corrida em tela dividida (1 PLAYER SPLIT, dois jogadores) roda como com
+  `--split-smooth`; a corrida VS não muda. Detalhes: docs/DECISIONS.md, "Experimental: 60 pictures a second in the
   race".
 
 * `--debug-report`: para quem testa. Cada sessão cria `reports/<data_hora>/` ao lado do programa:
