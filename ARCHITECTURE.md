@@ -22,7 +22,8 @@
   with `--frames` or `--movie` skip it; `settings_file()` is the file's own copy, which the
   menu edits and `settings_save_file` writes), `report.c` (`--debug-report`),
   `overlay.cpp` + `overlay.h` (the in-game menu: a menu bar above the picture, F10 hides it, and
-  a tabbed settings panel, F1; the port's only C++, Dear ImGui behind a tiny C API, with the
+  a settings panel with sections, F1, in the look of the owner's Forbidden Memories port; the
+  port's only C++, Dear ImGui behind a tiny C API, with the
   Roboto font built in; started by main.c only for a player, never with `--frames`, `--movie`,
   `TG3000_HEADLESS` or the dummy video driver; frame.c calls `overlay_event` per event and
   `overlay_sync` once at each refresh's event poll, draws the picture where `overlay_game_rect`

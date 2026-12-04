@@ -3899,3 +3899,61 @@ Sound section; applied at once.
 - **Checked** (a temporary probe, removed): race_win.txt to 8500 into WAVs, RMS over the race
   (port 7000-8500): all 4004, music off 3041 (engine and effects), effects off 2587 (the music);
   the menus' clicks stay with the effects.
+
+## The menu's look: the Forbidden Memories port's family (2026-12-04)
+
+The owner found the menu "horrible and lazy" and asked for it to look like the in-game menu of
+their other port, Yu-Gi-Oh! Forbidden Memories recompiled. That port is PolyForm Noncommercial and
+ours is GPL-3.0-or-later, so it served as a **design reference only**: its code
+(`src/pc/platform/menu.c`, `saves/save_menu.c`) was read, and its built program was run silently
+to capture its menu. No code, asset or font was taken from it. Its metrics and colours are design
+values, and every line of drawing here is our own (ImGui draw lists). **This replaces the look
+described in "The settings panel redone" and the yellow-and-green look before it**; what the menu
+does is unchanged.
+
+What the reference does, and what we now do the same way (`port/platform/overlay.cpp`, "the look"):
+- **Units.** Everything is in `ui` units: the font is 13, a row 26, a margin 12. Its menu bar's
+  unit is 1 up to a 2x window, plus 0.25 for each scale above that, at most 2.5
+  (`ui_for`/`font_px_for`): 13 px at 2x, 16 at 3x, 20 at 1080p. The bar is twice the font
+  (`bar_height_for`, which the window size and `overlay_game_rect` follow).
+- **The bar.** It is flat and dark (#1c1e24) with a 1 px darker line under it. Its labels are plain
+  text in title case (View, Game, Controls, Help), each in a box 12 units wider on both sides. The
+  open one is filled solid blue (#3b82f6) with white text, a hovered one grey. The pause shows as
+  "PAUSED" in gold and a blue "Resume" box at the right end. The bonuses and the key hint keep
+  their room-fitting rules from before.
+- **Dropdowns.** They are square, #25282f, with a 1 px edge (#40444e) and a soft shadow 6 units to
+  the right and below (`drop_shadow`: our own gradient strips). Rows are 26 units and touch each
+  other. After a 12-unit margin comes a 22-unit column for marks: a 14-unit check box (filled blue
+  with a white tick, or a grey outline), or a radio disc (blue with a white dot, or a grey ring).
+  Then come the label, then the shortcut or hint right-aligned in grey, or a small triangle for a
+  sub-menu. Groups are split by a thin line, 9 units tall. The row under the mouse or the cursor
+  is filled blue with white text. Window scale and the picture filter are now radio sub-menus, and
+  the checks show their state.
+- **The panel**, after the reference's save menu. It is a box with a thin frame (#6078c0, 1 unit)
+  on translucent navy, centred over the dimmed picture. The title is in gold (#ffd870) and the
+  game's state is in grey on the right. The sections go down the left: the open one in a deeper
+  blue (#3a5aa8), a hovered one darker, rows of 26 units that shrink to 17 when they would not all
+  fit. A thin line separates them from the page. The keys run in grey along the bottom, next to a
+  blue "Back to game". The panel's unit is the area's height / 440 (1 to 2.2). Its size limits are
+  as before: 600 x 31 font heights at most, and a narrow panel shows the list first.
+- **Rows.** `setting_row`: the name, then a grey line under it that wraps beside the value. The
+  value is at the right: a check box when it is exactly "On" or "Off", otherwise the value between
+  two small triangles. The row under the cursor is filled in the deeper blue, with white text.
+  `info_row`, `para`: as before, in the new colours. `heading`: light blue, with a thin line
+  running on to the edge. `bind_cell`: a grey box with a thin edge, blue under the cursor, gold
+  while it waits. A page that scrolls fades out at the edge that has more beyond it. The page is
+  nav-flattened, so the arrows and the d-pad go from row to row.
+- **For the other helpers' code:** the page API is unchanged (`setting_row`, `info_row`, `para`,
+  `heading`, `bind_cell`, `choice`, `green_text`, `TAB_*`, and the old colour names, now pointing
+  at the new palette). In a dropdown, use `drop_item(label, hint, MARK_CHECK/MARK_RADIO, state)`,
+  `drop_sub_begin`/`drop_sub_end`, `drop_separator` and `drop_note` instead of
+  `ImGui::MenuItem`/`BeginMenu`/`Separator`. They are ImGui's own menus underneath, with every row
+  drawn here.
+- **Kept:** ImGui (its menus give the mouse, keyboard and controller handling, and sub-menus placed
+  beside), the Roboto font, every item and setting, F1/F10/Esc/Alt+Enter, and what the menu takes
+  from the game and when.
+- **`--menu-capture`** now also saves each dropdown (View with its first sub-menu open; in Game the
+  cursor moved down twice, through ImGui's own key events) and the bar while paused. In every
+  other section the cursor is moved down twice before the capture, so the lit row shows. Checked
+  at 512x471, 768x707 and 1920x1080 on `shop_lvl5.txt` frame 5000: nothing cut or past an edge,
+  and long pages scroll. The tests never start the menu.

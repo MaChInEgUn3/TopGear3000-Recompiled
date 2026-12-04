@@ -3,10 +3,12 @@
 /* The in-game menu (overlay.h), drawn with Dear ImGui (MIT, deps/imgui). The only C++ in the
    port; the game and the rest of the port stay C.
 
-   Layout: a menu bar above the game's picture (VIEW, GAME, CONTROLS, HELP; F10 hides and shows
+   Layout: a menu bar above the game's picture (View, Game, Controls, Help; F10 hides and shows
    it, [game] show_menu). The window is taller by the bar's height, and the picture is drawn below
    it (overlay_game_rect), never covered or scaled by it. The bar's dropdowns, and a centred
-   settings panel with tabs (F1, or the dropdowns' "... settings" items) over the dimmed picture.
+   settings panel with sections (F1, or the dropdowns' "... settings" items) over the dimmed
+   picture. The look follows the owner's other port's menu ("the look", below; docs/DECISIONS.md,
+   "The menu's look: the Forbidden Memories port's family").
    The game's picture itself is never changed: the dimming is a translucent rectangle drawn over it.
 
    What it may change, and when (docs/DECISIONS.md, "The in-game menu (F10)"):
@@ -28,12 +30,15 @@
 #include "overlay.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include <float.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 extern "C" {
 #include "bonus_helper.h"
@@ -60,75 +65,103 @@ extern const unsigned int tg3000_overlay_font_size;
 
 namespace {
 
-/* ---- the look: Top Gear 3000's own colours (the shop and the HUD: deep navy panels, neon green
-   lines and text, yellow for what is chosen) ---- */
+/* ---- the look ----
+
+   The same family as the owner's other port's menu (Yu-Gi-Oh! Forbidden Memories recompiled,
+   src/pc/platform/menu.c and saves/save_menu.c there; its design only, none of its code): a flat
+   dark bar of plain labels, the open one filled in blue; square dropdowns with a thin edge and a
+   soft shadow, rows of one height, the row under the mouse or the cursor filled in blue with
+   white text, a column of check boxes and radio discs at the left, shortcuts and hints in grey at
+   the right, a small triangle for a sub-menu, thin lines between groups; and for the big panel,
+   a framed box over the game (a thin blue frame on translucent navy, the title in gold, the
+   chosen row in a deeper blue, the keys in grey along the bottom). Everything is sized in `ui`
+   units: the font is 13 of them, a row 26. */
 
 ImVec4 rgb(int r, int g, int b, float a = 1.0f) {
     return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a);
 }
 
-const ImVec4 k_navy_deep = rgb(6, 12, 32);       /* the bar, the deepest panels */
-const ImVec4 k_navy = rgb(11, 22, 54);           /* the panel */
-const ImVec4 k_navy_light = rgb(20, 38, 88);     /* controls */
-const ImVec4 k_navy_hover = rgb(30, 60, 130);    /* a control under the mouse or the cursor */
-const ImVec4 k_navy_active = rgb(38, 78, 168);   /* a control being pressed */
-const ImVec4 k_green = rgb(64, 255, 128);        /* neon green: titles, lines, checks */
-const ImVec4 k_green_dim = rgb(32, 150, 84);     /* borders, separators */
-const ImVec4 k_yellow = rgb(255, 214, 48);       /* the chosen item, the navigation cursor */
-const ImVec4 k_text = rgb(232, 240, 255);
-const ImVec4 k_text_muted = rgb(140, 158, 200);
-const ImU32 k_dim = IM_COL32(2, 6, 20, 175);     /* over the game's picture behind the panel */
+/* the bar and the dropdowns */
+const ImVec4 k_bar = rgb(28, 30, 36);            /* the bar */
+const ImVec4 k_bar_edge = rgb(10, 11, 14);       /* the line under it */
+const ImVec4 k_bar_hover = rgb(50, 53, 61);      /* a bar label under the mouse; a button */
+const ImVec4 k_drop = rgb(37, 40, 47);           /* a dropdown */
+const ImVec4 k_drop_edge = rgb(64, 68, 78);      /* its edge, the lines between groups */
+const ImVec4 k_accent = rgb(59, 130, 246);       /* the open menu, the row under the cursor */
+const ImVec4 k_mark = rgb(154, 158, 168);        /* an empty check box or radio disc */
+const ImVec4 k_white = rgb(255, 255, 255);       /* text on the accent */
+/* the panel */
+const ImVec4 k_frame = rgb(96, 120, 192);        /* its frame */
+const ImVec4 k_frame_bg = rgb(12, 14, 24, 0.93f);
+const ImVec4 k_row = rgb(58, 90, 168);           /* the chosen row */
+const ImVec4 k_row_hover = rgb(34, 38, 58);      /* a row under the mouse */
+const ImVec4 k_title = rgb(255, 216, 112);       /* the panel's title, a key waiting */
+const ImVec4 k_heading = rgb(150, 178, 240);     /* a group's heading */
+/* text, and the colours the pages give their lines (the game's own: green kept, yellow chosen) */
+const ImVec4 k_text = rgb(240, 241, 245);
+const ImVec4 k_text_muted = rgb(140, 143, 154);
+const ImVec4 k_green = rgb(110, 220, 150);
+const ImVec4 k_yellow = rgb(255, 216, 112);
+/* older names the pages may still use */
+const ImVec4 k_navy_deep = rgb(12, 14, 24);
+const ImVec4 k_navy = k_drop;
+const ImVec4 k_navy_light = k_bar_hover;
+const ImVec4 k_navy_hover = rgb(70, 74, 85);
+const ImVec4 k_green_dim = k_drop_edge;
+const ImU32 k_dim = IM_COL32(0, 0, 0, 120);      /* over the game's picture behind the panel */
+const ImVec4 k_clear = ImVec4(0, 0, 0, 0);
 
 void apply_colours(ImGuiStyle& st) {
     ImVec4* c = st.Colors;
     c[ImGuiCol_Text] = k_text;
     c[ImGuiCol_TextDisabled] = k_text_muted;
-    c[ImGuiCol_WindowBg] = ImVec4(k_navy.x, k_navy.y, k_navy.z, 0.97f);
-    c[ImGuiCol_ChildBg] = ImVec4(k_navy_deep.x, k_navy_deep.y, k_navy_deep.z, 0.55f);
-    c[ImGuiCol_PopupBg] = ImVec4(k_navy.x, k_navy.y, k_navy.z, 0.98f);
-    c[ImGuiCol_MenuBarBg] = k_navy_deep;
-    c[ImGuiCol_Border] = ImVec4(k_green_dim.x, k_green_dim.y, k_green_dim.z, 0.70f);
-    c[ImGuiCol_BorderShadow] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_FrameBg] = k_navy_light;
+    c[ImGuiCol_WindowBg] = k_frame_bg;
+    c[ImGuiCol_ChildBg] = k_clear;
+    c[ImGuiCol_PopupBg] = k_drop;
+    c[ImGuiCol_MenuBarBg] = k_bar;
+    c[ImGuiCol_Border] = k_drop_edge;
+    c[ImGuiCol_BorderShadow] = k_clear;
+    c[ImGuiCol_FrameBg] = k_bar_hover;
     c[ImGuiCol_FrameBgHovered] = k_navy_hover;
-    c[ImGuiCol_FrameBgActive] = k_navy_active;
-    c[ImGuiCol_TitleBg] = k_navy_deep;
-    c[ImGuiCol_TitleBgActive] = k_navy_deep;
-    c[ImGuiCol_TitleBgCollapsed] = k_navy_deep;
-    c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0.15f);
-    c[ImGuiCol_ScrollbarGrab] = k_navy_hover;
-    c[ImGuiCol_ScrollbarGrabHovered] = k_green_dim;
-    c[ImGuiCol_ScrollbarGrabActive] = k_green;
-    c[ImGuiCol_CheckMark] = k_green;
-    c[ImGuiCol_SliderGrab] = k_green_dim;
-    c[ImGuiCol_SliderGrabActive] = k_green;
-    c[ImGuiCol_Button] = k_navy_light;
+    c[ImGuiCol_FrameBgActive] = k_accent;
+    c[ImGuiCol_TitleBg] = k_bar;
+    c[ImGuiCol_TitleBgActive] = k_bar;
+    c[ImGuiCol_TitleBgCollapsed] = k_bar;
+    c[ImGuiCol_ScrollbarBg] = k_clear;
+    c[ImGuiCol_ScrollbarGrab] = rgb(70, 76, 96);
+    c[ImGuiCol_ScrollbarGrabHovered] = k_frame;
+    c[ImGuiCol_ScrollbarGrabActive] = k_accent;
+    c[ImGuiCol_CheckMark] = k_white;
+    c[ImGuiCol_SliderGrab] = k_text;
+    c[ImGuiCol_SliderGrabActive] = k_white;
+    c[ImGuiCol_Button] = k_bar_hover;
     c[ImGuiCol_ButtonHovered] = k_navy_hover;
-    c[ImGuiCol_ButtonActive] = k_navy_active;
-    c[ImGuiCol_Header] = k_navy_light;
-    c[ImGuiCol_HeaderHovered] = k_navy_hover;
-    c[ImGuiCol_HeaderActive] = k_navy_active;
-    c[ImGuiCol_Separator] = ImVec4(k_green_dim.x, k_green_dim.y, k_green_dim.z, 0.60f);
-    c[ImGuiCol_SeparatorHovered] = k_green_dim;
-    c[ImGuiCol_SeparatorActive] = k_green;
-    c[ImGuiCol_ResizeGrip] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_ResizeGripHovered] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_ResizeGripActive] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_Tab] = k_navy_light;
+    c[ImGuiCol_ButtonActive] = k_accent;
+    c[ImGuiCol_Header] = k_row;
+    c[ImGuiCol_HeaderHovered] = k_row_hover;
+    c[ImGuiCol_HeaderActive] = k_row;
+    c[ImGuiCol_Separator] = k_drop_edge;
+    c[ImGuiCol_SeparatorHovered] = k_drop_edge;
+    c[ImGuiCol_SeparatorActive] = k_accent;
+    c[ImGuiCol_ResizeGrip] = k_clear;
+    c[ImGuiCol_ResizeGripHovered] = k_clear;
+    c[ImGuiCol_ResizeGripActive] = k_clear;
+    c[ImGuiCol_Tab] = k_bar_hover;
     c[ImGuiCol_TabHovered] = k_navy_hover;
-    c[ImGuiCol_TabSelected] = k_navy_active;
-    c[ImGuiCol_TabSelectedOverline] = k_yellow;
-    c[ImGuiCol_TabDimmed] = k_navy_light;
-    c[ImGuiCol_TabDimmedSelected] = k_navy_active;
-    c[ImGuiCol_TabDimmedSelectedOverline] = k_yellow;
-    c[ImGuiCol_TableHeaderBg] = k_navy_deep;
-    c[ImGuiCol_TableBorderStrong] = ImVec4(k_green_dim.x, k_green_dim.y, k_green_dim.z, 0.55f);
-    c[ImGuiCol_TableBorderLight] = ImVec4(k_green_dim.x, k_green_dim.y, k_green_dim.z, 0.25f);
-    c[ImGuiCol_TableRowBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.035f);
-    c[ImGuiCol_TextSelectedBg] = ImVec4(k_green.x, k_green.y, k_green.z, 0.30f);
-    c[ImGuiCol_NavCursor] = k_yellow;
-    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.01f, 0.02f, 0.08f, 0.68f);
+    c[ImGuiCol_TabSelected] = k_row;
+    c[ImGuiCol_TabSelectedOverline] = k_accent;
+    c[ImGuiCol_TabDimmed] = k_bar_hover;
+    c[ImGuiCol_TabDimmedSelected] = k_row;
+    c[ImGuiCol_TabDimmedSelectedOverline] = k_accent;
+    c[ImGuiCol_TableHeaderBg] = k_bar;
+    c[ImGuiCol_TableBorderStrong] = k_drop_edge;
+    c[ImGuiCol_TableBorderLight] = k_drop_edge;
+    c[ImGuiCol_TableRowBg] = k_clear;
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.03f);
+    c[ImGuiCol_TextSelectedBg] = ImVec4(k_accent.x, k_accent.y, k_accent.z, 0.35f);
+    /* the cursor is the row's own blue fill; the outline ImGui adds is the same blue */
+    c[ImGuiCol_NavCursor] = k_accent;
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.5f);
 }
 
 /* ---- sizes: everything follows the window, so the menu is crisp at every scale and in
@@ -140,53 +173,53 @@ int scale_for(int w, int h) {
     return k < 1 ? 1 : k;
 }
 
+/* The bar's unit for a window of game scale k: 1 up to 2x (512 x 448), a quarter more for each
+   scale above, at most 2.5. */
+float ui_for(int k) {
+    float u = 1.0f + 0.25f * (float)(k - 2);
+    return u < 1.0f ? 1.0f : (u > 2.5f ? 2.5f : u);
+}
+
 float font_px_for(int k) {
-    float f = 10.0f + 3.0f * (float)k;  /* 13 at 1x, 19 at 3x, 22 at 4x, 34 at 8x */
-    if (f > 36.0f) {
-        f = 36.0f;
-    }
-    return f;
+    return roundf(13.0f * ui_for(k));  /* 13 up to 2x, 16 at 3x, 20 at 4x (1080p), 33 at 8x */
 }
 
-float bar_pad_for(float font) {
-    return floorf(font * 0.40f + 0.5f);
-}
-
-/* The bar's height for a window of game scale k: the font and the frame padding above and below
-   (what ImGui's main menu bar is made of). */
+/* The bar's height for a window of game scale k: twice the font (26 units). */
 float bar_height_for(int k) {
-    const float f = font_px_for(k);
-    return f + 2.0f * bar_pad_for(f);
+    return 2.0f * font_px_for(k);
 }
 
 void apply_sizes(ImGuiStyle& st, float f) {
+    const float u = f / 13.0f;
     st.FontSizeBase = f;
     st.FontScaleMain = 1.0f;
     st.FontScaleDpi = 1.0f;
-    st.WindowPadding = ImVec2(roundf(f * 1.10f), roundf(f * 0.90f));
-    st.FramePadding = ImVec2(roundf(f * 0.65f), bar_pad_for(f));
-    st.ItemSpacing = ImVec2(roundf(f * 0.60f), roundf(f * 0.50f));
-    st.ItemInnerSpacing = ImVec2(roundf(f * 0.45f), roundf(f * 0.35f));
-    st.CellPadding = ImVec2(roundf(f * 0.55f), roundf(f * 0.30f));
-    st.IndentSpacing = roundf(f * 1.2f);
-    st.ScrollbarSize = roundf(f * 0.75f);
-    st.GrabMinSize = roundf(f * 0.75f);
-    st.WindowRounding = roundf(f * 0.65f);
-    st.ChildRounding = roundf(f * 0.40f);
-    st.FrameRounding = roundf(f * 0.32f);
-    st.PopupRounding = roundf(f * 0.40f);
-    st.ScrollbarRounding = roundf(f * 0.40f);
-    st.GrabRounding = roundf(f * 0.32f);
-    st.TabRounding = roundf(f * 0.32f);
+    st.WindowPadding = ImVec2(roundf(12.0f * u), roundf(10.0f * u));
+    /* the bar: 26 units tall, a label's box 12 units each side of it */
+    st.FramePadding = ImVec2(roundf(10.0f * u), f * 0.5f);
+    st.ItemSpacing = ImVec2(roundf(12.0f * u), roundf(6.0f * u));
+    st.ItemInnerSpacing = ImVec2(roundf(6.0f * u), roundf(4.0f * u));
+    st.CellPadding = ImVec2(roundf(6.0f * u), roundf(4.0f * u));
+    st.IndentSpacing = roundf(16.0f * u);
+    st.ScrollbarSize = roundf(8.0f * u);
+    st.GrabMinSize = roundf(10.0f * u);
+    /* square everywhere, as the reference */
+    st.WindowRounding = 0.0f;
+    st.ChildRounding = 0.0f;
+    st.FrameRounding = 0.0f;
+    st.PopupRounding = 0.0f;
+    st.ScrollbarRounding = 0.0f;
+    st.GrabRounding = 0.0f;
+    st.TabRounding = 0.0f;
     st.WindowBorderSize = 1.0f;
-    st.ChildBorderSize = 1.0f;
+    st.ChildBorderSize = 0.0f;
     st.PopupBorderSize = 1.0f;
     st.FrameBorderSize = 0.0f;
     st.TabBorderSize = 0.0f;
-    st.TabBarOverlineSize = f >= 20.0f ? 3.0f : 2.0f;
-    st.SeparatorTextBorderSize = f >= 20.0f ? 2.0f : 1.0f;
+    st.TabBarOverlineSize = roundf(2.0f * u);
+    st.SeparatorTextBorderSize = 1.0f;
     st.DisplaySafeAreaPadding = ImVec2(0.0f, 0.0f);
-    st.WindowMinSize = ImVec2(f * 4.0f, f * 4.0f);
+    st.WindowMinSize = ImVec2(f * 4.0f, f * 2.0f);
 }
 
 /* ---- state ---- */
@@ -422,118 +455,341 @@ void apply_window(const port_settings& from, const port_settings& to) {
 
 /* ---- drawing helpers ---- */
 
-/* A button that shows a choice: the chosen one in the game's yellow, with dark text. */
-bool choice(const char* label, bool chosen, ImVec2 size = ImVec2(0.0f, 0.0f)) {
-    if (chosen) {
-        ImGui::PushStyleColor(ImGuiCol_Button, k_yellow);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgb(255, 228, 110));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, rgb(230, 190, 30));
-        ImGui::PushStyleColor(ImGuiCol_Text, k_navy_deep);
-    }
-    const bool pressed = ImGui::Button(label, size);
-    if (chosen) {
-        ImGui::PopStyleColor(4);
-    }
+float g_u = 1.0f;  /* the bar's and the dropdowns' unit, this frame (font / 13) */
+
+ImU32 col(const ImVec4& c, float alpha = 1.0f) {
+    return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * alpha));
+}
+
+/* A Selectable that draws nothing of its own (the caller draws the row); the mouse over it moves
+   the keyboard / controller cursor there too, so one row is lit at a time. */
+bool flat_selectable(const char* id, ImVec2 size, ImGuiSelectableFlags flags = 0) {
+    ImGui::PushStyleColor(ImGuiCol_Header, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, k_clear);
+    const bool pressed =
+        ImGui::Selectable(id, false, flags | (ImGuiSelectableFlags)ImGuiSelectableFlags_SetNavIdOnHover, size);
+    ImGui::PopStyleColor(4);
     return pressed;
 }
 
-void green_text(const char* text) {
+/* A button: the one that acts blue with white text, the others grey with a thin edge. */
+bool choice(const char* label, bool chosen, ImVec2 size = ImVec2(0.0f, 0.0f)) {
+    ImGui::PushStyleColor(ImGuiCol_Button, chosen ? k_accent : k_bar_hover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, chosen ? rgb(96, 154, 250) : k_navy_hover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, chosen ? rgb(37, 99, 205) : k_accent);
+    ImGui::PushStyleColor(ImGuiCol_Text, chosen ? k_white : k_text);
+    ImGui::PushStyleColor(ImGuiCol_Border, k_drop_edge);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, chosen ? 0.0f : 1.0f);
+    const bool pressed = ImGui::Button(label, size);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(5);
+    return pressed;
+}
+
+[[maybe_unused]] void green_text(const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, k_green);
     ImGui::TextUnformatted(text);
     ImGui::PopStyleColor();
 }
 
-/* ---- the bar and its dropdowns ---- */
+/* The marks, in `u` units: a check box 14 square (blue with a white tick when on, an outline when
+   off), a radio disc 14 across (blue with a white dot, or a ring), and the small triangle of a
+   sub-menu or of a value that steps. `x` is the mark's left, `mid` its middle. */
+void draw_check(ImDrawList* dl, float x, float mid, bool on, float u) {
+    const float s = roundf(14.0f * u);
+    const float top = roundf(mid - s * 0.5f);
+    x = roundf(x);
+    if (on) {
+        dl->AddRectFilled(ImVec2(x, top), ImVec2(x + s, top + s), col(k_accent));
+        const ImVec2 tick[3] = {ImVec2(x + 3.0f * u, top + 7.5f * u), ImVec2(x + 6.0f * u, top + 10.5f * u),
+                                ImVec2(x + 11.0f * u, top + 4.0f * u)};
+        dl->AddPolyline(tick, 3, col(k_white), ImDrawFlags_None, 2.0f * u);
+    } else {
+        const float t = roundf(u) < 1.0f ? 1.0f : roundf(u);
+        dl->AddRect(ImVec2(x + t * 0.5f, top + t * 0.5f), ImVec2(x + s - t * 0.5f, top + s - t * 0.5f), col(k_mark),
+                    0.0f, ImDrawFlags_None, t);
+    }
+}
+
+void draw_radio(ImDrawList* dl, float x, float mid, bool on, float u, const ImVec4& under) {
+    const ImVec2 c(x + 7.0f * u, mid);
+    if (on) {
+        dl->AddCircleFilled(c, 7.0f * u, col(k_accent));
+        dl->AddCircleFilled(c, 3.0f * u, col(k_white));
+    } else {
+        dl->AddCircleFilled(c, 7.0f * u, col(k_mark));
+        dl->AddCircleFilled(c, 6.0f * u, col(under));
+    }
+}
+
+/* A small triangle, `dir` 1 pointing right, -1 left; `x` its left. */
+void draw_arrow(ImDrawList* dl, float x, float mid, int dir, ImU32 colour, float u) {
+    const float span = 4.0f * u;
+    const float half = 3.5f * u;
+    if (dir > 0) {
+        dl->AddTriangleFilled(ImVec2(x, mid - half), ImVec2(x + span, mid), ImVec2(x, mid + half), colour);
+    } else {
+        dl->AddTriangleFilled(ImVec2(x + span, mid - half), ImVec2(x + span, mid + half), ImVec2(x, mid), colour);
+    }
+}
+
+/* ---- the bar and its dropdowns ----
+
+   ImGui's own menus (BeginMenu: the mouse, the keyboard and the controller work them, sub-menus
+   open beside), each row drawn here: rows of 26 units that touch, a 12-unit margin then a 22-unit
+   column for the marks, the hint or the sub-menu's triangle at the right, the row under the
+   cursor filled in blue with white text. */
+
+enum Mark { MARK_NONE, MARK_CHECK, MARK_RADIO };
+
+float drop_row_h() {
+    return 2.0f * ImGui::GetFontSize();
+}
+
+/* The width a row needs inside the dropdown's 3-unit side padding. */
+float drop_row_w(const char* label, const char* hint, bool submenu) {
+    const float u = g_u;
+    float w = 12.0f * u + 22.0f * u + ImGui::CalcTextSize(label, nullptr, true).x + 12.0f * u - 6.0f * u;
+    if (hint != nullptr && hint[0] != '\0') {
+        w += 28.0f * u + ImGui::CalcTextSize(hint).x;
+    } else if (submenu) {
+        w += 28.0f * u + 8.0f * u;
+    }
+    return w;
+}
+
+/* The row at the cursor: from the dropdown's padding to its other side, the whole row height
+   (the dropdown's item spacing is the row's height less the font's, so the rows touch). */
+void drop_row_rect(ImVec2 cursor, ImVec2* r0, ImVec2* r1) {
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    const float sp = ImGui::GetStyle().ItemSpacing.y;
+    r0->x = cursor.x;
+    r0->y = cursor.y - IM_TRUNC(sp * 0.5f);
+    r1->x = win->WorkRect.Max.x;
+    r1->y = r0->y + drop_row_h();
+}
+
+void drop_row_draw(ImDrawList* dl, ImVec2 r0, ImVec2 r1, const char* label, const char* hint, Mark mark, bool state,
+                   bool hot, bool enabled, bool submenu) {
+    const float u = g_u;
+    const float f = ImGui::GetFontSize();
+    const float mid = roundf((r0.y + r1.y) * 0.5f);
+    const float left = r0.x - roundf(3.0f * u);  /* the dropdown's edge */
+    const float right = r1.x + roundf(3.0f * u);
+    hot = hot && enabled;
+    if (hot) {
+        dl->AddRectFilled(r0, r1, col(k_accent));
+    }
+    const ImU32 ink = col(!enabled ? k_text_muted : (hot ? k_white : k_text));
+    const ImU32 dim = col(!enabled ? k_text_muted : (hot ? k_white : k_text_muted));
+    if (mark == MARK_CHECK) {
+        draw_check(dl, left + 12.0f * u, mid, state, u);
+    } else if (mark == MARK_RADIO) {
+        draw_radio(dl, left + 12.0f * u, mid, state, u, hot ? k_accent : k_drop);
+    }
+    const char* end = ImGui::FindRenderedTextEnd(label);
+    const float ty = roundf(mid - f * 0.5f);
+    dl->AddText(ImVec2(roundf(left + 34.0f * u), ty), ink, label, end);
+    if (hint != nullptr && hint[0] != '\0') {
+        const float hw = ImGui::CalcTextSize(hint).x;
+        dl->AddText(ImVec2(roundf(right - 12.0f * u - hw), ty), dim, hint);
+    } else if (submenu) {
+        draw_arrow(dl, right - 12.0f * u - 4.0f * u, mid, 1, ink, u);
+    }
+}
+
+/* One row: an action, a check box or a radio disc. True when chosen. */
+bool drop_item(const char* label, const char* hint = nullptr, Mark mark = MARK_NONE, bool state = false,
+               bool enabled = true) {
+    ImGui::PushID(label);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float w = drop_row_w(label, hint, false);
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = flat_selectable(
+        "##item", ImVec2(w, 0.0f),
+        ImGuiSelectableFlags_SpanAvailWidth | (ImGuiSelectableFlags)ImGuiSelectableFlags_SelectOnRelease);
+    const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    ImGui::EndDisabled();
+    ImVec2 r0;
+    ImVec2 r1;
+    drop_row_rect(p, &r0, &r1);
+    drop_row_draw(ImGui::GetWindowDrawList(), r0, r1, label, hint, mark, state, hot, enabled, false);
+    ImGui::PopID();
+    return pressed && enabled;
+}
+
+/* A grey line of text that is not a choice (a group's note). */
+void drop_note(const char* text) {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(drop_row_w(text, nullptr, false), ImGui::GetFontSize()));
+    ImVec2 r0;
+    ImVec2 r1;
+    drop_row_rect(p, &r0, &r1);
+    drop_row_draw(ImGui::GetWindowDrawList(), r0, r1, text, nullptr, MARK_NONE, false, false, false, false);
+}
+
+/* A thin line between groups, 9 units tall. */
+void drop_separator() {
+    const float u = g_u;
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float top = p.y - IM_TRUNC(ImGui::GetStyle().ItemSpacing.y * 0.5f);
+    const float y = roundf(top + 4.0f * u);
+    win->DrawList->AddRectFilled(ImVec2(win->Pos.x + roundf(12.0f * u), y),
+                                 ImVec2(win->Pos.x + win->Size.x - roundf(12.0f * u), y + 1.0f), col(k_drop_edge));
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + roundf(9.0f * u)));
+}
+
+/* The soft shadow right of and below the dropdown being drawn (6 units, darker near the edge), on
+   the background layer: under every menu, over the game's picture. */
+void drop_shadow() {
+    const ImVec2 p = ImGui::GetWindowPos();
+    const ImVec2 s = ImGui::GetWindowSize();
+    ImDrawList* bg = ImGui::GetBackgroundDrawList();
+    const float n = roundf(6.0f * g_u);  /* how far it reaches */
+    const float x0 = p.x + s.x;
+    const float y0 = p.y + s.y;
+    const ImU32 dark = IM_COL32(0, 0, 0, 110);
+    const ImU32 none = IM_COL32(0, 0, 0, 0);
+    /* two gradient strips fading away from the edges, and the corner between them fading from its
+       inner corner; both start a little in from the dropdown's own corners */
+    bg->AddRectFilledMultiColor(ImVec2(x0, p.y + n * 0.5f), ImVec2(x0 + n, y0), dark, none, none, dark);
+    bg->AddRectFilledMultiColor(ImVec2(p.x + n * 0.5f, y0), ImVec2(x0, y0 + n), dark, dark, none, none);
+    bg->AddRectFilledMultiColor(ImVec2(x0, y0), ImVec2(x0 + n, y0 + n), dark, none, none, none);
+}
+
+/* The padding of the dropdown opened next: 3 units at the sides, 4 above the first row. */
+void push_drop_padding() {
+    const float f = ImGui::GetFontSize();
+    /* never taller than the window below the bar: a long dropdown in a small window scrolls */
+    const float room = ImGui::GetIO().DisplaySize.y - 2.0f * f - 2.0f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, room > 4.0f * f ? room : 4.0f * f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(3.0f * g_u), roundf(4.0f * g_u) + f * 0.5f));
+}
+
+/* Captures (--menu-capture) open a dropdown and its first sub-menu without the mouse. */
+int g_force_menu = -1;
+bool g_force_sub = false;
+bool g_close_menus = false;
+
+/* A row that opens a sub-menu beside the dropdown. True while it is open: then drop_sub_end. */
+bool drop_sub_begin(const char* label) {
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    ImDrawList* dl = win->DrawList;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImVec2 r0;
+    ImVec2 r1;
+    drop_row_rect(p, &r0, &r1);
+    if (g_force_sub) {
+        ImGui::OpenPopup(label);
+        g_force_sub = false;
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_Header, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, k_clear);
+    push_drop_padding();
+    const bool open = ImGui::BeginMenu(label);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(5);
+    const bool hot = open || ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    const float w = drop_row_w(label, nullptr, true);
+    if (win->DC.CursorMaxPos.x < p.x + w) {
+        win->DC.CursorMaxPos.x = p.x + w;  /* the dropdown is wide enough for this row too */
+    }
+    drop_row_draw(dl, r0, r1, label, nullptr, MARK_NONE, false, hot, true, true);
+    return open;
+}
+
+void drop_sub_end() {
+    drop_shadow();
+    ImGui::EndMenu();
+}
 
 const char* const k_filter_label[PICTURE_FILTER_COUNT] = {"Sharp", "Smooth", "Scanlines", "CRT"};
 
 void menu_view() {
-    if (!ImGui::BeginMenu("VIEW")) {
-        return;
-    }
-    if (ImGui::BeginMenu("Window scale")) {
+    if (drop_sub_begin("Window scale")) {
         for (int s = 1; s <= SETTINGS_WINDOW_SCALE_MAX; ++s) {
-            char label[32];
-            snprintf(label, sizeof label, "%dx   (%d x %d)", s, 256 * s, 224 * s);
-            if (ImGui::MenuItem(label, nullptr, g.edit.window_scale == s) && g.edit.window_scale != s) {
+            char label[16];
+            char size[32];
+            snprintf(label, sizeof label, "%dx", s);
+            snprintf(size, sizeof size, "%d x %d", 256 * s, 224 * s);
+            if (drop_item(label, size, MARK_RADIO, g.edit.window_scale == s) && g.edit.window_scale != s) {
                 g.edit.window_scale = s;
                 changed("window_scale=%d", s);
             }
         }
-        ImGui::EndMenu();
+        drop_sub_end();
     }
-    if (ImGui::BeginMenu("Picture filter")) {
+    if (drop_sub_begin("Picture filter")) {
         for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
-            if (ImGui::MenuItem(k_filter_label[i], nullptr, g.edit.picture_filter == i) && g.edit.picture_filter != i) {
+            if (drop_item(k_filter_label[i], nullptr, MARK_RADIO, g.edit.picture_filter == i)
+                && g.edit.picture_filter != i) {
                 g.edit.picture_filter = i;
                 changed("picture_filter=%s", present_filter_names[i]);
             }
         }
-        ImGui::EndMenu();
+        drop_sub_end();
     }
-    bool fs = g.edit.fullscreen;
-    if (ImGui::MenuItem("Fullscreen", "Alt+Enter", &fs)) {
-        g.edit.fullscreen = fs;
-        changed("fullscreen=%s", fs ? "true" : "false");
+    if (drop_item("Fullscreen", "Alt+Enter", MARK_CHECK, g.edit.fullscreen)) {
+        g.edit.fullscreen = !g.edit.fullscreen;
+        changed("fullscreen=%s", g.edit.fullscreen ? "true" : "false");
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Hide menu bar", "F10")) {
+    drop_separator();
+    if (drop_item("Hide menu bar", "F10")) {
         g.edit.show_menu = false;
         changed("show_menu=false");
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Video settings...")) {
+    drop_separator();
+    if (drop_item("Video settings...")) {
         open_panel(TAB_VIDEO);
     }
-    ImGui::EndMenu();
 }
 
 void menu_game() {
-    if (!ImGui::BeginMenu("GAME")) {
-        return;
-    }
-    if (ImGui::MenuItem(g.paused ? "Resume game" : "Pause game", "Esc resumes")) {
+    if (drop_item("Pause game", "Esc resumes", MARK_CHECK, g.paused)) {
         g.want_pause = g.paused ? 0 : 1;
     }
-    bool helper = g.edit.bonus_helper;
-    if (ImGui::MenuItem("Secret bonuses on the bar", nullptr, &helper)) {
-        g.edit.bonus_helper = helper;
-        changed("bonus_helper=%s", helper ? "true" : "false");
+    if (drop_item("Secret bonuses on the bar", nullptr, MARK_CHECK, g.edit.bonus_helper)) {
+        g.edit.bonus_helper = !g.edit.bonus_helper;
+        changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
     }
-    if (ImGui::MenuItem("How the secret bonuses work...")) {
+    if (drop_item("How the secret bonuses work...")) {
         open_panel(TAB_BONUS);
     }
-    if (ImGui::MenuItem("Passwords...")) {
+    if (drop_item("Passwords...")) {
         open_panel(TAB_PASSWORDS);
     }
-    if (ImGui::MenuItem("Track records...")) {
+    if (drop_item("Track records...")) {
         open_panel(TAB_RECORDS);
     }
-    ImGui::Separator();
-    ImGui::TextDisabled("Next start (saved now):");
-    bool smooth = g.edit.split_smooth;
-    if (ImGui::MenuItem("Smoother split race", nullptr, &smooth)) {
-        g.edit.split_smooth = smooth;
-        changed("split_smooth=%s (next start)", smooth ? "true" : "false");
+    drop_separator();
+    drop_note("Next start (saved now):");
+    if (drop_item("Smoother split race", nullptr, MARK_CHECK, g.edit.split_smooth)) {
+        g.edit.split_smooth = !g.edit.split_smooth;
+        changed("split_smooth=%s (next start)", g.edit.split_smooth ? "true" : "false");
     }
-    if (ImGui::BeginMenu("Race refreshes per step")) {
-        if (ImGui::MenuItem("2: no console slowdown", nullptr, g.edit.race_refreshes == 2)
+    if (drop_sub_begin("Race refreshes per step")) {
+        if (drop_item("2: no console slowdown", nullptr, MARK_RADIO, g.edit.race_refreshes == 2)
             && g.edit.race_refreshes != 2) {
             g.edit.race_refreshes = 2;
             changed("race_refreshes=%d (next start)", 2);
         }
-        if (ImGui::MenuItem("3: the console's heavy scenes", nullptr, g.edit.race_refreshes == 3)
+        if (drop_item("3: the console's heavy scenes", nullptr, MARK_RADIO, g.edit.race_refreshes == 3)
             && g.edit.race_refreshes != 3) {
             g.edit.race_refreshes = 3;
             changed("race_refreshes=%d (next start)", 3);
         }
-        ImGui::EndMenu();
+        drop_sub_end();
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Game settings...")) {
+    drop_separator();
+    if (drop_item("Game settings...")) {
         open_panel(TAB_GAME);
     }
-    ImGui::EndMenu();
 }
 
 void reset_keys() {
@@ -555,39 +811,32 @@ void reset_pad() {
 }
 
 void menu_controls() {
-    if (!ImGui::BeginMenu("CONTROLS")) {
-        return;
-    }
-    if (ImGui::MenuItem("Keyboard and controller...", "F1")) {
+    if (drop_item("Keyboard and controller...", "F1")) {
         open_panel(TAB_CONTROLS);
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Keyboard: back to the defaults")) {
+    drop_separator();
+    if (drop_item("Keyboard: back to the defaults")) {
         reset_keys();
     }
-    if (ImGui::MenuItem("Controller: back to the defaults")) {
+    if (drop_item("Controller: back to the defaults")) {
         reset_pad();
     }
-    ImGui::EndMenu();
 }
 
 void menu_help() {
-    if (!ImGui::BeginMenu("HELP")) {
-        return;
-    }
-    if (ImGui::MenuItem("Controls")) {
+    if (drop_item("Controls")) {
         open_panel(TAB_CONTROLS);
     }
-    if (ImGui::MenuItem("Secret bonuses")) {
+    if (drop_item("Secret bonuses")) {
         open_panel(TAB_BONUS);
     }
-    if (ImGui::MenuItem("The game's secret codes")) {
+    if (drop_item("The game's secret codes")) {
         open_panel(TAB_CODES);
     }
-    if (ImGui::MenuItem("About")) {
+    drop_separator();
+    if (drop_item("About")) {
         open_panel(TAB_ABOUT);
     }
-    ImGui::EndMenu();
 }
 
 /* ---- the secret bonuses (bonus_helper.h) ---- */
@@ -737,35 +986,95 @@ float bonus_bar(const BonusStatus& b, BonusLook look, bool draw) {
     return w + bonus_line(b.car[1], "P2", two, draw);
 }
 
+/* The bar's menus, left to right. */
+struct BarMenu {
+    const char* label;
+    void (*body)();
+};
+const BarMenu k_bar_menus[] = {
+    {"View", menu_view}, {"Game", menu_game}, {"Controls", menu_controls}, {"Help", menu_help}};
+const int k_bar_menu_count = (int)(sizeof k_bar_menus / sizeof k_bar_menus[0]);
+
+/* One of the bar's labels, its box from *x: 12 units each side of the label, the whole bar's
+   height; filled blue while its dropdown is open, grey under the mouse. */
+void bar_menu(int i, float* x) {
+    const BarMenu& m = k_bar_menus[i];
+    const float s = roundf(12.0f * g_u);
+    const float f = ImGui::GetFontSize();
+    const ImVec2 wp = ImGui::GetWindowPos();
+    const float bar_h = ImGui::GetWindowHeight();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float x0 = *x;
+    const float x1 = x0 + ImGui::CalcTextSize(m.label).x + 2.0f * s;
+    char id[32];
+    snprintf(id, sizeof id, "%s##bar", m.label);
+    /* ImGui puts a bar label's box half its spacing left of the cursor */
+    ImGui::SetCursorPosX(x0 - wp.x + s * 0.5f);
+    if (g_force_menu == i) {
+        ImGui::OpenPopup(id);
+        g_force_menu = -1;
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_Header, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, k_clear);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, k_clear);
+    push_drop_padding();
+    const bool open = ImGui::BeginMenu(id);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(5);
+    const bool hovered = !open && ImGui::IsItemHovered();
+    if (open || hovered) {
+        dl->AddRectFilled(ImVec2(x0, wp.y), ImVec2(x1, wp.y + bar_h - 1.0f), col(open ? k_accent : k_bar_hover));
+    }
+    dl->AddText(ImVec2(x0 + s, wp.y + roundf((bar_h - f) * 0.5f)), col(open ? k_white : k_text), m.label);
+    *x = x1;
+    if (open) {
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, drop_row_h() - f));
+        m.body();
+        ImGui::PopStyleVar();
+        drop_shadow();
+        ImGui::EndMenu();
+    }
+}
+
 void draw_bar() {
-    if (!ImGui::BeginMainMenuBar()) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    const bool shown = ImGui::BeginMainMenuBar();
+    ImGui::PopStyleVar();
+    if (!shown) {
         return;
     }
-    green_text("TG3000");
-    ImGui::Spacing();
-    menu_view();
-    menu_game();
-    menu_controls();
-    menu_help();
+    const ImVec2 wp = ImGui::GetWindowPos();
+    const float bar_w = ImGui::GetWindowWidth();
+    const float bar_h = ImGui::GetWindowHeight();
+    const float f = ImGui::GetFontSize();
+    const float s = roundf(12.0f * g_u);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float x = wp.x;
+    for (int i = 0; i < k_bar_menu_count; ++i) {
+        bar_menu(i, &x);
+    }
 
     /* the right end: the pause, the race's bonuses or the keys; whatever does not fit the room
        left is drawn shorter, or not at all (never cut by the window's edge) */
     const ImGuiStyle& st = ImGui::GetStyle();
-    const float room = ImGui::GetWindowWidth() - ImGui::GetCursorPosX() - st.WindowPadding.x - st.FramePadding.x;
+    const float room = wp.x + bar_w - x - s;
+    const float ty = wp.y + roundf((bar_h - f) * 0.5f);
     BonusStatus bonus;
     const bool show_bonus = !g.paused && settings_current()->bonus_helper && bonus_helper_read(&bonus);
     float right_w = 0.0f;
     int what = 0;  /* 0 nothing, 1 the pause, 2 the bonuses, 3 the keys */
     BonusLook look = BONUS_NAMES;
     const char* hint = "F1 settings    F10 hide bar";
+    const float resume_w = ImGui::CalcTextSize("Resume").x + 2.0f * s;
     if (g.paused) {
-        right_w = ImGui::CalcTextSize("PAUSED").x + st.ItemSpacing.x + ImGui::CalcTextSize("Resume").x
-                  + st.FramePadding.x * 2.0f;
-        what = right_w <= room ? 1 : 0;
+        right_w = ImGui::CalcTextSize("PAUSED").x + s + resume_w;
+        what = right_w <= room + s ? 1 : 0;
     } else if (show_bonus) {
         static const BonusLook k_looks[3] = {BONUS_NAMES, BONUS_LETTERS, BONUS_TOTALS};
         for (BonusLook l : k_looks) {
-            right_w = bonus_bar(bonus, l, false);
+            right_w = bonus_bar(bonus, l, false) - st.ItemSpacing.x;
             if (right_w <= room) {
                 look = l;
                 what = 2;
@@ -780,38 +1089,44 @@ void draw_bar() {
         }
         what = right_w <= room ? 3 : 0;
     }
-    if (what != 0) {
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + room - right_w);
-    }
     if (what == 1) {
-        ImGui::PushStyleColor(ImGuiCol_Text, k_yellow);
-        ImGui::TextUnformatted("PAUSED");
-        ImGui::PopStyleColor();
-        if (choice("Resume", true)) {
+        /* PAUSED in gold, then Resume as a blue label at the bar's right end */
+        const float rx = wp.x + bar_w - resume_w;
+        dl->AddText(ImVec2(rx - s - ImGui::CalcTextSize("PAUSED").x, ty), col(k_title), "PAUSED");
+        ImGui::SetCursorScreenPos(ImVec2(rx, wp.y));
+        if (ImGui::InvisibleButton("##resume", ImVec2(resume_w, bar_h - 1.0f))) {
             g.want_pause = 0;
         }
+        const bool hover = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+        dl->AddRectFilled(ImVec2(rx, wp.y), ImVec2(wp.x + bar_w, wp.y + bar_h - 1.0f),
+                          col(hover ? rgb(96, 154, 250) : k_accent));
+        dl->AddText(ImVec2(rx + s, ty), col(k_white), "Resume");
     } else if (what == 2) {
+        ImGui::SetCursorScreenPos(ImVec2(wp.x + bar_w - s - right_w, ImGui::GetCursorScreenPos().y));
         bonus_bar(bonus, look, true);
     } else if (what == 3) {
-        ImGui::TextDisabled("%s", hint);
+        dl->AddText(ImVec2(wp.x + bar_w - s - right_w, ty), col(k_text_muted), hint);
     }
-    /* a neon line under the bar */
-    const ImVec2 p = ImGui::GetWindowPos();
-    const ImVec2 s = ImGui::GetWindowSize();
-    ImGui::GetForegroundDrawList()->AddLine(ImVec2(p.x, p.y + s.y - 1.0f), ImVec2(p.x + s.x, p.y + s.y - 1.0f),
-                                            ImGui::GetColorU32(k_green_dim), 1.0f);
+    /* the dark line under the bar */
+    dl->AddRectFilled(ImVec2(wp.x, wp.y + bar_h - 1.0f), ImVec2(wp.x + bar_w, wp.y + bar_h), col(k_bar_edge));
     ImGui::EndMainMenuBar();
 }
 
-/* ---- the settings panel: the sections down the left, the open one's rows beside them ----
+/* ---- the settings panel: a framed box over the game, the sections down its left, the open
+   one's rows beside them ----
 
-   Every setting is one full-width row: its name, a short line under it, its value at the right
-   as "<  value  >". A click or Enter / A steps the value forward, Left / Right step it either
-   way. The font follows the window's height; a line that does not fit ends in "..." (its whole
-   text on hover), so nothing runs past an edge. A narrow window shows the sections as a list
-   first and one section at a time (Back returns). */
+   Every setting is one full-width row: its name, a grey line under it, its value at the right (a
+   check box for On / Off, else the value between two small triangles). The row under the cursor
+   is filled in blue; a click or Enter / A steps the value forward, Left / Right step it either
+   way. The font follows the window's height (13 units); a line that does not fit ends in "..."
+   (its whole text on hover), so nothing runs past an edge. A narrow window shows the sections as
+   a list first and one section at a time (Back returns). */
 
-float g_pf = 16.0f;  /* the panel's font size, this frame */
+float g_pf = 13.0f;  /* the panel's font size, this frame (13 of its units) */
+
+float pu() {
+    return g_pf / 13.0f;
+}
 
 /* `text` at `pos`, cut to `max_w` with "..." when it is wider; true when cut. */
 bool text_fit(ImDrawList* dl, ImVec2 pos, ImU32 colour, const char* text, float max_w) {
@@ -841,10 +1156,10 @@ bool text_fit(ImDrawList* dl, ImVec2 pos, ImU32 colour, const char* text, float 
     return true;
 }
 
-/* The row's box: highlighted under the mouse or the keyboard / controller cursor. */
+/* The row's box; *focused while it has the cursor (the mouse moves the cursor too). */
 bool row_box(const char* id, float h, bool* focused) {
     const float w = ImGui::GetContentRegionAvail().x;
-    const bool clicked = ImGui::Selectable(id, false, ImGuiSelectableFlags_None, ImVec2(w, h));
+    const bool clicked = flat_selectable(id, ImVec2(w, h));
     *focused = ImGui::IsItemFocused() || ImGui::IsItemHovered();
     if (ImGui::IsItemFocused()) {
         ImGui::SetItemDefaultFocus();
@@ -862,13 +1177,19 @@ bool key_right() {
 /* A setting: returns -1 or +1 when the player steps it, 0 otherwise. */
 int setting_row(const char* id, const char* label, const char* desc, const char* value) {
     const float f = g_pf;
+    const float u = pu();
     const bool has_desc = desc != nullptr && desc[0] != '\0';
-    const float pad = f * 0.75f;
+    const float pad = roundf(12.0f * u);
     const float w = ImGui::GetContentRegionAvail().x;
-    /* the line under the name wraps: the row grows to hold it */
-    const float desc_w = w - pad * 2.0f;
-    const float desc_h = has_desc ? ImGui::CalcTextSize(desc, nullptr, false, desc_w).y : 0.0f;
-    const float h = has_desc ? f * 0.45f + f * 1.25f + desc_h + f * 0.5f : f * 2.1f;
+    /* On / Off is a check box; any other value sits between two small triangles */
+    const bool check = strcmp(value, "On") == 0 || strcmp(value, "Off") == 0;
+    const float arrow_w = roundf(4.0f * u);
+    const float gap = roundf(8.0f * u);
+    const float value_w = check ? roundf(14.0f * u) : ImGui::CalcTextSize(value).x + 2.0f * (arrow_w + gap);
+    const float text_w = w - pad * 2.0f - value_w - roundf(16.0f * u);
+    /* the line under the name wraps (beside the value): the row grows to hold it */
+    const float desc_h = has_desc ? ImGui::CalcTextSize(desc, nullptr, false, text_w).y : 0.0f;
+    const float h = has_desc ? roundf(7.0f * u) + f + roundf(3.0f * u) + desc_h + roundf(7.0f * u) : roundf(26.0f * u);
     ImGui::PushID(id);
     const ImVec2 a = ImGui::GetCursorScreenPos();
     bool focused = false;
@@ -881,25 +1202,25 @@ int setting_row(const char* id, const char* label, const char* desc, const char*
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (focused) {
-        dl->AddRectFilled(ImVec2(a.x, a.y + f * 0.15f), ImVec2(a.x + f * 0.18f, a.y + h - f * 0.15f),
-                          ImGui::GetColorU32(k_yellow), f * 0.09f);
+        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(k_row));
     }
-    /* the value, at the right: "<  value  >" */
-    const float arrow_w = ImGui::CalcTextSize("<").x;
-    const float gap = f * 0.6f;
-    const float value_w = ImGui::CalcTextSize(value).x;
-    const float vx = a.x + w - pad - arrow_w - gap - value_w;
-    const float ty = has_desc ? a.y + f * 0.45f : a.y + (h - f) * 0.5f;
-    const ImU32 arrows = ImGui::GetColorU32(focused ? k_yellow : k_text_muted);
-    dl->AddText(ImVec2(vx - gap - arrow_w, ty), arrows, "<");
-    dl->AddText(ImVec2(vx, ty), ImGui::GetColorU32(focused ? k_yellow : k_text), value);
-    dl->AddText(ImVec2(vx + value_w + gap, ty), arrows, ">");
+    const float ty = has_desc ? a.y + roundf(7.0f * u) : a.y + roundf((h - f) * 0.5f);
+    const float mid = ty + roundf(f * 0.5f);
+    /* the value, at the right */
+    const float vx = a.x + w - pad - value_w;
+    if (check) {
+        draw_check(dl, vx, mid, value[1] == 'n', u);
+    } else {
+        const ImU32 arrows = col(focused ? k_white : k_text_muted);
+        draw_arrow(dl, vx, mid, -1, arrows, u);
+        dl->AddText(ImVec2(vx + arrow_w + gap, ty), col(focused ? k_white : k_text), value);
+        draw_arrow(dl, a.x + w - pad - arrow_w, mid, 1, arrows, u);
+    }
     /* the name and its line, never under the value */
-    const float text_w = vx - gap * 2.0f - arrow_w - (a.x + pad);
-    const bool cut = text_fit(dl, ImVec2(a.x + pad, ty), ImGui::GetColorU32(k_text), label, text_w);
+    const bool cut = text_fit(dl, ImVec2(a.x + pad, ty), col(focused ? k_white : k_text), label, text_w);
     if (has_desc) {
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(a.x + pad, ty + f * 1.25f),
-                    ImGui::GetColorU32(k_text_muted), desc, nullptr, desc_w);
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(a.x + pad, ty + f + roundf(3.0f * u)),
+                    col(focused ? rgb(208, 218, 242) : k_text_muted), desc, nullptr, text_w);
     }
     if (cut && ImGui::IsItemHovered()) {
         ImGui::SetTooltip("%s", label);
@@ -911,50 +1232,60 @@ int setting_row(const char* id, const char* label, const char* desc, const char*
 /* A line to read (no value): its name at the left, a figure at the right, a line under it. */
 void info_row(const char* label, ImVec4 label_colour, const char* figure, const char* desc) {
     const float f = g_pf;
+    const float u = pu();
     const bool has_desc = desc != nullptr && desc[0] != '\0';
-    const float pad = f * 0.75f;
+    const float pad = roundf(12.0f * u);
     const float w = ImGui::GetContentRegionAvail().x;
     const ImVec2 a = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float fig_w = figure != nullptr ? ImGui::CalcTextSize(figure).x : 0.0f;
-    const float ty = a.y + f * 0.35f;
+    const float ty = a.y + roundf(5.0f * u);
     if (figure != nullptr) {
-        dl->AddText(ImVec2(a.x + w - pad - fig_w, ty), ImGui::GetColorU32(k_text), figure);
+        dl->AddText(ImVec2(a.x + w - pad - fig_w, ty), col(k_text), figure);
     }
-    text_fit(dl, ImVec2(a.x + pad, ty), ImGui::GetColorU32(label_colour), label, w - pad * 3.0f - fig_w);
-    ImGui::Dummy(ImVec2(w, f * 1.5f));
+    text_fit(dl, ImVec2(a.x + pad, ty), col(label_colour), label, w - pad * 2.0f - fig_w - roundf(16.0f * u));
+    ImGui::Dummy(ImVec2(w, f + roundf(5.0f * u)));
     if (has_desc) {
-        ImGui::SetCursorScreenPos(ImVec2(a.x + pad, ImGui::GetCursorScreenPos().y - f * 0.35f));
+        ImGui::SetCursorScreenPos(ImVec2(a.x + pad, ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y
+                                                         + roundf(2.0f * u)));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w - pad * 2.0f);
         ImGui::PushStyleColor(ImGuiCol_Text, k_text_muted);
         ImGui::TextWrapped("%s", desc);
         ImGui::PopStyleColor();
         ImGui::PopTextWrapPos();
     }
-    ImGui::Dummy(ImVec2(w, f * 0.35f));
+    ImGui::Dummy(ImVec2(w, roundf(4.0f * u)));
 }
 
 /* A paragraph, wrapped inside the page. */
 void para(const char* text, ImVec4 colour = k_text_muted) {
-    const float pad = g_pf * 0.75f;
+    const float pad = roundf(12.0f * pu());
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + pad);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - pad);
     ImGui::PushStyleColor(ImGuiCol_Text, colour);
     ImGui::TextWrapped("%s", text);
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
-    ImGui::Dummy(ImVec2(0.0f, g_pf * 0.3f));
+    ImGui::Dummy(ImVec2(0.0f, roundf(4.0f * pu())));
 }
 
-/* A group's heading inside a page. */
+/* A group's heading inside a page: its name in light blue, a thin line on to the right edge. */
 void heading(const char* title) {
-    ImGui::Dummy(ImVec2(0.0f, g_pf * 0.35f));
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + g_pf * 0.75f);
-    green_text(title);
+    const float u = pu();
+    const float f = g_pf;
+    ImGui::Dummy(ImVec2(0.0f, roundf(6.0f * u)));
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, a.y), ImVec2(a.x + w, a.y), ImGui::GetColorU32(k_green_dim), 1.0f);
-    ImGui::Dummy(ImVec2(0.0f, g_pf * 0.25f));
+    const float pad = roundf(12.0f * u);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float tw = ImGui::CalcTextSize(title).x;
+    text_fit(dl, ImVec2(a.x + pad, a.y), col(k_heading), title, w - pad * 2.0f);
+    const float lx = a.x + pad + tw + roundf(10.0f * u);
+    if (lx < a.x + w - pad) {
+        const float ly = roundf(a.y + f * 0.5f + 1.0f);
+        dl->AddRectFilled(ImVec2(lx, ly), ImVec2(a.x + w - pad, ly + 1.0f), col(k_frame, 0.45f));
+    }
+    ImGui::Dummy(ImVec2(w, f + roundf(3.0f * u)));
 }
 
 /* Step `v` by `d` through 0 .. n-1, wrapping. */
@@ -1059,23 +1390,25 @@ void page_game() {
     para(line);
 }
 
-/* One cell of the controls' grid: a framed name, yellow while it waits for a press. */
+/* One cell of the controls' grid: a grey box with a thin edge, blue under the cursor, gold while
+   it waits for a press. */
 bool bind_cell(const char* id, const char* text, bool waiting, float w, float h) {
     const ImVec2 a = ImGui::GetCursorScreenPos();
-    bool focused = false;
-    const bool clicked = ImGui::Selectable(id, false, ImGuiSelectableFlags_None, ImVec2(w, h));
-    focused = ImGui::IsItemFocused() || ImGui::IsItemHovered();
+    const bool clicked = flat_selectable(id, ImVec2(w, h));
+    const bool focused = ImGui::IsItemFocused() || ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float r = g_pf * 0.3f;
-    dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h),
-                      ImGui::GetColorU32(waiting ? k_yellow : (focused ? k_navy_hover : k_navy_light)), r);
-    const ImU32 tc = ImGui::GetColorU32(waiting ? k_navy_deep : k_text);
+    dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(waiting ? k_title : (focused ? k_row : k_bar_hover)));
+    if (!waiting && !focused) {
+        dl->AddRect(a, ImVec2(a.x + w, a.y + h), col(k_drop_edge));
+    }
+    const ImU32 tc = col(waiting ? k_navy_deep : (focused ? k_white : k_text));
     const float tw = ImGui::CalcTextSize(text).x;
-    const float pad = g_pf * 0.5f;
+    const float pad = roundf(8.0f * pu());
+    const float ty = a.y + roundf((h - g_pf) * 0.5f);
     if (tw <= w - pad * 2.0f) {
-        dl->AddText(ImVec2(a.x + (w - tw) * 0.5f, a.y + (h - g_pf) * 0.5f), tc, text);
+        dl->AddText(ImVec2(a.x + roundf((w - tw) * 0.5f), ty), tc, text);
     } else {
-        text_fit(dl, ImVec2(a.x + pad, a.y + (h - g_pf) * 0.5f), tc, text, w - pad * 2.0f);
+        text_fit(dl, ImVec2(a.x + pad, ty), tc, text, w - pad * 2.0f);
     }
     return clicked;
 }
@@ -1104,9 +1437,9 @@ void page_controls() {
     {
         const ImVec2 a = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddText(ImVec2(a.x + pad, a.y), ImGui::GetColorU32(k_green), "SNES");
-        dl->AddText(ImVec2(a.x + pad + name_w + gap, a.y), ImGui::GetColorU32(k_green), "Keyboard");
-        dl->AddText(ImVec2(a.x + pad + name_w + gap * 2.0f + cell_w, a.y), ImGui::GetColorU32(k_green), "Controller");
+        dl->AddText(ImVec2(a.x + pad, a.y), ImGui::GetColorU32(k_heading), "SNES");
+        dl->AddText(ImVec2(a.x + pad + name_w + gap, a.y), ImGui::GetColorU32(k_heading), "Keyboard");
+        dl->AddText(ImVec2(a.x + pad + name_w + gap * 2.0f + cell_w, a.y), ImGui::GetColorU32(k_heading), "Controller");
         ImGui::Dummy(ImVec2(w, f * 1.4f));
     }
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
@@ -1379,28 +1712,32 @@ void draw_page(int t) {
     }
 }
 
-/* The sections' list: one tall row each, the open one marked. Returns the one clicked, or -1. */
+/* The sections' list: a row of 26 units each (down to 17 when they would not all fit), the open
+   one filled in blue. Returns the one clicked, or -1. */
 int draw_sections(bool mark_open) {
+    const float u = pu();
     const float f = g_pf;
     int clicked = -1;
-    /* tall rows, shorter when they would not all fit the rail's height */
-    float h = (ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y * TAB_COUNT) / TAB_COUNT;
-    h = h > f * 2.2f ? f * 2.2f : (h < f * 1.3f ? f * 1.3f : h);
+    float h = floorf((ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y * TAB_COUNT) / TAB_COUNT);
+    h = h > roundf(26.0f * u) ? roundf(26.0f * u) : (h < roundf(f * 1.3f) ? roundf(f * 1.3f) : h);
     for (int t = 0; t < TAB_COUNT; ++t) {
         ImGui::PushID(t);
         const ImVec2 a = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
         const bool open = mark_open && t == g.tab;
-        if (ImGui::Selectable("##section", open, ImGuiSelectableFlags_None, ImVec2(w, h))) {
+        if (flat_selectable("##section", ImVec2(w, h))) {
             clicked = t;
         }
+        const bool hot = ImGui::IsItemHovered() || (!mark_open && ImGui::IsItemFocused());
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (open) {
-            dl->AddRectFilled(ImVec2(a.x, a.y + f * 0.2f), ImVec2(a.x + f * 0.18f, a.y + h - f * 0.2f),
-                              ImGui::GetColorU32(k_yellow), f * 0.09f);
+        if (open || hot) {
+            dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(open || !mark_open ? k_row : k_row_hover));
         }
-        dl->AddText(ImVec2(a.x + f * 0.7f, a.y + (h - f) * 0.5f), ImGui::GetColorU32(open ? k_yellow : k_text),
-                    k_tab_label[t]);
+        text_fit(dl, ImVec2(a.x + roundf(12.0f * u), a.y + roundf((h - f) * 0.5f)),
+                 col(open || (hot && !mark_open) ? k_white : k_text), k_tab_label[t], w - roundf(16.0f * u));
+        if (!mark_open) {
+            draw_arrow(dl, a.x + w - roundf(16.0f * u), a.y + roundf(h * 0.5f), 1, col(k_text_muted), u);
+        }
         ImGui::PopID();
     }
     return clicked;
@@ -1409,48 +1746,52 @@ int draw_sections(bool mark_open) {
 void draw_panel(float top) {
     const ImGuiIO& io = ImGui::GetIO();
     const float area_h = io.DisplaySize.y - top;
-    /* the font follows the window's height: about 28 lines of it fit the area */
-    float f = floorf(area_h / 28.0f);
-    f = f < 14.0f ? 14.0f : (f > 30.0f ? 30.0f : f);
+    /* the font follows the window's height: 13 units, a unit being the area's height / 440
+       (1 to 2.2) */
+    float u = area_h / 440.0f;
+    u = u < 1.0f ? 1.0f : (u > 2.2f ? 2.2f : u);
+    const float f = roundf(13.0f * u);
     g_pf = f;
+    u = f / 13.0f;
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, top), io.DisplaySize, k_dim);
 
-    const float margin = f * 0.8f;
-    float w = f * 46.0f;
-    float h = f * 31.0f;
+    const float margin = roundf(8.0f * u);
+    float w = roundf(600.0f * u);
+    float h = roundf(31.0f * f);
     w = w > io.DisplaySize.x - margin * 2.0f ? io.DisplaySize.x - margin * 2.0f : w;
     h = h > area_h - margin * 2.0f ? area_h - margin * 2.0f : h;
     const bool wide = w >= f * 30.0f;
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, top + area_h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    const float border = roundf(u) < 1.0f ? 1.0f : roundf(u);
+    ImGui::SetNextWindowPos(ImVec2(roundf(io.DisplaySize.x * 0.5f), roundf(top + area_h * 0.5f)), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
     ImGui::PushFont(nullptr, f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(f * 0.9f), roundf(f * 0.8f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(roundf(f * 0.5f), roundf(f * 0.2f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(f * 0.7f), roundf(f * 0.35f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, roundf(f * 0.6f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, roundf(f * 0.4f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, roundf(f * 0.3f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, roundf(f * 0.6f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, k_frame_bg);
+    ImGui::PushStyleColor(ImGuiCol_Border, k_frame);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, border);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(14.0f * u), roundf(12.0f * u)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(roundf(8.0f * u), roundf(3.0f * u)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(14.0f * u), roundf(7.0f * u)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, roundf(7.0f * u));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
                                    | ImGuiWindowFlags_NoSavedSettings;
     if (ImGui::Begin("##tg3000_panel", nullptr, flags)) {
         const ImGuiStyle& st = ImGui::GetStyle();
-        /* the title line */
-        green_text("Top Gear 3000 Recompiled");
+        ImDrawList* wdl = ImGui::GetWindowDrawList();
+        const ImVec2 wp = ImGui::GetWindowPos();
+        /* the title line: the name in gold, the game's state at the right */
         {
-            const char* sub = g.paused ? "Game paused" : "Game running";
-            ImGui::SameLine();
-            const float sw = ImGui::CalcTextSize(sub).x;
-            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - st.WindowPadding.x - sw);
-            ImGui::PushStyleColor(ImGuiCol_Text, g.paused ? k_yellow : k_text_muted);
-            ImGui::TextUnformatted(sub);
-            ImGui::PopStyleColor();
             const ImVec2 a = ImGui::GetCursorScreenPos();
-            const float x1 = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - st.WindowPadding.x;
-            ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, a.y + f * 0.2f), ImVec2(x1, a.y + f * 0.2f),
-                                                ImGui::GetColorU32(k_green), 2.0f);
-            ImGui::Dummy(ImVec2(0.0f, f * 0.5f));
+            const char* sub = g.paused ? "Game paused" : "Game running";
+            const float sw = ImGui::CalcTextSize(sub).x;
+            const float right = wp.x + w - st.WindowPadding.x;
+            wdl->AddText(ImVec2(right - sw, a.y), col(g.paused ? k_title : k_text_muted), sub);
+            text_fit(wdl, a, col(k_title), "Top Gear 3000 Recompiled", right - sw - roundf(16.0f * u) - a.x);
+            ImGui::Dummy(ImVec2(0.0f, f + roundf(5.0f * u)));
         }
 
         /* L1 / R1 or Ctrl+PgUp / PgDn: the previous or next section */
@@ -1468,31 +1809,36 @@ void draw_panel(float top) {
             g.in_section = true;
         }
 
-        const float footer_h = ImGui::GetFrameHeight() + f * 0.6f;
+        const float footer_h = ImGui::GetFrameHeight() + roundf(8.0f * u);
         const float body_h = ImGui::GetContentRegionAvail().y - footer_h;
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, k_navy_deep);
         if (wide) {
-            const float rail_w = f * 7.0f;
-            ImGui::BeginChild("##sections", ImVec2(rail_w, body_h), ImGuiChildFlags_Borders,
-                              ImGuiWindowFlags_NoNavInputs);
+            const float rail_w = roundf(7.5f * f);
+            ImGui::BeginChild("##sections", ImVec2(rail_w, body_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs);
             const int t = draw_sections(true);
             if (t >= 0) {
                 g.tab = t;
             }
             ImGui::EndChild();
-            ImGui::SameLine();
+            /* a thin line between the sections and the page */
+            const ImVec2 r = ImGui::GetItemRectMax();
+            const float lx = roundf(r.x + roundf(6.0f * u));
+            wdl->AddRectFilled(ImVec2(lx, ImGui::GetItemRectMin().y), ImVec2(lx + 1.0f, r.y), col(k_frame, 0.45f));
+            ImGui::SameLine(0.0f, roundf(13.0f * u));
         }
-        ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_Borders);
+        /* flattened: the arrows and the d-pad go from row to row, not to the page as a whole */
+        ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_NavFlattened);
         if (wide || g.in_section) {
             if (!wide) {
-                if (ImGui::SmallButton("< Back")) {
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(8.0f * u), roundf(2.0f * u)));
+                if (choice("< Back", false)) {
                     g.in_section = false;
                 }
+                ImGui::PopStyleVar();
                 ImGui::SameLine();
             }
-            ImGui::PushFont(nullptr, f * 1.15f);
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + f * 0.75f);
-            green_text(k_tab_label[g.tab]);
+            ImGui::PushFont(nullptr, roundf(f * 1.15f));
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + roundf(12.0f * u));
+            ImGui::TextUnformatted(k_tab_label[g.tab]);
             ImGui::PopFont();
             draw_page(g.tab);
         } else {
@@ -1502,11 +1848,27 @@ void draw_panel(float top) {
                 g.in_section = true;
             }
         }
+        {
+            /* a page that scrolls fades out at the edge that has more beyond it */
+            ImDrawList* pdl = ImGui::GetWindowDrawList();
+            const ImVec2 cp = ImGui::GetWindowPos();
+            const ImVec2 cs = ImGui::GetWindowSize();
+            const float fade = roundf(14.0f * u);
+            const ImU32 solid = col(k_frame_bg);
+            const ImU32 none = col(k_frame_bg, 0.0f);
+            const float x1 = cp.x + cs.x - (ImGui::GetScrollMaxY() > 0.0f ? ImGui::GetStyle().ScrollbarSize : 0.0f);
+            if (ImGui::GetScrollY() < ImGui::GetScrollMaxY()) {
+                pdl->AddRectFilledMultiColor(ImVec2(cp.x, cp.y + cs.y - fade), ImVec2(x1, cp.y + cs.y), none, none, solid,
+                                             solid);
+            }
+            if (ImGui::GetScrollY() > 0.0f) {
+                pdl->AddRectFilledMultiColor(ImVec2(cp.x, cp.y), ImVec2(x1, cp.y + fade), solid, solid, none, none);
+            }
+        }
         ImGui::EndChild();
-        ImGui::PopStyleColor();
 
-        /* the footer: the keys (as many as fit), the last save, Back to game */
-        ImGui::Dummy(ImVec2(0.0f, f * 0.15f));
+        /* the footer: the keys in grey (as many as fit), or the last save; Back to game in blue */
+        ImGui::Dummy(ImVec2(0.0f, roundf(5.0f * u)));
         const char* close_label = "Back to game";
         const float cw = ImGui::CalcTextSize(close_label).x + st.FramePadding.x * 2.0f;
         const float room = ImGui::GetContentRegionAvail().x - cw - st.ItemSpacing.x;
@@ -1519,21 +1881,27 @@ void draw_panel(float top) {
             ImGui::TextUnformatted(text);
             ImGui::PopStyleColor();
         } else {
+            bool shown = false;
             for (const char* hint : k_hints) {
                 if (ImGui::CalcTextSize(hint).x <= room) {
                     ImGui::TextDisabled("%s", hint);
+                    shown = true;
                     break;
                 }
             }
+            if (!shown) {
+                ImGui::Dummy(ImVec2(0.0f, 0.0f));
+            }
         }
         ImGui::SameLine();
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - st.WindowPadding.x - cw);
+        ImGui::SetCursorPosX(w - st.WindowPadding.x - cw);
         if (choice(close_label, true, ImVec2(cw, 0.0f))) {
             g.panel = false;
         }
     }
     ImGui::End();
-    ImGui::PopStyleVar(8);
+    ImGui::PopStyleVar(11);
+    ImGui::PopStyleColor(2);
     ImGui::PopFont();
     if (!g.panel) {
         end_capture();
@@ -1763,6 +2131,8 @@ extern "C" bool overlay_game_rect(SDL_FRect* dst) {
 
 const char* g_capture_dir = nullptr;
 unsigned long g_capture_start = 0;
+int g_capture_downs = 0;   /* Down presses to give ImGui, one a refresh */
+int g_capture_paused = 0;  /* paused refreshes before the paused bar is saved */
 
 void capture_save(const char* name) {
     SDL_Surface* sf = SDL_RenderReadPixels(g.renderer, nullptr);
@@ -1790,21 +2160,46 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
         return;
     }
     const unsigned long k = frame - g_capture_start;
+    if (g_capture_paused > 0) {
+        return;  /* the paused bar is next (overlay_frame) */
+    }
     if (k == 0) {
         capture_save("bar");
         open_panel(0);
         return;
     }
-    const unsigned long t = (k - 1) / 2;
+    /* every section, six refreshes apart; in odd ones the cursor is moved down twice first (the
+       row it stands on shows lit) */
+    const unsigned long t = (k - 1) / 6;
     if (t >= (unsigned long)TAB_COUNT) {
-        if (t == (unsigned long)TAB_COUNT && (k - 1) % 2 == 0) {
+        /* then each dropdown of the bar, View's first sub-menu open too, four refreshes apart
+           (a dropdown measures itself the refresh it opens and shows the next); the cursor moved
+           down twice in the second one; and last the bar with the game paused */
+        const unsigned long m = k - 1 - 6 * (unsigned long)TAB_COUNT;
+        if (m == 0) {
             close_panel();
-            g_capture_dir = nullptr;
-            fflush(stdout);
+            g_force_menu = 0;
+            g_force_sub = true;
+        } else if (m % 4 == 0 && m / 4 <= (unsigned long)k_bar_menu_count) {
+            const int i = (int)(m / 4) - 1;
+            char name[48];
+            snprintf(name, sizeof name, "menu%d_%s", i, k_bar_menus[i].label);
+            capture_save(name);
+            if (i + 1 < k_bar_menu_count) {
+                g_force_menu = i + 1;
+                g_capture_downs = i + 1 == 1 ? 2 : 0;
+            } else {
+                g_close_menus = true;
+                g.want_pause = 1;
+                g_capture_paused = 3;  /* overlay_frame saves it: no refresh runs while paused */
+            }
         }
         return;
     }
-    if ((k - 1) % 2 == 1) {  /* the tab opened two frames ago is drawn now */
+    const unsigned long step = (k - 1) % 6;
+    if (step == 0 && (t % 2) == 1) {
+        g_capture_downs = 2;
+    } else if (step == 5) {  /* the section opened six refreshes ago is drawn now */
         char name[48];
         snprintf(name, sizeof name, "tab%d_%s", (int)t, k_tab_label[t]);
         capture_save(name);
@@ -1828,6 +2223,7 @@ extern "C" void overlay_frame(void) {
     const int k = scale_for(w, h);
     ImGuiIO& io = ImGui::GetIO();
     apply_sizes(ImGui::GetStyle(), font_px_for(k));
+    g_u = font_px_for(k) / 13.0f;
     /* the keyboard and the controller work the menu only when it has them */
     io.ConfigFlags &= ~(ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad);
     if (g.engaged) {
@@ -1836,9 +2232,18 @@ extern "C" void overlay_frame(void) {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         }
     }
+    if (g_capture_downs > 0) {  /* captures only: the cursor moved as the Down key would */
+        io.AddKeyEvent(ImGuiKey_DownArrow, true);
+        io.AddKeyEvent(ImGuiKey_DownArrow, false);
+        --g_capture_downs;
+    }
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    if (g_close_menus) {
+        ImGui::ClosePopupToLevel(0, true);  /* the captures' last dropdown */
+        g_close_menus = false;
+    }
     const float top = g.bar ? bar_height_for(k) : 0.0f;
     if (g.bar) {
         draw_bar();
@@ -1855,6 +2260,12 @@ extern "C" void overlay_frame(void) {
     SDL_SetRenderScale(g.renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), g.renderer);
     SDL_SetRenderScale(g.renderer, sx, sy);
+    if (g_capture_paused > 0 && g.paused && --g_capture_paused == 0) {
+        capture_save("bar_paused");  /* the captures' last picture; then the game goes on */
+        g.want_pause = 0;
+        g_capture_dir = nullptr;
+        fflush(stdout);
+    }
 }
 
 extern "C" bool overlay_open(void) {

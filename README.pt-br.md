@@ -246,24 +246,27 @@ Opções de linha de comando:
 
 ## Menu dentro do jogo
 
-Uma barra de menu fica acima da imagem do jogo: **VIEW**, **GAME**, **CONTROLS**, **HELP**. A janela
-fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. **F10**
-esconde e mostra a barra (também em VIEW > Hide menu bar; fica guardado no `tg3000.ini` como
-`show_menu`). **F1** abre o painel de configurações, por cima do jogo escurecido: as seções na
-lateral esquerda (Video, Game, Sound, Controls, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma
-opção por linha com o valor à direita como `< valor >` (clique, Enter / A ou ← / → mudam). O texto
-cresce com a janela, linhas longas quebram, e numa janela estreita aparece primeiro a lista de
-seções; os itens "... settings" dos menus também abrem.
-**Alt+Enter** liga e desliga a tela cheia a qualquer momento.
+Uma barra de menu fica acima da imagem do jogo: **View**, **Game**, **Controls**, **Help**. A janela
+fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. O visual é
+o do menu do port de Yu-Gi-Oh! Forbidden Memories do mesmo autor: uma barra escura e lisa, o menu
+aberto em azul, menus quadrados com caixas de marcar, botões de opção, atalhos em cinza e submenus
+ao lado, a linha sob o cursor em azul. **F10** esconde e mostra a barra (também em View > Hide menu
+bar; fica guardado no `tg3000.ini` como `show_menu`). **F1** abre o painel de configurações, uma
+caixa com moldura por cima do jogo escurecido: as seções na lateral esquerda (Video, Game, Sound,
+Controls, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma opção por
+linha com o valor à direita (uma caixa de marcar para ligado / desligado, senão o valor entre duas
+setinhas; clique, Enter / A ou ← / → mudam). O texto cresce com a janela, linhas longas quebram,
+uma seção comprida rola, e numa janela estreita aparece primeiro a lista de seções; os itens
+"... settings" dos menus também abrem. **Alt+Enter** liga e desliga a tela cheia a qualquer momento.
 
 * Com só a barra na tela, o teclado e o controle jogam normalmente; a barra só usa o mouse.
   Com um menu aberto ou o painel aberto (ou o jogo pausado), o teclado e o controle mexem no menu
   e o jogo não vê nenhum botão. Teclas ainda apertadas quando o menu fecha são ignoradas pelo jogo
   até você soltar.
-* O jogo continua rodando atrás do menu, a não ser que você escolha **GAME > Pause game** (a barra
+* O jogo continua rodando atrás do menu, a não ser que você escolha **Game > Pause game** (a barra
   mostra PAUSED e um botão Resume; Esc também tira a pausa).
 * **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem (também
-  em VIEW > Picture filter) e a curvatura do CRT; vale na hora. Scanlines e CRT ficam melhores em 3x
+  em View > Picture filter) e a curvatura do CRT; vale na hora. Scanlines e CRT ficam melhores em 3x
   ou mais. O renderizador (Auto, GPU, Classic; a linha mostra também qual desenha agora) vale na
   próxima vez que o jogo abrir.
 * **Game:** pausa; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o ritmo do
