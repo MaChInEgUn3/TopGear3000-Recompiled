@@ -18,7 +18,9 @@ Top Gear 3000: Recompiled is an early-stage native PC port (Linux and Windows x8
 You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
 * Exact size: `1,048,576` bytes (no copier header)
 * SHA-1: `058aadf1ee719cb9e0c7333e665797f990a6381d`
-* Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line.
+* Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line. Or just
+  start the game: when it finds no cartridge it asks for the file once (an open-file window),
+  checks it, and remembers it in `tg3000.ini` (`[game] rom`).
 * The DSP-4 firmware (`dsp4.rom`) is **not** needed.
 
 ## Screenshots

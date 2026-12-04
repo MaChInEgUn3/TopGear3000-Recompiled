@@ -71,6 +71,39 @@ static int run_selftest(void) {
     return ok ? 0 : 1;
 }
 
+/* The first start: no cartridge where the game looks for it. The player picks the file (SDL's
+   open dialog); the choice is remembered in tg3000.ini ([game] rom). Never in tests or replays. */
+static SDL_AtomicInt g_pick_done;
+static char g_pick_path[1024];
+
+static void SDLCALL rom_picked(void* userdata, const char* const* list, int filter) {
+    (void)userdata;
+    (void)filter;
+    if (list != NULL && list[0] != NULL) {
+        SDL_strlcpy(g_pick_path, list[0], sizeof g_pick_path);
+    }
+    SDL_SetAtomicInt(&g_pick_done, 1);
+}
+
+static bool rom_pick(void) {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        return false;
+    }
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Top Gear 3000",
+                             "Choose your Top Gear 3000 cartridge file (the USA version, .sfc or .smc). "
+                             "The game remembers it for the next starts.",
+                             NULL);
+    static const SDL_DialogFileFilter filters[] = {{"SNES cartridge (*.sfc, *.smc)", "sfc;smc"}, {"All files", "*"}};
+    g_pick_path[0] = '\0';
+    SDL_SetAtomicInt(&g_pick_done, 0);
+    SDL_ShowOpenFileDialog(rom_picked, NULL, NULL, filters, 2, NULL, false);
+    while (SDL_GetAtomicInt(&g_pick_done) == 0) {
+        SDL_PumpEvents();
+        SDL_Delay(10);
+    }
+    return g_pick_path[0] != '\0';
+}
+
 static rom_status load_default_or_path(const char* explicit_path,
                                         uint8_t** out_data,
                                         size_t* out_size,
@@ -277,6 +310,26 @@ int main(int argc, char* argv[]) {
     size_t rom_size = 0;
     const char* used_path = NULL;
     rom_status st = load_default_or_path(rom_path, &rom_data, &rom_size, &used_path);
+    /* a player's start with no cartridge found: the one remembered in tg3000.ini, else ask */
+    if (st == ROM_NOT_FOUND && rom_path == NULL && !check_rom && !frames_given && movie_path == NULL
+        && getenv("TG3000_HEADLESS") == NULL) {
+        /* the file's settings over the defaults (a missing or partial file keeps the defaults) */
+        static port_settings file;
+        settings_defaults(&file);
+        settings_load_file(&file);
+        if (file.rom_path[0] != '\0') {
+            used_path = file.rom_path;
+            st = rom_load(used_path, &rom_data, &rom_size);
+        }
+        if (st == ROM_NOT_FOUND && rom_pick()) {
+            used_path = g_pick_path;
+            st = rom_load(used_path, &rom_data, &rom_size);
+            if (st == ROM_OK) {
+                SDL_strlcpy(file.rom_path, g_pick_path, sizeof file.rom_path);
+                settings_save_file(&file);
+            }
+        }
+    }
 
     if (check_rom) {
         if (st == ROM_OK) {
@@ -293,7 +346,7 @@ int main(int argc, char* argv[]) {
             fprintf(stderr, "SKIP: ROM not found (%s)\n", used_path);
             return 77;
         }
-        char msg[512];
+        char msg[1536];
         snprintf(msg, sizeof(msg), "Failed to load ROM (%s): %s",
                  used_path, rom_status_text(st));
         fprintf(stderr, "%s\n", msg);

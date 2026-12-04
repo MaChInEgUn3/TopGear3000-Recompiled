@@ -3492,3 +3492,27 @@ debug report, and a replay of such a session will not match (the replay has no c
 CPU: in the middle of a frame its state is in the C call stack (its own thread's), which cannot be
 saved and restored portably. A save could only be taken where the game's code is at a known resume
 point with nothing on its stack, which the decomp does not have yet. Not done; noted for later.
+
+## The cartridge picked at the first start (2026-12-04)
+
+A player's start (no `--frames`, no `--movie`, not headless, no path given) that finds no
+cartridge at `input/TG3000.sfc` or `TG3000.sfc` tries `[game] rom` from `tg3000.ini`, then asks:
+a message, then SDL's open-file window (`SDL_ShowOpenFileDialog`, filters .sfc/.smc). The file is
+checked as always (`rom_load`, SHA-1), and only a good one is remembered (`[game] rom`). Tests and
+replays never ask (they skip with 77 as before). Checked: a copy of the program alone in a folder
+with `rom=` pointing at the cartridge starts the game; the window itself needs a person's click.
+
+## The CARS bonus (70000), settled from the code (2026-12-04)
+
+`race_cars_frame` ($81:E812) copies each car's position `$FAB5/$FAB7` to `$FAC1/$FAC3` (and its side
+`$FABB` to `$FAD5`) before the car moves: `$FAC1` is where the car was when the frame began.
+`car_contacts_chain` pairs each car x with the cars y less than $60 ahead now; `car_pair_contact`
+needs them side by side within $40 and then looks at the frame's start: already less than $60
+apart then (alongside, rubbing) x is only pushed beside y; more than that (x closed up on y this
+frame) the two swap speeds, x drops behind y, and x alone loses bit 2 (unless its `+$44` bit 2).
+So a human car loses CARS only by running into the back of a car ahead; being run into from
+behind (it even takes the other car's speed) or rubbing side by side costs nothing. The common
+description ("no collision with another car") is the simple form. Seen: shop_lvl5 frame 4009, the
+player's car closing on the back of a blue car (--bonus-trace's change line, --shots). The owner's
+clean race (first, no hit, on the road, nitro at the line) paid A, C, D and E and not the 50000:
+no code sets that bit.

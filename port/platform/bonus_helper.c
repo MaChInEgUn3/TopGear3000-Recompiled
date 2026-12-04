@@ -82,7 +82,15 @@ void bonus_helper_trace(unsigned long frame) {
                    rd16(0x03DC));
             fflush(stdout);
         }
-        for (int i = 0; i < 2; i++) end_bits[i] = s.car[i].bits;
+        for (int i = 0; i < 2; i++) {
+            /* the frame each bonus is lost (or won), to see on a picture what took it */
+            if (was_in_race && s.car[i].bits != end_bits[i]) {
+                printf("bonus: change frame %lu player %d bits %04X -> %04X\n", frame, i + 1, end_bits[i],
+                       s.car[i].bits);
+                fflush(stdout);
+            }
+            end_bits[i] = s.car[i].bits;
+        }
     } else if (was_in_race) {
         printf("bonus: race end frame %lu player 1 bits %04X player 2 bits %04X\n", frame,
                end_bits[0], end_bits[1]);

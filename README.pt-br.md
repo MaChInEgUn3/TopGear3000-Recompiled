@@ -19,6 +19,8 @@ Você precisa fornecer sua própria cópia legal da ROM **Top Gear 3000 (USA)**:
 * Tamanho exato: `1.048.576` bytes (sem header de copier)
 * SHA-1: `058aadf1ee719cb9e0c7333e665797f990a6381d`
 * Coloque o arquivo em `input/TG3000.sfc` (ignorado pelo git) ou passe o caminho pela linha de comando.
+  Ou só abra o jogo: se ele não achar o cartucho, pede o arquivo uma vez (uma janela de abrir
+  arquivo), confere e guarda no `tg3000.ini` (`[game] rom`).
 * O firmware do DSP-4 (`dsp4.rom`) **não** é necessário.
 
 ## Imagens

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "file_utf8.h"
 #include "rom.h"
 #include "sha1.h"
 
@@ -22,7 +23,7 @@ rom_status rom_load(const char* path, uint8_t** out_data, size_t* out_size) {
     *out_data = NULL;
     *out_size = 0;
 
-    FILE* f = fopen(path, "rb");
+    FILE* f = fopen_utf8(path, "rb");
     if (f == NULL) {
         return (errno == ENOENT) ? ROM_NOT_FOUND : ROM_READ_ERROR;
     }

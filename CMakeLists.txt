@@ -128,6 +128,7 @@ add_executable(tg3000
   port/platform/video_events.c
   port/platform/input.c
   port/platform/bonus_helper.c
+  port/platform/file_utf8.c
   port/platform/cheats.c
   port/platform/crash.c
   port/platform/game_codes.c

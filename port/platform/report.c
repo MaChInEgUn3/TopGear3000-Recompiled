@@ -21,6 +21,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "file_utf8.h"
 #include "port.h"
 #include "settings.h"
 #include "tg3000.h"
@@ -48,7 +49,7 @@ static void buttons_text(uint16_t mask, char out[16]) {
 static bool write_wram(const char* name) {
     char path[1100];
     snprintf(path, sizeof path, "%s/%s", g_dir, name);
-    FILE* f = fopen(path, "wb");
+    FILE* f = fopen_utf8(path, "wb");
     if (f == NULL) {
         return false;
     }
@@ -77,7 +78,7 @@ bool port_report_start(int argc, char* argv[]) {
     }
     char path[1100];
     snprintf(path, sizeof path, "%s/inputs.txt", g_dir);
-    g_rec = fopen(path, "w");
+    g_rec = fopen_utf8(path, "w");
     if (g_rec == NULL) {
         return false;
     }
@@ -158,7 +159,7 @@ void port_report_stop(unsigned long frame, const char* what) {
     write_wram("wram_stop.bin");
     char path[1100];
     snprintf(path, sizeof path, "%s/stop.txt", g_dir);
-    FILE* f = fopen(path, "w");
+    FILE* f = fopen_utf8(path, "w");
     if (f != NULL) {
         fprintf(f, "frame %lu\n%s\n", frame, what);
         fclose(f);

@@ -7,6 +7,7 @@
      punctuation, so a value is everything after the '=' (no comments after a value).
    A line it does not understand is reported (file name and line number) and changes nothing. */
 
+#include "file_utf8.h"
 #include "settings.h"
 #include "present_filter.h"
 
@@ -47,6 +48,7 @@ void settings_defaults(port_settings* s) {
     s->bonus_helper = true;
     s->picture_filter = PICTURE_SHARP;
     s->internal_scale = 1;
+    s->rom_path[0] = '\0';
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         s->keys[i] = k_default_keys[i];
         s->pad[i] = k_default_pad[i];
@@ -84,7 +86,7 @@ static void file_path(char* path, size_t size) {
 
 /* The whole file for s (the defaults' file when s holds the defaults). */
 static bool write_file(const char* path, const port_settings* s) {
-    FILE* f = fopen(path, "w");
+    FILE* f = fopen_utf8(path, "w");
     if (f == NULL) {
         fprintf(stderr, "%s: cannot write the settings (%s)\n", SETTINGS_FILE, path);
         return false;
@@ -115,13 +117,16 @@ static bool write_file(const char* path, const port_settings* s) {
             "; 1 (the original) to 8: the race's road drawn at that many times the lines (up to the\n"
             "; window's own scale)\n"
             "internal_scale=%d\n"
+            "; the cartridge file chosen at the first start (empty: input/TG3000.sfc or TG3000.sfc)\n"
+            "rom=%s\n"
             "\n"
             "[keys]\n"
             "; the keyboard key for each SNES button, by SDL's key name\n",
             s->split_smooth ? "true" : "false", s->race_refreshes, s->race_60 ? "true" : "false",
             SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
-            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter], s->internal_scale);
+            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter], s->internal_scale,
+            s->rom_path);
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
     }
@@ -211,6 +216,9 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->show_menu);
     } else if (strcmp(key, "bonus_helper") == 0) {
         ok = parse_bool(value, &s->bonus_helper);
+    } else if (strcmp(key, "rom") == 0) {
+        SDL_strlcpy(s->rom_path, value, sizeof s->rom_path);
+        ok = true;
     } else if (strcmp(key, "internal_scale") == 0) {
         ok = parse_int(value, 1, 8, &s->internal_scale);
     } else if (strcmp(key, "picture_filter") == 0) {
@@ -238,7 +246,7 @@ void settings_load_file(port_settings* s) {
     char path[1024];
     file_path(path, sizeof path);
 
-    FILE* f = fopen(path, "r");
+    FILE* f = fopen_utf8(path, "r");
     if (f == NULL) {
         port_settings d;
         settings_defaults(&d);
