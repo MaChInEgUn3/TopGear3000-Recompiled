@@ -3138,7 +3138,7 @@ drawn from frame 253 to 2806.
   player wrote by hand are not kept).
   - Applied at once (the game never sees them, only the buttons): window scale (1-8), fullscreen,
     the key and controller button of each SNES button. Rebinding is "press a key": Esc cancels,
-    F10 and F12 are refused, and a key whose SDL name does not read back as the same key is
+    F10 and F12 are refused (since then also F1, and F5, F6, F7, F9 for the save states), and a key whose SDL name does not read back as the same key is
     refused (the file could not keep it). The key or button pressed goes to the capture alone:
     ImGui gets the releases (so the Enter that started a capture is not left held) and its
     controller navigation is off until the captured button is released (it reads the controller
@@ -3536,10 +3536,13 @@ game's routines on its memory. The hardest difficulty's totals on every difficul
 shop" is every item the game ever sells; on easy and medium that includes lists the
 difficulty itself never opens (easy: Warp and Infra-red, the sixth item of lists 1-5), with
 their normal prices and their own code (the same rows the hard championship uses).
-- **Save states:** none is taken while the split runs (`state_point` refuses), and a load
-  there ends task 2 first (the real bytes back, then the state's memory over them): no state
-  ever holds raised counts, so the cheat's own bytes (cheats.c, not a saved module) need no
-  saving.
+- **Save states** (phase 1.5 saves on the two-task screens too): cheats.c is a saved module
+  (`savestate_pe.ld`, `savestate_elf.ld`; the trace switch `PORT_UNSAVED`), so a state taken in
+  the shop holds the raised counts and, with them, the real ones and the raised flag; at that
+  shop's join (after a load too) the real ones come back. A load on a two-task screen ends task 2
+  first (`task_cleanup_split`: this shop's real counts back), then the state's memory and the
+  cheat's bytes are written over them. Whether the cheat is on is a setting (not saved): a state
+  taken in a raised shop keeps its raised lists until that shop ends even with the cheat off.
 - **On and off:** `[cheats] shop_unlock=false` in tg3000.ini (default), `--cheat-shop-unlock`,
   the menu's Cheats section (one row; it writes the setting in effect and the file). Read at the
   split only: a change in the menu takes effect at the next shop, so a list never disappears under
@@ -3555,9 +3558,9 @@ their normal prices and their own code (the same rows the hard championship uses
   Pictures (`game_picture_shop_unlock_lists`, `_bought`, `_exit`), the off run's lists and
   picture (`game_cheat_shop_unlock_off`, the same hash with or without the trace),
   `game_cheat_shop_unlock_hard` (shop_buy_jump: KRAZ on hard, where the game's own counts are
-  already 6 6 6 6 6 1 1 1 1 0: nothing changes, the picture is the existing test's), and two
+  already 6 6 6 6 6 1 1 1 1 0: nothing changes, the picture is the existing test's), and three
   `--state-test` runs (loaded inside the shop; saved in the first race, loaded after the second
-  shop). Also walked by hand (not a test): every item of lists 1-9 opened in that shop (each
+  shop; saved inside the raised shop, loaded in the race after it, the counts given back again). Also walked by hand (not a test): every item of lists 1-9 opened in that shop (each
   list's sixth item included), no stop; Infra-red bought there instead (160,000, `$039C` = 1)
   and its race (MERAK's second, medium) run about 3,200 frames, no stop. The whole game memory after
   the first shop (port 1500, the cheat's run against shop_lvl5.txt's) is the same in `$0366-$045A`
@@ -3656,9 +3659,10 @@ Nothing of the SNES is modelled: what is copied is the port's process memory tha
   `tools/savestate.cmake`). Saved: the decomp's library (the decomp unchanged: only where the
   linker puts its data), `port/screens`, `port/sound`, `port/video` but `present_filter.c`, and in
   `port/platform` `frame.c` (`g_ram`, the frame count, the movie's place, the NMI's state ...),
-  `sound_sets.c`, `video_events.c`, `bonus_helper.c`, `ignored.c`. Not saved: SDL, Dear ImGui, the
+  `sound_sets.c`, `video_events.c`, `bonus_helper.c`, `cheats.c` (the shop unlock's kept counts,
+  since 2026-12-04), `ignored.c`. Not saved: SDL, Dear ImGui, the
   C library, the menu, the settings, the input (controller handles), the debug report, `main.c`,
-  `rom.c`, `cheats.c`, `crash.c`, `game_codes.c`, `present_filter.c`, `savestate.c`. Inside a saved
+  `rom.c`, `crash.c`, `game_codes.c`, `present_filter.c`, `savestate.c`. Inside a saved
   module, `PORT_UNSAVED` (a section of its own, outside the two) keeps what a load must not touch:
   `frame.c`'s renderer and textures, the internal resolution's buffer, the pacing's deadline, the
   pacing settings (`--race-refreshes`, `--race-60`, `--split-smooth`), `--fast`, `--hd-check`;
@@ -3705,7 +3709,7 @@ frames afterwards), then in the port.
 **Two-task screens (the championship, the shop, the ticker after a race):** task 2 is its own SDL thread (another stack), not
 saved: F5 is refused there ("no save on this screen (two tasks)"); F9 there first ends task 2 (a
 saved state never has one) and loads. To save there later: run task 2 on a stack the port owns,
-saved with the state (a context made once).
+saved with the state (a context made once). (Done in phase 1.5, below: these screens save now.)
 
 **Tests** (`--state-test SAVE LOAD`, test only): save at the top of refresh SAVE, load at the top
 of LOAD; the refreshes SAVE..LOAD-1 then run again with the movie's same buttons and each one's
@@ -3725,7 +3729,8 @@ FATAL "a song uses a command the game's songs never use" at the next sound set. 
 `port/screens` the windows still pass: the screens' state is rebuilt from game memory and the
 NMI's notes every frame there (they stay saved all the same).
 
-**Limits of phase 1:** one slot, in memory, lost on quit; none on the two-task screens; the menu
+**Limits of phase 1** (phase 1.5 below lifts the slot, the two-task screens, the keys and the
+notice): one slot, in memory, lost on quit; none on the two-task screens; the menu
 (overlay.cpp, not changed here) does not reserve F5/F9 in its key capture and has no entry or
 on-screen message for them (the window's title is not seen in fullscreen); a session with loads
 cannot be replayed from its debug report; the audio device keeps the few frames already queued.
@@ -3761,6 +3766,160 @@ build asks for it) would stop a load: the restored return addresses are not the 
   same prize table at `$84:A2DB`, start value `$001C`, the four writers byte-identical; no release's
   text says how a bonus is earned (the results lines are "SECRET BONUS A-E"). Recorded in the
   decomp's docs/DECISIONS.md (jp-1).
+
+## Save states, phase 1.5 (2026-12-04)
+
+Phase 1 (above) gave one slot, refused the two-task screens and spoke only through the window's
+title. Phase 1.5, still in memory and for the session only:
+
+- **Ten slots** (`SAVESTATE_SLOTS`, savestate.c): F5 saves to the current slot, F9 loads it, **F6 /
+  F7** step to the previous / next slot (free keys: no default binding, nothing in input.c or the
+  menu used them; the Controls panel refuses them as it refuses F1, F5, F9, F10, F12). Each slot
+  keeps its label: the screen the last picture showed (frame.c's `screen_label`: Race, Shop,
+  Championship, Ticker, Results, Pre-race, Title, Intro, Credits, Ending, VS race, Menu) and the
+  **game time**, the session's refresh count when it was saved shown as h:mm:ss at the console's
+  60.0988 refreshes a second (the time since the program started, menus included; not the
+  race's clock). The slots, the current slot and the labels are savestate.c's, which a load does
+  not touch. About 3.7 MB a used slot (3,565,472 bytes of globals, the 128 KB task-2 stack
+  included, plus the state heap's 127-203 KB and a few KB of stack).
+- **A notice on the picture** (`overlay_toast`, overlay.cpp): "Saved to slot N", "Loaded slot N",
+  "Nothing in slot N", "Cannot save on this screen (save states are off in this build / out of
+  memory)", "Slot N: Race, 0:12:34" for F6 / F7; at the top of the game's picture for two seconds,
+  then half a second fading, over everything, drawn even with the bar hidden (fullscreen):
+  overlay_frame no longer skips its frame while a notice lives. The window's title, stdout and the
+  debug report's `# menu:` line stay as in phase 1. Never in tests (the menu does not run there).
+- **The menu's Save states section** (between Controls and Bonus): the current slot (Left / Right),
+  "Save to slot N" and "Load slot N" (each with what the slot holds), then the ten slots, each
+  with its label, one click making it the current one. Choices are queued in overlay_frame and
+  handed over in overlay_sync (`savestate_request(what, slot)`), taken at the next save point.
+  With the game paused from the menu, the pause loop (`hold_while_paused`, at the top of the
+  refresh, the game waiting as at the save point) takes a pending request itself; the picture of
+  a state loaded there shows when the game resumes (the paused picture is the texture, which a
+  load does not touch).
+- **The two-task screens save** (the championship, the shop, the ticker): task 2 no longer runs on
+  an SDL thread. It runs on the main thread, on a 128 KB stack that is a frame.c global (so in
+  `.tgbss`, saved and written back with every state), switched with GCC's `__builtin_setjmp` /
+  `__builtin_longjmp` (`port/platform/coroutine.c`): task 1's refresh gives task 2 its turn
+  (`task2_turn`), task 2's `platform_wait_vblank` gives it back (`task2_yield`), the two contexts
+  are frame.c globals too. The first entry onto the new stack is two instructions of inline
+  assembly (x86-64, x86, AArch64; another processor stops the build with a message). On Windows
+  the thread's stack limits in the TEB follow each switch, as a fiber switch does. Every
+  function that switches is `noipa`: proven on a small program first (-O0, -O2, -O3 without frame
+  pointer, -O3 with LTO: 400 switches with deep recursion on the second stack, its stack and
+  context copied and written back mid-way, the same results; the C library's `longjmp` on the
+  main stack afterwards), where -O2 without it hung (GCC's `-fipa-ra` let a caller keep a value
+  in a register that the other context's code changed). Strict one-at-a-time hand-off as before,
+  so nothing the game sees changed (all tests keep their hashes). Ending a split (join, quit, a
+  load) only clears flags: nothing to join or free. The deepest use of the stack measured over
+  shop_lvl5's five two-task screens: 863 bytes; 128 KB leaves room for a fault or port_fatal's
+  message box there; 16 guard words at its bottom are checked after each turn.
+- **A fault on task 2's stack**: Windows' search for a handler cannot walk from that stack back to
+  the thread's start, so the unhandled-exception filter (crash.c's last words) is never called
+  there (seen on the small program); a vectored handler now reports faults whose stack pointer is
+  in the coroutine's stack (`coro_on_own_stack`), and only those. Seen in the port: the test below
+  with the stack left out of the state crashes at the load, and the crash line is printed.
+- **Also run once (not kept as tests):** saved in the ticker (shop_lvl5 8500), loaded at 9300 on
+  another two-task screen: PASS, 800 refreshes; saved in the championship (1050, its picture
+  checked: `drawn champ`), loaded at 1300 in the shop: PASS, 250 refreshes.
+- **Tests:** the four state tests pass: the three of phase 1 (`game_state_test_load_in_shop` still
+  prints "loading on a two-task screen: its second task ended") and **`game_state_test_save_in_shop`**
+  (shop_lvl5: saved at 1300 on the shop's two-task screen, loaded at 9100 in the race after it;
+  the 7800 refreshes 1300..9099 run again with the same picture, game memory and sound). **The test
+  can fail:** with the stack marked `PORT_UNSAVED` (temporary build), the same run crashes at the
+  load (task 2 resumed on a stack other tasks had written since); a save and load inside the same
+  shop (1300 -> 1500) still passed that way, since a task waiting in the same loop leaves the same
+  frames, which is why the test loads after other two-task screens ran.
+- **With main's QoL and GPU work (merged the same day):** none of their state is in a save. The
+  password vault, the track records, the speed units and the game names are `port/platform` files
+  the linker scripts do not list; `gpu_present.c` (port/video) is not listed either; the mixer's
+  player volumes (`g_music_gain`, `g_effects_gain`, mixer.c is saved by wildcard) are now
+  `PORT_UNSAVED`, so F9 never brings back an old volume. The records: a load ends the timing of
+  the race running (`track_records_note_load`): the race is taken again from the loaded state
+  and timed only from a start line crossed after it, so no lap or race time made across a load
+  becomes a record (a save-state retry is not a record).
+- **Not checked:** the Linux build (`savestate_elf.ld` lists bonus_mod.c like the PE script; the
+  coroutine's x86-64 code is the same, the TEB part is Windows only), a real key press of F5-F9 and
+  a menu click (the menu's capture, `--menu-capture` with a temporary build that saved at three
+  frames, shows the section and the notice), AArch64 and x86 builds.
+
+## Bonus B, a mod (2026-12-04)
+
+**A MOD, not in the original game, off by default.** The prize table's bonus B (bit 1 of each
+human car's bonus word `+$7C`, 50000 credits) is set by no code of the game (above, "The secret
+bonuses"). The owner's design: won like bonus A (the nitro), by crossing the last lap's line with a
+**JUMP** or a **WARP** active. `port/platform/bonus_mod.c`.
+
+**The items' state, from the decomp** (pinned 7fe5708). The item button: `player_controls`
+(race.c) ORs into `$1E9C` the word of `$86:DD59` (pressed) and `$86:DD63` (held) at the chosen
+item (`$0397`/`$03C6`), read from the cartridge: item 0 `$0010` (nitro), 1 `$0020`, 2 `$0040`
+(held too), 3 `$0080`, 4 `$0100`. The shop's lists 6-8 are Jump, Attractor, Warp (assets.c), and
+the car's item counts at `+$4E..` (`$024E`) follow the same order: `+$4E` nitros, `+$50` the
+attractor's charge, `+$51` warps.
+- **JUMP: the car's `+$1A` = 1** (P1 `$021A`, P2 `$02CD`). `player_car_frame` ($83:EAC6): `$1E9C`
+  bit 5 with `+$1A` = 0 sets `+$1A` = 1 and `+$7E` = 0 (sound `$FF1D`); no charge is used (the item
+  is chosen only if carried, `+$4F`). `+$1A` is the car's pose state: at `$83:F423` its first
+  step sets bit 15 and loads the pose from `$86:DCF7` (state 1: `$0700`), each step adds
+  `$86:DD1B` x the step's refreshes (`$0030`) up to `$86:DD03` (`$1700`), then (`$86:DD0F` bit 0
+  clear) back to 0: about 85 race steps in the air. While it is 1 the road's items under the car
+  are not taken (`$83:F4F6`). `+$7E` counts the time since (the landing sounds at `$54` and `$58`)
+  and is not reset after: not the jump's state. Other values: 2/3 bumped by a car (road.c,
+  `track_object_hit`), 4 the warp's end, 5 the warp, 6 a hop on a roadside object
+  (`track_object_bump`); only 1 is the JUMP item's.
+- **WARP: the car's `+$44` bit 5** (`$0020`; P1 `$0244`, P2 `$02F7`). `$1E9C` bit 7 with `+$1A` =
+  0 and a charge (`+$51`) uses one and sets `+$44` bits 5 and 8 (`$0120`), `+$1A` = 5 (the vanishing
+  pose, held at its last frame: `$86:DD0F` bit 0 set), `+$5E` = `$20`, `+$70`/`+$72` = the speed
+  (sound `$FF29`). `car_track_step` ($83:F7F9) flies the car while bit 5 is set (`+$5E` steps, then
+  slowing from `+$70` to `+$72`) and ends it: `+$44` loses `$0120` and gains `$0080`, `+$1A` = 4,
+  sound `$FF2A`. The track's own warp strips (`car_object_stop` $83:FD68: the road item 4) set bit 5
+  alone and fly to the segment in `+$5E`; they count too ("a WARP active"). Once the car has
+  finished (`+$44` bit 0) `car_track_step` no longer moves it.
+
+**How** (`bonus_mod_sync`, called from frame.c's `poll_events` right after `overlay_sync`, the same
+sync point as the cheats, the game waiting between two refreshes; tests have no menu, so the hook is
+beside it, not inside it): in a championship or two-player race (`bonus_helper_read`: not VS, not
+the title's demo), each human car's `+$44` bit 0 is watched; on the refresh it appears (the last lap
+counted by `car_lap_check`, $83:F9D1, which sets it with bit 0 of `+$7C` for the nitro), if the
+jump (`+$1A` = 1) or a warp (`+$44` bit 5) is active now **or was at the refresh before**, bit 1 of
+that car's `+$7C` is set. The refresh before counts because the lap is counted inside a race step
+and this looks once a refresh: a warp that ends in the step that counts the lap is cleared just
+before the count (`car_track_step` ends it, then calls `car_lap_check`), and a jump may end in the
+same step. So the rule is "at the line, give or take one refresh". Then `race_wrapper_tail`
+($82:83BB) copies `+$7C` to `$03AB`/`$03DA` when the race loop ends, and `prize_money_award` pays
+the 50000 with the other bits, whatever the place. No write touches bit 1 between (the game's
+writers of `+$7C`: `|= 1` in car_lap_check, `& ~$10` at $83:F05B, `& ~$08` in track_object_hit, bit
+2 in car_pair_contact). The window, measured (shop_lvl5, `--bonus-trace`): the last
+lap counted at refresh 8096, the race left at 8368 (the copy), paid at 9037: 272 refreshes after
+the refresh that sets the bit, so the mod's write is always in time. (`+$44` bit 0 is also set
+before the start, the car held, `$FFFF` laps: the line is bit 0 with every lap run.)
+- `[game] bonus_b_mod` (default `false`), the Bonus section's row "Bonus B for a jump or a warp" under
+  the heading "Mod (not in the original game)", applied at once; `--bonus-b-mod` for tests. Tests
+  and replays never read tg3000.ini, so it is never on there unless the option asks. The mod's on /
+  off is `PORT_UNSAVED`; its watch (each car's finished flag and jump / warp at the last refresh)
+  is in a saved module (bonus_mod.c in both linker scripts), so a load does not leave it stale.
+- **Shown:** the bonus helper's bar gets a JUMP/WARP tag (B with two players) only while the mod
+  is on: grey not yet, yellow a jump or a warp active on the last lap, green won, red lost at the
+  line; its rule on hover says it is a mod. The Bonus section's "(unused)" row says the mod can
+  pay it. Each award is a `# menu:`-style note in a debug report and a line on stdout ("bonus B
+  mod: player 1 crossed the line with a jump active at frame N"); a replay of such a session will
+  not match (the replay has no mod).
+- **Tests:** `--bonus-trace` now also prints the line of the last lap with the jump and warp state
+  (`bonus: line frame N player P jump J warp W (+$1A .... +$44 ....)`). Every local movie the tests
+  use was run to its test's last frame with it (40 runs of the tests' movies and offsets, two at a
+time; the trace then also printed the start of each race, since fixed): 30 line events, **none
+with a jump or a warp active** (all `jump 0 warp 0`). The movies that buy the JUMP or the WARP
+(shop_buy_jump, shop_leave_jump, shop_buy_warp) end in the shop. So the paying case has no test:
+  `game_bonus_b_mod_no_jump`: shop_lvl5 with `--bonus-b-mod`, its first race's last lap counted
+  with neither (jump 0 warp 0): paid 170000 = predicted, bits `0009`, and no award line.
+- **The write path, checked once with a temporary build (not kept)** whose condition was forced
+  true: shop_lvl5 with `--bonus-b-mod`, the mod set bit 1 at the refresh of the line (8096, bits
+  `0008` -> `000B`), the race left with `000B` (8368) and the game paid it: `paid frame 9197 player 1
+  place 1 bits 000B predicted 220000 paid 220000` (170000 + 50000; the results screen, showing one
+  more bonus, paid 160 refreshes later than without). The local movies the tests do not use
+  (tester sessions and probes, run with the offset their header names, else 150): 49 more movies, to their last step + 1500: 6 last-lap lines
+  (two_shop_clock_bench, user_093045, user_093847, user_155709 among them), again none with a jump
+  or a warp active. 89 runs in all: no local movie pays bonus B.
+- **Not checked:** the paying case with a real jump or warp (no movie has one), the two-player
+  race, the "refresh before" leniency on a real warp's end.
 
 ## The GPU renderer and the filters as shaders (QoL, 2026-12-04)
 
@@ -3973,3 +4132,89 @@ Sound section; applied at once.
 - **Checked** (a temporary probe, removed): race_win.txt to 8500 into WAVs, RMS over the race
   (port 7000-8500): all 4004, music off 3041 (engine and effects), effects off 2587 (the music);
   the menus' clicks stay with the effects.
+
+## The menu's look: the Forbidden Memories port's family (2026-12-04)
+
+The owner found the menu "horrible and lazy" and asked for it to look like the in-game menu of
+their other port, Yu-Gi-Oh! Forbidden Memories recompiled. That port is PolyForm Noncommercial and
+ours is GPL-3.0-or-later, so it served as a **design reference only**: its code
+(`src/pc/platform/menu.c`, `saves/save_menu.c`) was read, and its built program was run silently
+to capture its menu. No code, asset or font was taken from it. Its metrics and colours are design
+values, and every line of drawing here is our own (ImGui draw lists). **This replaces the look
+described in "The settings panel redone" and the yellow-and-green look before it**; what the menu
+does is unchanged.
+
+What the reference does, and what we now do the same way (`port/platform/overlay.cpp`, "the look"):
+- **Units.** Everything is in `ui` units: the font is 13, a row 26, a margin 12. Its menu bar's
+  unit is 1 up to a 2x window, plus 0.25 for each scale above that, at most 2.5
+  (`ui_for`/`font_px_for`): 13 px at 2x, 16 at 3x, 20 at 1080p. The bar is twice the font
+  (`bar_height_for`, which the window size and `overlay_game_rect` follow).
+- **The bar.** It is flat and dark (#1c1e24) with a 1 px darker line under it. Its labels are plain
+  text in title case (View, Game, Controls, Help), each in a box 12 units wider on both sides. The
+  open one is filled solid blue (#3b82f6) with white text, a hovered one grey. The pause shows as
+  "PAUSED" in gold and a blue "Resume" box at the right end. The bonuses and the key hint keep
+  their room-fitting rules from before.
+- **Dropdowns.** They are square, #25282f, with a 1 px edge (#40444e) and a soft shadow 6 units to
+  the right and below (`drop_shadow`: our own gradient strips). Rows are 26 units and touch each
+  other. After a 12-unit margin comes a 22-unit column for marks: a 14-unit check box (filled blue
+  with a white tick, or a grey outline), or a radio disc (blue with a white dot, or a grey ring).
+  Then come the label, then the shortcut or hint right-aligned in grey, or a small triangle for a
+  sub-menu. Groups are split by a thin line, 9 units tall. The row under the mouse or the cursor
+  is filled blue with white text. Window scale and the picture filter are now radio sub-menus, and
+  the checks show their state.
+- **The panel**, after the reference's save menu. It is a box with a thin frame (#6078c0, 1 unit)
+  on translucent navy, centred over the dimmed picture. The title is in gold (#ffd870) and the
+  game's state is in grey on the right. The sections go down the left: the open one in a deeper
+  blue (#3a5aa8), a hovered one darker, rows of 26 units that shrink to 17 when they would not all
+  fit. A thin line separates them from the page. The keys run in grey along the bottom, next to a
+  blue "Back to game". The panel's unit is the area's height / 440 (1 to 2.2). Its size limits are
+  as before: 600 x 31 font heights at most, and a narrow panel shows the list first.
+- **Rows.** `setting_row`: the name, then a grey line under it that wraps beside the value. The
+  value is at the right: a check box when it is exactly "On" or "Off", otherwise the value between
+  two small triangles. The row under the cursor is filled in the deeper blue, with white text.
+  `info_row`, `para`: as before, in the new colours. `heading`: light blue, with a thin line
+  running on to the edge. `bind_cell`: a grey box with a thin edge, blue under the cursor, gold
+  while it waits. A page that scrolls fades out at the edge that has more beyond it. The page is
+  nav-flattened, so the arrows and the d-pad go from row to row.
+- **For the other helpers' code:** the page API is unchanged (`setting_row`, `info_row`, `para`,
+  `heading`, `bind_cell`, `choice`, `green_text`, `TAB_*`, and the old colour names, now pointing
+  at the new palette). In a dropdown, use `drop_item(label, hint, MARK_CHECK/MARK_RADIO, state)`,
+  `drop_sub_begin`/`drop_sub_end`, `drop_separator` and `drop_note` instead of
+  `ImGui::MenuItem`/`BeginMenu`/`Separator`. They are ImGui's own menus underneath, with every row
+  drawn here.
+- **Kept:** ImGui (its menus give the mouse, keyboard and controller handling, and sub-menus placed
+  beside), the Roboto font, every item and setting, F1/F10/Esc/Alt+Enter, and what the menu takes
+  from the game and when.
+- **`--menu-capture`** now also saves each dropdown (View with its first sub-menu open; in Game the
+  cursor moved down twice, through ImGui's own key events) and the bar while paused. In every
+  other section the cursor is moved down twice before the capture, so the lit row shows. Checked
+  at 512x471, 768x707 and 1920x1080 on `shop_lvl5.txt` frame 5000: nothing cut or past an edge,
+  and long pages scroll. The tests never start the menu.
+## The Japanese and European releases, experimental (2026-12-04)
+
+**Decided:** the port accepts the three cartridges (USA, Japan, Europe) with one binary, through
+the decomp's run-time map (jp-2..jp-4/eu-1, pin a974313: `src/release.c`, `map/jp_map.txt`,
+`map/eu_map.txt`). Details and the list of what is off: docs/releases-jp-eu.md.
+- **Loading** (`port/rom.c`, `port/rom_release.c`): the release by SHA-1; a 512-byte copier header
+  dropped (size % 1024 == 512); the map built into the program at configure time (the decomp's
+  text, so a packaged build needs no `extern/`), read strictly (order, overlap, bounds, the exact
+  kind word), its `# fnv1a` checked against the ROM, the header's region byte as a cross-check;
+  then `g_rom_pieces` / `g_release` set. The USA ROM sets nothing: every map function is the
+  identity, so the USA game cannot change (the whole suite: 205/205 at 014e54f on the unmodified
+  port; then the merged tree at a974313 with main's QoL, 213 tests).
+- **One rule for the port's own ROM reads: mirror the decomp's routine that reads the same
+  place.** A place the code names goes through `tg3000_rom(BASE)` and is then indexed; a pointer
+  out of ROM or work RAM is used raw; a code word read back is compared through `code_us`. Where
+  the decomp still uses a USA address (the same place in both maps), the port does too, so a
+  helper never shows another number than the game uses.
+- **Sources the decomp hands the platform** are the release's places; the catalogues stay keyed by
+  USA places and match the key whose `tg3000_rom()` the source is, then a raw key, never the
+  reverse map (`tg3000_rom_us` cannot undo the map's "nearest range below" guesses, and on JP the
+  intro's `$8D:8000` lands on `$9E:8000`, the USA's armor list: a raw-first match would be wrong).
+- **Where a source is not the USA's bytes**: read the release's own if the decomp does (blocks),
+  else turn the feature off for that release and say so once on stderr (the Codes tab on JP, the
+  skip bonus if its `ADC #` is gone, the intro band value on JP: the USA's `$FFFF`). USA-measured
+  facts at start stop the port only on the USA ROM; on JP/EU they are noted and the port goes on
+  where that stays memory-safe (the shop is then not drawn natively).
+- **Experimental**, by the owner's word: neither cartridge was run here; the four release tests
+  run where `input/TG3000_JP.sfc` / `input/TG3000_EU.sfc` exist and are skipped otherwise.

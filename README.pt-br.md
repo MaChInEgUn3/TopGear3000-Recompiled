@@ -16,8 +16,17 @@ Top Gear 3000: Recompiled é um port nativo para PC (Linux e Windows x86-64), ai
 ### **Este repositório e suas releases não contêm dados do jogo. O jogo original é necessário para rodar este projeto.**
 
 Você precisa fornecer sua própria cópia legal da ROM **Top Gear 3000 (USA)**:
-* Tamanho exato: `1.048.576` bytes (sem header de copier)
+* Tamanho exato: `1.048.576` bytes (um header de copier de 512 bytes na frente é aceito e descartado)
 * SHA-1: `058aadf1ee719cb9e0c7333e665797f990a6381d`
+* **JP/EU: experimental.** Os cartuchos japonês (título no header `PLANETS CHAMP TG3000`, SHA-1
+  `3e7f10e13065424a28c93871b4a1e458817d754c`) e europeu (título no header `TOP GEAR 3000`, SHA-1
+  `777d8732023a300a2c566f2d48bc354e0aa1da7e`, sem o header de copier) também são aceitos, pelos
+  mapas dessas ROMs feitos pelo decomp e pelo seu primeiro código por versão. Algumas telas que
+  essas versões mudaram ainda são desenhadas como as da versão americana (as telas de texto e os
+  menus japoneses, entre outras), e alguns ajudantes ficam desligados nelas: veja
+  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Primeiros testes nos dois cartuchos (2026-12-04):
+  o japonês ainda não abre (para na primeira tela de menu); o europeu mostra a abertura, o título
+  e as demos, e para na primeira corrida.
 * Coloque o arquivo em `input/TG3000.sfc` (ignorado pelo git) ou passe o caminho pela linha de comando.
   Ou só abra o jogo: se ele não achar o cartucho, pede o arquivo uma vez (uma janela de abrir
   arquivo), confere e guarda no `tg3000.ini` (`[game] rom`).
@@ -63,8 +72,9 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
 
-Ainda não há arquivos de save, mods nem widescreen; já há estados salvos rápidos dentro de uma sessão
-(F5 / F9, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)). Configurações e mapeamento de
+Ainda não há arquivos de save nem widescreen; já há estados salvos rápidos dentro de uma sessão
+(F5 / F9, dez espaços, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)) e um mod
+opcional (desligado por padrão: [Bônus B](#bônus-secretos)). Configurações e mapeamento de
 teclas: veja [Configurações](#configurações).
 
 | Etapa | Marco | Estado |
@@ -136,6 +146,7 @@ window_scale=3
 fullscreen=false
 show_menu=true
 bonus_helper=true
+bonus_b_mod=false
 picture_filter=sharp
 crt_curvature=false
 renderer=auto
@@ -180,7 +191,8 @@ select=back
   `--race-refreshes` (2 ou 3), `race_60` é o mesmo que `--race-60` (experimental, `true` ou
   `false`), `window_scale` deixa a janela com 256x224 vezes esse número (de 1 a 8), `fullscreen` (tela cheia) é `true` ou `false`, `show_menu` mostra a barra do menu acima da
   imagem (`true` ou `false`), `bonus_helper` mostra os bônus secretos nessa barra durante a
-  corrida (`true` ou `false`), `picture_filter` é como a imagem aparece: `sharp` (a original),
+  corrida (`true` ou `false`), `bonus_b_mod` liga um **mod, que não existe no jogo original**
+  (`false` por padrão; veja [Bônus secretos](#bônus-secretos)), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
   brilho leve); só muda a apresentação. `crt_curvature` (`true` ou `false`) curva o vidro do filtro
   CRT como um tubo (renderizador GPU). `renderer` (o mesmo que `--renderer`, vale na próxima vez
@@ -246,24 +258,27 @@ Opções de linha de comando:
 
 ## Menu dentro do jogo
 
-Uma barra de menu fica acima da imagem do jogo: **VIEW**, **GAME**, **CONTROLS**, **HELP**. A janela
-fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. **F10**
-esconde e mostra a barra (também em VIEW > Hide menu bar; fica guardado no `tg3000.ini` como
-`show_menu`). **F1** abre o painel de configurações, por cima do jogo escurecido: as seções na
-lateral esquerda (Video, Game, Sound, Controls, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma
-opção por linha com o valor à direita como `< valor >` (clique, Enter / A ou ← / → mudam). O texto
-cresce com a janela, linhas longas quebram, e numa janela estreita aparece primeiro a lista de
-seções; os itens "... settings" dos menus também abrem.
-**Alt+Enter** liga e desliga a tela cheia a qualquer momento.
+Uma barra de menu fica acima da imagem do jogo: **View**, **Game**, **Controls**, **Help**. A janela
+fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. O visual é
+o do menu do port de Yu-Gi-Oh! Forbidden Memories do mesmo autor: uma barra escura e lisa, o menu
+aberto em azul, menus quadrados com caixas de marcar, botões de opção, atalhos em cinza e submenus
+ao lado, a linha sob o cursor em azul. **F10** esconde e mostra a barra (também em View > Hide menu
+bar; fica guardado no `tg3000.ini` como `show_menu`). **F1** abre o painel de configurações, uma
+caixa com moldura por cima do jogo escurecido: as seções na lateral esquerda (Video, Game, Sound,
+Controls, Save states, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma opção por
+linha com o valor à direita (uma caixa de marcar para ligado / desligado, senão o valor entre duas
+setinhas; clique, Enter / A ou ← / → mudam). O texto cresce com a janela, linhas longas quebram,
+uma seção comprida rola, e numa janela estreita aparece primeiro a lista de seções; os itens
+"... settings" dos menus também abrem. **Alt+Enter** liga e desliga a tela cheia a qualquer momento.
 
 * Com só a barra na tela, o teclado e o controle jogam normalmente; a barra só usa o mouse.
   Com um menu aberto ou o painel aberto (ou o jogo pausado), o teclado e o controle mexem no menu
   e o jogo não vê nenhum botão. Teclas ainda apertadas quando o menu fecha são ignoradas pelo jogo
   até você soltar.
-* O jogo continua rodando atrás do menu, a não ser que você escolha **GAME > Pause game** (a barra
+* O jogo continua rodando atrás do menu, a não ser que você escolha **Game > Pause game** (a barra
   mostra PAUSED e um botão Resume; Esc também tira a pausa).
 * **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem (também
-  em VIEW > Picture filter) e a curvatura do CRT; vale na hora. Scanlines e CRT ficam melhores em 3x
+  em View > Picture filter) e a curvatura do CRT; vale na hora. Scanlines e CRT ficam melhores em 3x
   ou mais. O renderizador (Auto, GPU, Classic; a linha mostra também qual desenha agora) vale na
   próxima vez que o jogo abrir.
 * **Game:** pausa; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o ritmo do
@@ -274,10 +289,12 @@ seções; os itens "... settings" dos menus também abrem.
 * **Sound:** o volume da música e o dos efeitos (0-100%), e silêncio enquanto a janela não está na
   frente; vale na hora.
 * **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
-  nova tecla ou o novo botão (Esc cancela; F1, F5, F9, F10 e F12 ficam reservados). Vale na hora. Uma
+  nova tecla ou o novo botão (Esc cancela; F1, F5, F6, F7, F9, F10 e F12 ficam reservados). Vale na hora. Uma
   tecla que já estava em uso passa para o botão de onde você a tirou. As seções do painel trocam com
   L1/R1 no controle ou Ctrl+PgUp/PgDn.
-* **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra.
+* **Save states:** os dez espaços (vazio, ou a tela e o tempo de jogo quando foi salvo), o espaço
+  atual, Salvar e Carregar (veja abaixo).
+* **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra; o mod do Bônus B.
 * **Records:** a melhor volta e a melhor corrida do jogador 1 em cada pista, pelo próprio relógio
   de corrida do jogo (e as voltas da corrida atual); guardados em `records.txt` ao lado do
   programa, uma tabela por ritmo de corrida.
@@ -294,18 +311,21 @@ seções; os itens "... settings" dos menus também abrem.
 
 ### Estados salvos rápidos (F5 / F9)
 
-**F5** salva o jogo como ele está naquele momento, **F9** volta para ele (um espaço só). O que é
-salvo é o próprio programa do port rodando: a memória do jogo, as telas e o tocador de som do port, e
-o ponto em que o código C do jogo está nas suas próprias chamadas, copiados entre dois quadros. Nada
-é emulado (docs/DECISIONS.md, "Save states (in-session)"). Por enquanto:
+**F5** salva o jogo como ele está naquele momento no espaço atual, **F9** volta para ele; **F6** /
+**F7** escolhem o espaço anterior / seguinte, de dez. O que é salvo é o próprio programa do port
+rodando: a memória do jogo, as telas e o tocador de som do port, e o ponto em que o código C do jogo
+está nas suas próprias chamadas, copiados entre dois quadros. Nada é emulado (docs/DECISIONS.md,
+"Save states (in-session)" e "Save states, phase 1.5"). Toda tela pode ser salva, inclusive o
+campeonato, a loja e o ticker. Por enquanto:
 
-* o estado fica só na memória: some quando o jogo fecha (ainda não há arquivo de save);
-* não dá para salvar nas telas do campeonato, da loja e do ticker (lá o jogo roda duas tarefas); F9
-  funciona;
-* o título da janela mostra "state saved (F5)" ou "state loaded (F9)" por dois segundos (não
-  aparece em tela cheia); com `--debug-report` cada um vira uma linha em `inputs.txt` (uma sessão
-  com carregamentos não pode ser repetida);
-* F5 e F9 ainda não são reservadas no painel de Controles: não as use para um botão do jogo.
+* os estados ficam só na memória (uns 3,7 MB cada): somem quando o jogo fecha (ainda não há
+  arquivo de save);
+* um aviso na imagem diz o que aconteceu ("Saved to slot 3", "Loaded slot 3", "Nothing in slot 3",
+  "Slot 4: Race, 0:12:34"), também em tela cheia com a barra escondida; a seção **Save states** do
+  menu lista os espaços com a tela e o tempo de jogo de cada um, e salva ou carrega;
+* com `--debug-report` cada salvamento e carregamento vira uma linha em `inputs.txt` (uma sessão com
+  carregamentos não pode ser repetida);
+* carregado com o jogo pausado pelo menu, a imagem muda quando o jogo volta.
 
 ### Bônus secretos
 
@@ -322,8 +342,15 @@ do jogo (os valores vêm do seu cartucho):
 | OBJECTS | 40.000 | Nunca bater num objeto da beira da pista |
 | ROAD | 20.000 | Nunca sair da pista |
 
-Eles são pagos em qualquer colocação. Uma quinta linha da tabela de prêmios (50.000) nunca é dada
-por nada no jogo. **Códigos de estrela:** o nome de uma estrela na tela de senha leva direto ao
+Eles são pagos em qualquer colocação. Uma quinta linha da tabela de prêmios (50.000, o bônus B)
+nunca é dada por nada no jogo.
+
+**Bônus B, um mod (não existe no jogo original; desligado por padrão).** `bonus_b_mod=true` no
+`tg3000.ini`, ou "Bonus B for a jump or a warp" na seção Bonus: o bônus B, nunca usado, é ganho como
+o do nitro, cruzando a chegada da última volta com um **JUMP** ou um **WARP** ativo; o próprio código
+de prêmios do jogo paga os 50.000. A barra o mostra como JUMP/WARP (B com dois jogadores) só com o
+mod ligado. Ele escreve um bit da memória do jogo, entre dois quadros; o relatório de depuração anota,
+e a repetição de uma sessão que o usou não vai bater. Detalhes: docs/DECISIONS.md, "Bonus B, a mod". **Códigos de estrela:** o nome de uma estrela na tela de senha leva direto ao
 sistema dela, e quando o campeonato começa os dois jogadores ganham 75.000 créditos por corrida
 pulada (cada pista antes daquele sistema na lista da dificuldade: 31 para a última estrela no
 normal, menos no fácil). A seção **Codes** do menu lista os códigos secretos do próprio jogo, lidos

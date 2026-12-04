@@ -403,7 +403,7 @@ static uint8_t bg_pixel(const shop_half_pieces* hp, uint16_t e, int px, int py, 
 }
 
 bool shop_screen_active(void) {
-    return rd16(0x0008u) == 0xB97Bu && port_split_active() && assets_shop_loaded();
+    return port_nmi_hook() == 0xB97Bu && port_split_active() && assets_shop_loaded();
 }
 
 /* One half: lines y0..y1-1, its BG lines counted from y0 (the bottom's vertical scrolls less

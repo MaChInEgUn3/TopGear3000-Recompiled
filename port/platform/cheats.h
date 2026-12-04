@@ -31,9 +31,10 @@ void cheats_add_money(uint32_t credits);
    left its task's return $8C21 at $1D9A) and settings_current()->cheat_shop_unlock is on, lists
    1-10's counts ($036F-$0378) are raised to the most any championship reaches (the ROM's own
    tables walked for every difficulty), the real ones kept here. cheats_shop_join, when the two
-   tasks end: the real ones written back. The game never writes those bytes while the shop's
-   tasks run, and no save state is taken then, so nothing outside the shop sees the raised
-   counts and the state kept here never needs saving. */
+   tasks end (or a load or a quit ends them): the real ones written back. The game never writes
+   those bytes while the shop's tasks run, so nothing outside the shop sees the raised counts. A
+   save state taken in the shop holds them, and the real ones kept here with them (cheats.c is a
+   saved module). */
 void cheats_shop_split(unsigned long frame);
 void cheats_shop_join(unsigned long frame);
 /* Test only (--cheat-trace): a line at each shop the unlock raises and at each it gives back. */

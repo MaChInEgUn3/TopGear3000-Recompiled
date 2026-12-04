@@ -241,6 +241,13 @@ static bool championship_race(void) {
     return race_screen_active() && !assets_race_vs() && (rd16(0x03DC) & 0x2000) == 0;
 }
 
+static bool g_untimed;  /* a load since: the race met next is timed only from its start line */
+
+void track_records_note_load(void) {
+    g_in_race = false;  /* the race is taken again from the loaded state at the next refresh */
+    g_untimed = true;
+}
+
 void track_records_frame(unsigned long frame) {
     if (!g_trace && !g_file) {
         return;
@@ -260,7 +267,8 @@ void track_records_frame(unsigned long frame) {
         g_now.laps_total = rd16(0x1F06);
         g_prev_laps = laps;
         g_line_cs = 0;
-        g_line_seen = laps != 0xFFFF;
+        g_line_seen = laps != 0xFFFF && !g_untimed;
+        g_untimed = false;
         if (g_trace) {
             printf("records: race start frame %lu track %u laps %u pacing %s\n", frame, g_now.track,
                    g_now.laps_total, k_pacing_tag[g_now.pacing]);

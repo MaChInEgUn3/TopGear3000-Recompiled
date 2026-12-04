@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "savestate.h"
 #include "settings.h"
 #include "tg3000.h"
 
@@ -68,10 +69,12 @@ void cheats_add_money(uint32_t credits) {
 #define SHOP_COUNTS 0x036Fu
 #define SHOP_SPLIT_RET 0x8C21u   /* split_screen_setup's task return for the shop ($80:8C21) */
 
+/* Saved with a save state (cheats.c is a saved module, savestate_pe.ld / savestate_elf.ld): a
+   state taken in the shop holds the raised counts in the game's memory and these with them. */
 static bool g_shop_raised;                  /* between a raising split and its join */
 static uint8_t g_shop_real[SHOP_LISTS];     /* the game's counts at the split */
 static uint8_t g_shop_shown[SHOP_LISTS];    /* what the shop was given */
-static bool g_shop_trace;
+static bool g_shop_trace PORT_UNSAVED;     /* --cheat-trace, a test setting */
 static bool g_shop_seen;                    /* the trace only: a shop entered with the unlock off */
 
 void cheats_set_trace(bool on) {
@@ -88,7 +91,9 @@ void cheats_set_trace(bool on) {
 static void shop_totals(uint8_t out[SHOP_LISTS]) {
     static const uint32_t k_results[3] = {0x85D501u, 0x85D530u, 0x85D55Fu};
     static const uint16_t k_offsets[3] = {0x0000u, 0x001Cu, 0x0044u};
-    static const uint32_t k_orders[3] = {0x8ACAC4u, 0x8ACADEu, 0x8ACB01u};
+    /* the track orders through tg3000_rom, as track_next reads them (the loaded release's place;
+       the other tables as the decomp reads them, at their USA addresses) */
+    const uint32_t k_orders[3] = {tg3000_rom(0x8ACAC4u), tg3000_rom(0x8ACADEu), tg3000_rom(0x8ACB01u)};
     memset(out, 0, SHOP_LISTS);
     for (int v = 0; v < 3; ++v) {
         uint8_t n[16];

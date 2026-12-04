@@ -53,7 +53,7 @@ static bool g_built;
 
 bool ending_screen_active(void) {
     const ending_pieces* e = assets_ending();
-    const uint16_t sub = rd16(0x0008u);
+    const uint16_t sub = port_nmi_hook();
     return e->scene != 0 && e->has_text && e->has_colours && e->has_oam && e->latched
         && rd8(0x0000u) == 0x5Cu && rd8(0x0003u) == 0x80u && rd16(0x0001u) == 0x8807u
         && ((e->scene == 1 && sub == 0xFCADu) || (e->scene == 2 && sub == 0xFCCBu)
@@ -95,7 +95,7 @@ static void ending_build(void) {
     uint8_t low[16u * 32u];
     memset(low, 0, sizeof(low));
     for (unsigned w = 0; w < 81u; ++w) {
-        const uint16_t v = bus_rd16(0x8ADB47u + 2u * w);
+        const uint16_t v = bus_rd16(tg3000_rom(0x8ADB47u) + 2u * w);
         low[2u * w] = (uint8_t)(v & 0xFFu);
         low[2u * w + 1u] = (uint8_t)(v >> 8);
     }
@@ -122,7 +122,7 @@ static uint8_t bg3_pixel(unsigned t, int px, int py) {
         uint8_t low[21u * 16u];
         memset(low, 0, sizeof(low));
         for (unsigned w = 0; w < 81u; ++w) {
-            const uint16_t v = bus_rd16(0x8ADB47u + 2u * w);
+            const uint16_t v = bus_rd16(tg3000_rom(0x8ADB47u) + 2u * w);
             low[2u * w] = (uint8_t)(v & 0xFFu);
             low[2u * w + 1u] = (uint8_t)(v >> 8);
         }

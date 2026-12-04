@@ -3,7 +3,7 @@
    modules' globals gathered in two sections of their own, which a save copies and a load writes
    back. The saved modules: the decomp's library, port/screens, port/sound, port/video (not the
    picture filters), and of port/platform frame.c, sound_sets.c, video_events.c, bonus_helper.c,
-   ignored.c. Everything else (SDL, Dear ImGui, the C library, the menu, the settings, the input,
+   bonus_mod.c, cheats.c (the shop unlock's kept counts), ignored.c. Everything else (SDL, Dear ImGui, the C library, the menu, the settings, the input,
    the debug report, main.c, savestate.c) is not saved. Keep savestate_elf.ld the same. Added to
    the default script (INSERT): its own statements take these input sections first. */
 SECTIONS
@@ -21,6 +21,8 @@ SECTIONS
     *tg3000.dir/port/platform/sound_sets.c.o*(.data)
     *tg3000.dir/port/platform/video_events.c.o*(.data)
     *tg3000.dir/port/platform/bonus_helper.c.o*(.data)
+    *tg3000.dir/port/platform/bonus_mod.c.o*(.data)
+    *tg3000.dir/port/platform/cheats.c.o*(.data)
     *tg3000.dir/port/platform/ignored.c.o*(.data)
     __tg3000_state_data_end = .;
   }
@@ -37,6 +39,8 @@ SECTIONS
     *tg3000.dir/port/platform/sound_sets.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/video_events.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/bonus_helper.c.o*(.bss COMMON)
+    *tg3000.dir/port/platform/bonus_mod.c.o*(.bss COMMON)
+    *tg3000.dir/port/platform/cheats.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/ignored.c.o*(.bss COMMON)
     __tg3000_state_bss_end = .;
   }
