@@ -121,6 +121,7 @@ split_smooth=false
 race_refreshes=2
 window_scale=3
 fullscreen=false
+show_menu=true
 
 [keys]
 up=Up
@@ -153,7 +154,7 @@ select=back
 
 * `[game]`: `split_smooth` is the same as `--split-smooth`, `race_refreshes` is `--race-refreshes`
   (2 or 3), `window_scale` makes the window 256x224 times that (1 to 8), `fullscreen` is `true`
-  or `false`.
+  or `false`, `show_menu` shows the in-game menu's bar above the picture (`true` or `false`).
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), in any case.
 * `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
@@ -195,23 +196,32 @@ Command-line options:
 
 ## In-game menu
 
-Press **F10** during the game to open a menu over the picture (the picture itself is not
-changed). While the menu is open, the keyboard and the controller work the menu and the game
-sees no buttons; the game keeps running unless you pick **GAME > Pause game**. F10 or Esc close
-it (closing also ends a pause). **Alt+Enter** switches fullscreen on and off at any time.
+A menu bar sits above the game's picture: **VIEW**, **GAME**, **CONTROLS**, **HELP**. The window is
+taller by the bar's height, so the picture is never covered or squeezed by it. **F10** hides and
+shows the bar (also VIEW > Hide menu bar; remembered in `tg3000.ini` as `show_menu`). **F1** opens
+the settings panel, a centred window with tabs (Video, Game, Controls, About) over the dimmed game;
+the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscreen at any time.
 
-* **VIEW:** window scale (1x to 8x) and fullscreen, applied at once.
-* **GAME:** Pause game; `split_smooth` and `race_refreshes` (see above). These two change the
-  game's pacing, so they are saved and take effect the **next time the game starts**.
-* **INPUT:** change the key and the controller button for each SNES button: click it, then
-  press the new key or button (Esc cancels; F10 and F12 are kept for the port). Applied at once.
-  A key already in use moves to the button you took it from.
-* **HELP:** the controls, and About (version, licence).
+* With only the bar shown, the keyboard and the controller play the game as usual; the bar only
+  takes the mouse. While a dropdown or the panel is open (or the game is paused), the keyboard and
+  the controller work the menu and the game sees no buttons. Keys still held when the menu lets go
+  stay ignored by the game until you release them.
+* The game keeps running behind the menu unless you pick **GAME > Pause game** (the bar then shows
+  PAUSED and a Resume button; Esc resumes too).
+* **Video:** window scale (1x to 8x), fullscreen, the menu bar; applied at once.
+* **Game:** pause; `split_smooth` and `race_refreshes` (see above). These two change the game's
+  pacing, so they are saved and take effect the **next time the game starts**.
+* **Controls:** change the key and the controller button for each SNES button: click it, then
+  press the new key or button (Esc cancels; F1, F10 and F12 are kept for the port). Applied at
+  once. A key already in use moves to the button you took it from. The panel's tabs change with
+  L1/R1 on a controller or Ctrl+PgUp/PgDn.
+* **About:** version, licence.
+* **Esc:** closes a dropdown or the panel, or ends a pause; with nothing open it quits, as before.
 
 Every change is saved to `tg3000.ini` at once (the menu rewrites the whole file, so comments you
 added by hand are not kept). With `--debug-report`, each change is also noted in `inputs.txt`
 (`# menu: ... at frame N`). The menu is never started in tests or replays (`--frames`, `--movie`)
-nor without a real window.
+nor without a real window, and there the window keeps its old size.
 
 ## Building
 
@@ -255,8 +265,10 @@ Changes to the game logic itself belong in [tg3000-decomp](https://github.com/Ma
 ## Libraries Used and Special Thanks
 
 * [SDL3](https://github.com/libsdl-org/SDL) (zlib license) for cross-platform windowing, input, and audio
-* [Dear ImGui](https://github.com/ocornut/imgui) (MIT license) for the in-game menu (F10); a copy is
-  in `deps/imgui` with its `LICENSE.txt`
+* [Dear ImGui](https://github.com/ocornut/imgui) (MIT license) for the in-game menu; a copy is in
+  `deps/imgui` with its `LICENSE.txt`
+* [Roboto](https://fonts.google.com/specimen/Roboto) (Apache License 2.0), the in-game menu's font
+  (`deps/imgui/fonts`, with `LICENSE-Roboto.txt`)
 * [tg3000-decomp](https://github.com/MaChInEgUn3/tg3000-decomp) (GPL-3.0-or-later) for the verified C decompilation of the game logic
 
 ## Legal

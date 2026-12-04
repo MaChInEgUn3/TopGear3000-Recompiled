@@ -121,6 +121,7 @@ split_smooth=false
 race_refreshes=2
 window_scale=3
 fullscreen=false
+show_menu=true
 
 [keys]
 up=Up
@@ -153,7 +154,8 @@ select=back
 
 * `[game]`: `split_smooth` é o mesmo que `--split-smooth`, `race_refreshes` é o mesmo que
   `--race-refreshes` (2 ou 3), `window_scale` deixa a janela com 256x224 vezes esse número (de 1
-  a 8), `fullscreen` (tela cheia) é `true` ou `false`.
+  a 8), `fullscreen` (tela cheia) é `true` ou `false`, `show_menu` mostra a barra do menu acima da
+  imagem (`true` ou `false`).
 * `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas.
 * `[pad]` usa os nomes de botão do SDL, que chamam os botões da frente pela posição num controle
@@ -193,23 +195,34 @@ Opções de linha de comando:
 
 ## Menu dentro do jogo
 
-Aperte **F10** durante o jogo para abrir um menu por cima da imagem (a imagem do jogo não muda).
-Com o menu aberto, o teclado e o controle mexem no menu e o jogo não vê nenhum botão; o jogo
-continua rodando, a não ser que você escolha **GAME > Pause game**. F10 ou Esc fecham o menu
-(fechar também tira a pausa). **Alt+Enter** liga e desliga a tela cheia a qualquer momento.
+Uma barra de menu fica acima da imagem do jogo: **VIEW**, **GAME**, **CONTROLS**, **HELP**. A janela
+fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. **F10**
+esconde e mostra a barra (também em VIEW > Hide menu bar; fica guardado no `tg3000.ini` como
+`show_menu`). **F1** abre o painel de configurações, uma janela no centro com abas (Video, Game,
+Controls, About) por cima do jogo escurecido; os itens "... settings" dos menus também abrem.
+**Alt+Enter** liga e desliga a tela cheia a qualquer momento.
 
-* **VIEW:** tamanho da janela (1x a 8x) e tela cheia, na hora.
-* **GAME:** pausar o jogo; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o
-  ritmo do jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
-* **INPUT:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
-  nova tecla ou o novo botão (Esc cancela; F10 e F12 ficam reservados). Vale na hora. Uma tecla
-  que já estava em uso passa para o botão de onde você a tirou.
-* **HELP:** os controles e o About (versão, licença).
+* Com só a barra na tela, o teclado e o controle jogam normalmente; a barra só usa o mouse.
+  Com um menu aberto ou o painel aberto (ou o jogo pausado), o teclado e o controle mexem no menu
+  e o jogo não vê nenhum botão. Teclas ainda apertadas quando o menu fecha são ignoradas pelo jogo
+  até você soltar.
+* O jogo continua rodando atrás do menu, a não ser que você escolha **GAME > Pause game** (a barra
+  mostra PAUSED e um botão Resume; Esc também tira a pausa).
+* **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu; vale na hora.
+* **Game:** pausa; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o ritmo do
+  jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
+* **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
+  nova tecla ou o novo botão (Esc cancela; F1, F10 e F12 ficam reservados). Vale na hora. Uma
+  tecla que já estava em uso passa para o botão de onde você a tirou. As abas do painel trocam com
+  L1/R1 no controle ou Ctrl+PgUp/PgDn.
+* **About:** versão, licença.
+* **Esc:** fecha um menu ou o painel, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.
 
 Cada mudança é salva no `tg3000.ini` na hora (o menu reescreve o arquivo inteiro, então
 comentários que você escreveu à mão não ficam). Com `--debug-report`, cada mudança também fica
 anotada no `inputs.txt` (`# menu: ... at frame N`). O menu nunca é aberto em testes nem em
-replays (`--frames`, `--movie`), nem sem uma janela de verdade.
+replays (`--frames`, `--movie`), nem sem uma janela de verdade, e aí a janela fica do tamanho de
+antes.
 
 ## Como compilar
 
@@ -253,8 +266,10 @@ Alterações na lógica do jogo em si devem ser enviadas ao [tg3000-decomp](http
 ## Bibliotecas usadas e agradecimentos
 
 * [SDL3](https://github.com/libsdl-org/SDL) (licença zlib) para janela, entrada e áudio multiplataforma
-* [Dear ImGui](https://github.com/ocornut/imgui) (licença MIT) para o menu dentro do jogo (F10); uma
+* [Dear ImGui](https://github.com/ocornut/imgui) (licença MIT) para o menu dentro do jogo; uma
   cópia fica em `deps/imgui`, com o `LICENSE.txt` dela
+* [Roboto](https://fonts.google.com/specimen/Roboto) (Apache License 2.0), a fonte do menu dentro do
+  jogo (`deps/imgui/fonts`, com o `LICENSE-Roboto.txt`)
 * [tg3000-decomp](https://github.com/MaChInEgUn3/tg3000-decomp) (GPL-3.0-or-later) pela decompilação verificada em C da lógica do jogo
 
 ## Aviso legal

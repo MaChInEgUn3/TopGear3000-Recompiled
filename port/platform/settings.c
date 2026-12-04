@@ -41,6 +41,7 @@ void settings_defaults(port_settings* s) {
     s->race_refreshes = 2;
     s->window_scale = 3;
     s->fullscreen = false;
+    s->show_menu = true;
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         s->keys[i] = k_default_keys[i];
         s->pad[i] = k_default_pad[i];
@@ -96,11 +97,13 @@ static bool write_file(const char* path, const port_settings* s) {
             "; the window is 256x224 times this (1 to %d)\n"
             "window_scale=%d\n"
             "fullscreen=%s\n"
+            "; true: the menu bar above the picture (F10 hides and shows it)\n"
+            "show_menu=%s\n"
             "\n"
             "[keys]\n"
             "; the keyboard key for each SNES button, by SDL's key name\n",
             s->split_smooth ? "true" : "false", s->race_refreshes, SETTINGS_WINDOW_SCALE_MAX,
-            s->window_scale, s->fullscreen ? "true" : "false");
+            s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
     }
@@ -184,6 +187,8 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->split_smooth);
     } else if (strcmp(key, "fullscreen") == 0) {
         ok = parse_bool(value, &s->fullscreen);
+    } else if (strcmp(key, "show_menu") == 0) {
+        ok = parse_bool(value, &s->show_menu);
     } else if (strcmp(key, "race_refreshes") == 0) {
         ok = parse_int(value, 2, 3, &s->race_refreshes);
     } else if (strcmp(key, "window_scale") == 0) {
