@@ -2,9 +2,16 @@
 
 **Status (2026-12-04, decomp pinned at a974313, jp-4/eu-1):** the port accepts the Japanese and the
 European cartridges and runs them on the decomp's C, through the decomp's maps of those ROMs.
-**Never run here on either cartridge** (only the USA ROM was at hand): everything below about JP
-and EU is static reasoning from the decomp's maps and code. Tests for them run where the files
-are (below); the USA game is unchanged (the whole suite, before and after).
+**First runs on both cartridges (2026-12-04, Windows and Linux, the same result):**
+- Japan stops at frame 1: `menu screen: unexpected MENU_BG_DRAWINGS size` (the release's own
+  block, its size not the USA's; the menu screen's slicing is USA-measured).
+- Europe: `game_release_EU_starts` passes (3000 frames: boot, intro, title, demos);
+  `game_release_EU_race1` stops at frame 7890: `race: BG1 scroll table in a layout not measured`
+  (race1.txt was recorded on the USA cartridge; EU's 3-second boot screen may put its inputs out
+  of step, to be checked first).
+
+Everything else below about JP and EU is reasoning from the decomp's maps and code. The USA game
+is unchanged (the whole suite, before and after).
 
 ## How it works
 
@@ -94,7 +101,8 @@ Each is written to stderr once (`release Japan: ...`).
   drawing not sent as unpacked"); for `$88:8601` it follows the mapped loads.
 - **USA-measured facts at start** (`assets_init`: the 77 race object blocks, the pre-race and title
   packs' sizes): on the USA ROM a miss still stops the port; on JP/EU it is noted and the port goes
-  on (memory-safe: the buffers are fixed). The shop is not drawn natively if its measured picture
+  on (memory-safe: the buffers are fixed). A screen's own size checks still stop it (JP's menu
+  screen, above). The shop is not drawn natively if its measured picture
   slices do not fit the release's list blocks.
 - **The Codes tab** (the game's code table `$8A:CDAB`, `port/platform/game_codes.c`): listed only
   when the whole table (176 bytes on the USA ROM) is the USA's bytes in the release: EU yes; JP no
@@ -125,7 +133,8 @@ Each is written to stderr once (`release Japan: ...`).
   demos) and `game_release_JP_race1`, `game_release_EU_race1` (race1.txt's first race): run when
   `input/TG3000_JP.sfc` / `input/TG3000_EU.sfc` exist (exit 77, skipped, otherwise; label
   `release_jp_eu`). They pass when the port says `release: Japan` / `release: Europe` and stops on
-  nothing. Not yet run anywhere.
+  nothing. First run 2026-12-04: EU_starts passes, the other three stop (above). The suite's
+  green gate is `ctest -LE release_jp_eu`; the label is run apart.
 - `game_release_identity_title_card`, `game_release_identity_ticker_after_race`: the USA ROM with
   `TG3000_TEST_IDENTITY_MAP=1` (a map of the whole ROM to itself), so every branch the port takes
   on another release runs while every place stays the USA's; the two pictures must keep the USA
@@ -133,7 +142,7 @@ Each is written to stderr once (`release Japan: ...`).
 
 ## Next
 
-- Run the four release tests on the two cartridges; then the screens one by one against the
+- Make the four release tests pass (JP's menu screen first, with JP-specific measurements); then the screens one by one against the
   decomp's bench on JP/EU (its difftest and movies on those releases come first, decomp side).
 - When the decomp adds per-release code (the JP text, the EU title card), mirror it in the port's
   screens.
