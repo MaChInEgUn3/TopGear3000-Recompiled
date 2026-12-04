@@ -42,6 +42,7 @@ extern "C" {
 #include "gpu_present.h"
 #include "game_names.h"
 #include "mixer.h"
+#include "password_typer.h"
 #include "password_vault.h"
 #include "port.h"
 #include "present_filter.h"
@@ -1224,8 +1225,9 @@ void page_records() {
 
 void page_passwords() {
     para("Every password the game shows (at the end of each system) is kept here, newest first, and in "
-         "passwords.txt next to the program. Click one to copy it; type it on the game's PASSWORD screen to "
-         "continue from there.");
+         "passwords.txt next to the program. Click one to copy it. On the game's PASSWORD screen, Type in "
+         "enters it for you (or Ctrl+V the clipboard's); any key stops it.");
+    const bool can_type = password_typer_screen_ready();
     const int n = password_vault_count();
     for (int i = 0; i < n; ++i) {
         const vault_entry* e = password_vault_entry(i);
@@ -1238,6 +1240,17 @@ void page_passwords() {
                 snprintf(g.status, sizeof g.status, "password copied");
             }
         }
+        /* typed in by the port's controller presses (password_typer.c), the game on its PASSWORD screen */
+        ImGui::PushID(id);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + g_pf * 0.75f);
+        ImGui::BeginDisabled(!can_type);
+        if (choice("Type in", false)) {
+            password_typer_request(e->password);
+            close_panel();
+            g.want_pause = 0;
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
     }
     if (n == 0) {
         para("No password yet: the game shows one when a system's races are done.", k_text);

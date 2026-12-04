@@ -15,6 +15,9 @@ const uint8_t* port_sound_last_message(void);
 /* Test only: buttons held by a script, OR'ed into controller 1. */
 void port_input_set_test_mask(uint16_t mask);
 void port_input_set_test_mask2(uint16_t mask);
+/* Typing a password in (password_typer.c): while active, controller 1 reads `mask` alone and the
+   player's buttons (keyboard, controllers, a test movie's) are hidden from the game. */
+void port_input_set_typer(bool active, uint16_t mask);
 /* Test only: report a standard controller in port 2 (e.g. during --movie replay). */
 void port_input_set_pad2_present(bool present);
 /* Test only: hold A+B for 6 frames from press_frame (0 = never); expect_return makes

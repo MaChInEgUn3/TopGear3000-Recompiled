@@ -18,6 +18,7 @@
 #include "mixer.h"
 #include "overlay.h"
 #include "password.h"
+#include "password_typer.h"
 #include "password_vault.h"
 #include "track_records.h"
 #include "race_frame.h"
@@ -459,9 +460,24 @@ void platform_task_join(void) {
     task_cleanup_split();
 }
 
+/* While a password is typed in (password_typer.c), a key or a button the player presses stops
+   it, and only stops it; not F5 (a save), F9 (a load, which stops it itself), F12, nor a modifier
+   alone. */
+static bool stops_typing(const SDL_Event* e) {
+    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        return true;
+    }
+    if (e->type != SDL_EVENT_KEY_DOWN || e->key.repeat) {
+        return false;
+    }
+    const SDL_Keycode k = e->key.key;
+    return k != SDLK_F5 && k != SDLK_F9 && k != SDLK_F12 && k != SDLK_LCTRL && k != SDLK_RCTRL && k != SDLK_LSHIFT
+           && k != SDLK_RSHIFT && k != SDLK_LALT && k != SDLK_RALT && k != SDLK_LGUI && k != SDLK_RGUI;
+}
+
 /* The event queue: quit, the in-game menu's events (overlay.h: F10, Alt+Enter, the keyboard
-   while it is open), Esc, F12, the controllers plugged in or out. Then the menu's choices are
-   applied, once, before anything reads this refresh's buttons. */
+   while it is open), Esc, F12, Ctrl+V, the controllers plugged in or out. Then the menu's choices
+   are applied, once, before anything reads this refresh's buttons. */
 static void poll_events(void) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -470,6 +486,20 @@ static void poll_events(void) {
             longjmp(g_quit_jmp, 1);
         }
         if (overlay_event(&event)) {
+            continue;
+        }
+        if (password_typer_active() && stops_typing(&event)) {
+            password_typer_cancel(g_frame_count, SDL_GetRenderWindow(g_renderer), "a key");
+            continue;
+        }
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_V && (event.key.mod & SDL_KMOD_CTRL) != 0) {
+            /* Ctrl+V: the clipboard's password typed in on the PASSWORD screen (password_typer.c) */
+            if (!event.key.repeat) {
+                char* clip = SDL_GetClipboardText();
+                password_typer_request(clip != NULL ? clip : "");
+                SDL_free(clip);
+                port_input_hide_key(event.key.scancode);
+            }
             continue;
         }
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && !event.key.repeat) {
@@ -649,6 +679,8 @@ static void pump_events_and_input(void) {
     test_mask |= movie_buttons_for_frame(g_frame_count);
     port_input_set_test_mask(test_mask);
     port_input_set_test_mask2(g_movie_held2);  /* the movie's "2:" lines: controller 2 */
+    /* a password typed in (QoL): this refresh's buttons, from where the game's cursor is */
+    password_typer_frame(g_frame_count, SDL_GetRenderWindow(g_renderer));
     test_effects_for_frame(g_frame_count);
     if (port_report_dir() != NULL) {  /* --debug-report: this frame's buttons, as the game reads them */
         bool pad2_present = false;
@@ -1310,6 +1342,9 @@ static void state_point(void) {
             return;
         }
         const int r = savestate_save();
+        if (r == 1) {  /* a password being typed in is the port's input, not the game's: a load stops it */
+            password_typer_cancel(g_frame_count, window, "a state loaded");
+        }
         savestate_notify(window, g_frame_count,
                          r == 0 ? "state saved (F5)" : r == 1 ? "state loaded (F9)" : "save states are off in this build");
     } else if (req == SAVESTATE_LOAD) {

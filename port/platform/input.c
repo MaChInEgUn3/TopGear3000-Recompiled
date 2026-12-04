@@ -18,6 +18,11 @@ static bool g_pad2_force_present = false;
 static bool g_blocked = false;
 static uint16_t g_hide1 = 0;
 static uint16_t g_hide2 = 0;
+/* Typing a password in (password_typer.c): while it types, controller 1 is its buttons alone and
+   the player's are hidden from the game; after it, the buttons still held stay hidden until they
+   are released, as after the menu. */
+static bool g_typer = false;
+static uint16_t g_typer_mask = 0;
 
 void port_input_set_test_mask2(uint16_t mask) {
     g_test_mask2 = mask;
@@ -96,7 +101,7 @@ static uint16_t player_pad1(void) {
 /* The player's buttons as the game may see them: none while blocked; the hidden ones until they
    are released. */
 static uint16_t gate(uint16_t bits, uint16_t* hide) {
-    if (g_blocked) {
+    if (g_blocked || g_typer) {
         return 0;
     }
     *hide &= bits;
@@ -125,7 +130,19 @@ void port_input_hide_key(SDL_Scancode key) {
     }
 }
 
+void port_input_set_typer(bool active, uint16_t mask) {
+    if (g_typer && !active) {  /* done: what is held now stays hidden until released */
+        g_hide1 = player_pad1();
+        g_hide2 = read_sdl_gamepad(g_gamepad2);
+    }
+    g_typer = active;
+    g_typer_mask = active ? mask : 0u;
+}
+
 uint16_t input_pad1(void) {
+    if (g_typer) {
+        return g_typer_mask;
+    }
     return (uint16_t)(g_test_mask | gate(player_pad1(), &g_hide1));
 }
 

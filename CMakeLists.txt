@@ -134,6 +134,7 @@ add_executable(tg3000
   port/platform/game_codes.c
   port/platform/game_names.c
   port/platform/password_vault.c
+  port/platform/password_typer.c
   port/platform/track_records.c
   port/platform/speed_units.c
   port/video/present_filter.c
@@ -615,6 +616,65 @@ add_test(NAME game_password_vault_wram
 )
 set_tests_properties(game_password_vault_wram PROPERTIES
   PASS_REGULAR_EXPRESSION "password: shown frame 35 \"CSY9 LFR1 MH[?]J B6R1 V16\" track 3 system 1 money 380000 difficulty 1"
+)
+# Typing a password in (docs/DECISIONS.md, "The password vault"): the decomp's bench movie
+# password_del.txt reaches the PASSWORD screen; from port frame 3300 no later line of it is read
+# (--movie-offset-from) and the port's typer enters the password with controller presses alone
+# (--password-type, Ctrl+V's path). The game's own check takes the two passwords the vault tests
+# record, with the values they record: track 3, 176000 credits, hard; track 3, 380000, medium (the
+# second has `?`, on the grid's last row). One letter wrong: the game's own INVALID PASSWORD (the
+# picture of frame 4158), nothing unpacked. Typed over "KRA" (the movie's own letters, cut at 4150):
+# three DELs first. A state saved while it types and loaded: the load stops the typer (its presses
+# are the port's input, not saved, so the state test's replay differs by design and says FAIL), and
+# a second request goes on from the four letters the loaded state holds.
+set(TG3000_PW_MOVIE --movie extern/tg3000-decomp/tools/bench/movies/password_del.txt --movie-offset 150 --fast)
+add_test(NAME game_password_type_accepted
+  COMMAND tg3000 ${TG3000_PW_MOVIE} --movie-offset-from 3300 -100000 --frames 4200 --password-type "CSY9 LFR1 ZH19 B6RZ L26" 3300
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_type_accepted PROPERTIES
+  PASS_REGULAR_EXPRESSION "password type: start frame 3300 \"CSY9LFR1ZH19B6RZL26\" [(]0 typed already[)]\npassword type: entered frame 4149 \"CSY9LFR1ZH19B6RZL26\" accepted track 3 money 176000 difficulty 2 [(]849 refreshes, 110 presses[)]"
+)
+add_test(NAME game_password_type_last_row
+  COMMAND tg3000 ${TG3000_PW_MOVIE} --movie-offset-from 3300 -100000 --frames 4200 --password-type "CSY9 LFR1 MH?J B6R1 V16" 3300
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_type_last_row PROPERTIES
+  PASS_REGULAR_EXPRESSION "password type: entered frame 4117 \"CSY9LFR1MH[?]JB6R1V16\" accepted track 3 money 380000 difficulty 1 [(]817 refreshes, 104 presses[)]"
+)
+add_test(NAME game_password_type_wrong
+  COMMAND tg3000 ${TG3000_PW_MOVIE} --movie-offset-from 3300 -100000 --frames 4160 --password-type "csy9 lfr1 zh19 b6rz l27" 3300 --shot 4158 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_type_wrong PROPERTIES
+  PASS_REGULAR_EXPRESSION "password type: entered frame 4149 \"CSY9LFR1ZH19B6RZL27\" refused track 0 money 0 difficulty 1 [(]849 refreshes, 110 presses[)]\n(.*\n)*frame 4158 picture hash 51021d955654e3be brightness 15 drawn password_entry"
+)
+add_test(NAME game_password_type_over_typed
+  COMMAND tg3000 ${TG3000_PW_MOVIE} --movie-offset-from 4150 -100000 --frames 5200 --password-type "CSY9 LFR1 ZH19 B6RZ L26" 4150
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_type_over_typed PROPERTIES
+  PASS_REGULAR_EXPRESSION "password type: start frame 4150 \"CSY9LFR1ZH19B6RZL26\" [(]3 typed already[)]\npassword type: entered frame 5181 \"CSY9LFR1ZH19B6RZL26\" accepted track 3 money 176000 difficulty 2"
+)
+add_test(NAME game_password_type_state_load
+  COMMAND tg3000 ${TG3000_PW_MOVIE} --movie-offset-from 3300 -100000 --frames 4450 --state-test 3500 3700 --password-type "CSY9 LFR1 ZH19 B6RZ L26" 3300 --password-type "CSY9 LFR1 ZH19 B6RZ L26" 3800
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_type_state_load PROPERTIES
+  PASS_REGULAR_EXPRESSION "state saved [(]F5[)] at frame 3500\npassword typing stopped [(]a state loaded[)] at frame 3500\nstate loaded [(]F9[)] at frame 3500\n(.*\n)*password type: start frame 3800 \"CSY9LFR1ZH19B6RZL26\" [(]4 typed already[)]\npassword type: entered frame 4441 \"CSY9LFR1ZH19B6RZL26\" accepted track 3 money 176000 difficulty 2"
+)
+add_test(NAME game_password_type_not_a_password
+  COMMAND tg3000 --fast --frames 20 --password-type "KRAZ" 10
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_password_type_not_a_password PROPERTIES
+  PASS_REGULAR_EXPRESSION "Not a password at frame 10"
+)
+set_tests_properties(game_password_type_accepted game_password_type_last_row game_password_type_wrong
+  game_password_type_over_typed game_password_type_state_load game_password_type_not_a_password PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
 )
 # Track records (docs/DECISIONS.md, "Track records"): shop_lvl5.txt's first race (MISK, 4 laps),
 # timed by the game's clock at each lap; the race's time is the HUD's own (1'39"84 on the
