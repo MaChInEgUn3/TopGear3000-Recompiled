@@ -166,7 +166,8 @@ select=back
   corrida (`true` ou `false`), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
   brilho leve); só muda a apresentação. `internal_scale` (de 1 a 8, o mesmo que
-  `--internal-scale`) desenha a estrada da corrida de um jogador com essa quantidade de vezes mais
+  `--internal-scale`) desenha a estrada da corrida (um jogador ou tela
+  dividida) com essa quantidade de vezes mais
   linhas e colunas, até o tamanho da janela: curvas, bordas e faixas da estrada ficam lisas (1, o
   original, é o padrão).
 * `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
@@ -222,7 +223,7 @@ Uma barra de menu fica acima da imagem do jogo: **VIEW**, **GAME**, **CONTROLS**
 fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. **F10**
 esconde e mostra a barra (também em VIEW > Hide menu bar; fica guardado no `tg3000.ini` como
 `show_menu`). **F1** abre o painel de configurações, por cima do jogo escurecido: as seções na
-lateral esquerda (Video, Game, Controls, Bonus, Codes, About) e a seção aberta ao lado, uma
+lateral esquerda (Video, Game, Controls, Bonus, Codes, Cheats, About) e a seção aberta ao lado, uma
 opção por linha com o valor à direita como `< valor >` (clique, Enter / A ou ← / → mudam). O texto
 cresce com a janela, linhas longas quebram, e numa janela estreita aparece primeiro a lista de
 seções; os itens "... settings" dos menus também abrem.
@@ -244,6 +245,9 @@ seções; os itens "... settings" dos menus também abrem.
   tecla que já estava em uso passa para o botão de onde você a tirou. As seções do painel trocam com
   L1/R1 no controle ou Ctrl+PgUp/PgDn.
 * **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra.
+* **Cheats:** a seleção de pista do próprio jogo (Select na corrida) e nunca ser eliminado, as
+  chaves que os códigos secretos ligam, e dinheiro; só valem na sessão e ficam anotados no
+  relatório de depuração.
 * **About:** versão, licença.
 * **Esc:** fecha um menu ou o painel, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.
 

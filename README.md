@@ -165,8 +165,8 @@ select=back
   `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`),
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
-  `internal_scale` (1 to 8, the same as `--internal-scale`) draws the one-player race's road at that
-  many times the lines and columns, up to the window's own scale: curves, the road's edges and its
+  `internal_scale` (1 to 8, the same as `--internal-scale`) draws the race's road (one player, or the
+  split screen) at that many times the lines and columns, up to the window's own scale: curves, the road's edges and its
   stripes come out smooth (1, the original, is the default).
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), in any case.
@@ -223,7 +223,7 @@ A menu bar sits above the game's picture: **VIEW**, **GAME**, **CONTROLS**, **HE
 taller by the bar's height, so the picture is never covered or squeezed by it. **F10** hides and
 shows the bar (also VIEW > Hide menu bar; remembered in `tg3000.ini` as `show_menu`). **F1** opens
 the settings panel over the dimmed game: its sections down the left (Video, Game, Controls, Bonus,
-Codes, About) and the open one beside them, one setting per row with its value at the right as
+Codes, Cheats, About) and the open one beside them, one setting per row with its value at the right as
 `< value >` (a click, Enter / A, or Left / Right changes it). Its text grows with the window, long
 lines wrap, and a narrow window shows the sections as a list first;
 the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscreen at any time.
@@ -244,6 +244,8 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   once. A key already in use moves to the button you took it from. The panel's sections change
   with L1/R1 on a controller or Ctrl+PgUp/PgDn.
 * **Bonus:** the secret bonuses (see below); show or hide them on the bar.
+* **Cheats:** the game's own track select (Select in a race) and never failing to qualify, the
+  switches its secret codes set, and money; for the session only, and noted in a debug report.
 * **About:** version, licence.
 * **Esc:** closes a dropdown or the panel, or ends a pause; with nothing open it quits, as before.
 

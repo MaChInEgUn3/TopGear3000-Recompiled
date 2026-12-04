@@ -128,6 +128,7 @@ add_executable(tg3000
   port/platform/video_events.c
   port/platform/input.c
   port/platform/bonus_helper.c
+  port/platform/cheats.c
   port/platform/crash.c
   port/platform/game_codes.c
   port/video/present_filter.c
@@ -593,6 +594,16 @@ add_test(NAME game_race_hd_check_4
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_race_hd_check_4 PROPERTIES
+  PASS_REGULAR_EXPRESSION "hd check: 300 race frames at 4x give the picture back"
+  FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_race_hd_check_split_4
+  COMMAND tg3000 --movie notes/movies/split_hold.txt --movie-offset 150 --fast --frames 8200 --hd-check 4
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_hd_check_split_4 PROPERTIES
   PASS_REGULAR_EXPRESSION "hd check: 300 race frames at 4x give the picture back"
   FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"

@@ -3467,5 +3467,24 @@ larger picture holds the 256x224 one exactly at every (k x, k y).
   race frames each, 0 pixels (also checked at 2x).
 - **Cost** (3 runs at once, Windows): about 5 ms a picture at 4x, about 18 ms at 8x (to be made
   faster: the road pixel is looked up through the same per-pixel path as the 256x224 picture).
-- **Not yet:** the split and VS races, the Mode 7 screens (title, intro, ticker), the stripes'
-  rows (the band changes stay on the game's rows). The menu: Video > Internal resolution.
+- **The split race** (1 PLAYER SPLIT, two players): each row also records its view (the top's or
+  the bottom's), whose scrolls, bands and backdrop it takes; rows of different views are never
+  joined, and the divider's rows are no road rows. `game_race_hd_check_split_4` (split_hold), and
+  two_race.txt to 16000 at 4x: 0 pixels.
+- **Not yet:** the VS race, the Mode 7 screens (title, intro, ticker), the stripes' rows (the band
+  changes stay on the game's rows). The menu: Video > Internal resolution.
+
+## Cheats in the menu, and why no save states (2026-12-04)
+
+**Cheats** (`port/platform/cheats.c`, the menu's Cheats section): the game's own switches, the ones
+its secret codes set (`$03E2` bit 2: Select in a race opens `race_debug_select`; bit 0: failing to
+qualify never ends the championship), kept set at each `overlay_sync` while chosen (the game clears
+`$03E2` when a new game starts), and money added to both players in the game's decimal form (at most
+99,999,999). Only at the menu's sync point, between two refreshes, with the game waiting; never in
+tests or replays (the menu does not run there). Session only; each use is a `# menu:` line in a
+debug report, and a replay of such a session will not match (the replay has no cheats).
+
+**Save states / rewind: not like an emulator's.** In the port the game is C code running on the
+CPU: in the middle of a frame its state is in the C call stack (its own thread's), which cannot be
+saved and restored portably. A save could only be taken where the game's code is at a known resume
+point with nothing on its stack, which the decomp does not have yet. Not done; noted for later.

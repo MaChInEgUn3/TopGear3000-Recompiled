@@ -35,6 +35,7 @@
 
 extern "C" {
 #include "bonus_helper.h"
+#include "cheats.h"
 #include "game_codes.h"
 #include "port.h"
 #include "present_filter.h"
@@ -188,8 +189,8 @@ const char* const k_button_label[SETTINGS_BUTTONS] = {
 };
 
 enum Capture { CAPTURE_NONE, CAPTURE_KEY, CAPTURE_PAD };
-enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_BONUS, TAB_CODES, TAB_ABOUT, TAB_COUNT };
-const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Bonus", "Codes", "About"};
+enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_BONUS, TAB_CODES, TAB_CHEATS, TAB_ABOUT, TAB_COUNT };
+const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Bonus", "Codes", "Cheats", "About"};
 
 /* Queued notes for the debug report (one line each). */
 const int k_notes_max = 32;
@@ -206,6 +207,10 @@ struct State {
     int tab = TAB_VIDEO;      /* the panel's tab shown at the last overlay_frame */
     int tab_request = -1;     /* a tab to show (from the dropdowns, L1/R1) */
     bool in_section = false;  /* a narrow window: a section open (else the sections' list) */
+    /* cheats (cheats.h): this session only, applied by overlay_sync */
+    bool cheat_track_select = false;
+    bool cheat_never_fail = false;
+    uint32_t want_money = 0;
     /* queued by overlay_frame, applied by overlay_sync */
     int want_pause = -1;  /* -1: no change; 0: resume; 1: pause */
     /* Alt+Enter's key: the SNES buttons it is bound to are hidden from the game until released */
@@ -1172,6 +1177,27 @@ void page_codes() {
     }
 }
 
+void page_cheats() {
+    para("The game's own switches (the ones its secret codes set) and money. They last for this session "
+         "only. A debug report notes them; a replay of a session that used them will not match.");
+    heading("The game's switches");
+    if (setting_row("ts", "Track select", "In a race, Select opens the game's own track select (its INFODATA code)",
+                    g.cheat_track_select ? "On" : "Off")) {
+        g.cheat_track_select = !g.cheat_track_select;
+        note("cheat track_select=%s", g.cheat_track_select ? "on" : "off");
+    }
+    if (setting_row("nf", "Never fail to qualify", "Outside the first five, the championship still goes on",
+                    g.cheat_never_fail ? "On" : "Off")) {
+        g.cheat_never_fail = !g.cheat_never_fail;
+        note("cheat never_fail=%s", g.cheat_never_fail ? "on" : "off");
+    }
+    heading("Money");
+    if (setting_row("money", "Add 100,000 credits", "To both players, now (as the game keeps money: at most 99,999,999)",
+                    "Add")) {
+        g.want_money += 100000u;
+    }
+}
+
 void page_about() {
     heading("Top Gear 3000 Recompiled");
     para("A native PC port of the SNES game Top Gear 3000. Not an emulator: the game's logic is the readable C "
@@ -1196,6 +1222,7 @@ void draw_page(int t) {
         case TAB_CONTROLS: page_controls(); break;
         case TAB_BONUS: page_bonus(); break;
         case TAB_CODES: page_codes(); break;
+        case TAB_CHEATS: page_cheats(); break;
         default: page_about(); break;
     }
 }
@@ -1486,6 +1513,13 @@ extern "C" void overlay_sync(void) {
     if (g.want_pause >= 0) {
         set_pause(g.want_pause == 1);
         g.want_pause = -1;
+    }
+    /* cheats: between two refreshes, the game waiting */
+    cheats_apply(g.cheat_track_select, g.cheat_never_fail);
+    if (g.want_money != 0u) {
+        cheats_add_money(g.want_money);
+        note("cheat money +%lu", (unsigned long)g.want_money);
+        g.want_money = 0;
     }
     if (g.hide_key != SDL_SCANCODE_UNKNOWN) {
         port_input_hide_key(g.hide_key);
