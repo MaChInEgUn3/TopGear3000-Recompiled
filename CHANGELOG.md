@@ -21,8 +21,14 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
 - The secret bonuses shown in a race, with their rules; the game's own secret codes listed.
 - Cheats: the game's own track select and never failing to qualify, and money.
 - The cartridge file asked for once at the first start and remembered.
+- Quick save states inside one session: ten slots (F5 saves, F9 loads, F6 / F7 choose the slot,
+  or the menu's Save states section), every screen included, with a notice on the picture.
+- An optional mod, off by default and not in the original game: the unused secret bonus B
+  (50,000) paid for crossing the last lap's line with a JUMP or a WARP active.
 
 **Known limits**
-- Secret bonus B (50,000) is never awarded: the original game has no code that gives it.
+- Secret bonus B (50,000) is never awarded by the original game (no code gives it); only the
+  optional mod above pays it.
 - Small picture details still open (a few frames at the race start, a text shade in the intro).
-- No save states yet (the game's own passwords keep your progress).
+- Save states are kept only while the game runs (no save file yet; the game's own passwords
+  keep your progress).

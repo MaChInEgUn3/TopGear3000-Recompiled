@@ -42,6 +42,7 @@
 
 extern "C" {
 #include "bonus_helper.h"
+#include "bonus_mod.h"
 #include "cheats.h"
 #include "game_codes.h"
 #include "gpu_present.h"
@@ -50,6 +51,7 @@ extern "C" {
 #include "password_vault.h"
 #include "port.h"
 #include "present_filter.h"
+#include "savestate.h"
 #include "settings.h"
 #include "speed_units.h"
 #include "track_records.h"
@@ -231,11 +233,11 @@ const char* const k_button_label[SETTINGS_BUTTONS] = {
 
 enum Capture { CAPTURE_NONE, CAPTURE_KEY, CAPTURE_PAD };
 enum Tab {
-    TAB_VIDEO, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_BONUS, TAB_RECORDS, TAB_PASSWORDS, TAB_CODES, TAB_CHEATS,
-    TAB_ABOUT, TAB_COUNT
+    TAB_VIDEO, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_STATES, TAB_BONUS, TAB_RECORDS, TAB_PASSWORDS, TAB_CODES,
+    TAB_CHEATS, TAB_ABOUT, TAB_COUNT
 };
-const char* const k_tab_label[TAB_COUNT] = {"Video",     "Game",  "Sound",  "Controls", "Bonus",
-                                            "Records",   "Passwords", "Codes", "Cheats", "About"};
+const char* const k_tab_label[TAB_COUNT] = {"Video",   "Game",    "Sound",     "Controls", "Save states", "Bonus",
+                                            "Records", "Passwords", "Codes",   "Cheats",   "About"};
 
 /* Queued notes for the debug report (one line each). */
 const int k_notes_max = 32;
@@ -256,6 +258,9 @@ struct State {
     bool cheat_track_select = false;
     bool cheat_never_fail = false;
     uint32_t want_money = 0;
+    /* the notice on the picture (overlay_toast): its text and when it was given */
+    char toast[96] = {};
+    Uint64 toast_ms = 0;
     /* queued by overlay_frame, applied by overlay_sync */
     int want_pause = -1;  /* -1: no change; 0: resume; 1: pause */
     /* Alt+Enter's key: the SNES buttons it is bound to are hidden from the game until released */
@@ -366,7 +371,8 @@ bool capture_event(const SDL_Event* e) {
             return true;  /* waiting for a controller button: only Esc counts */
         }
         if (sc == SDL_SCANCODE_F10 || sc == SDL_SCANCODE_F12 || sc == SDL_SCANCODE_F1 || sc == SDL_SCANCODE_F5
-            || sc == SDL_SCANCODE_F9) {  /* F5 / F9: save and load a state (savestate.c) */
+            || sc == SDL_SCANCODE_F9 || sc == SDL_SCANCODE_F6 || sc == SDL_SCANCODE_F7) {
+            /* F5 / F9: save and load a state; F6 / F7: its slot (savestate.c) */
             snprintf(g.capture_message, sizeof g.capture_message, "%s is the port's own key: choose another.",
                      key_name(sc));
             return true;
@@ -876,11 +882,19 @@ const BonusTag k_tags[] = {
                                 "does not cost it)."},
     {BONUS_NO_OBJECT, "OBJECTS", "O", "Never hit an object beside the track."},
     {BONUS_ON_ROAD, "ROAD", "R", "Never leave the road."},
+    /* bonus B: a MOD, shown only while it is on (bonus_mod.h) */
+    {BONUS_UNUSED, "JUMP/WARP", "B", "Mod (not in the original game): cross the last lap's line with a JUMP or a "
+                                     "WARP active."},
 };
+
+/* Bonus B's tag only while the mod is on. */
+bool tag_shown(const BonusTag& t) {
+    return t.bit != BONUS_UNUSED || bonus_mod_on();
+}
 
 BonusState bonus_state(const BonusCar& c, int bit) {
     const bool set = (c.bits >> bit) & 1;
-    if (bit != BONUS_NITRO) {
+    if (bit != BONUS_NITRO && bit != BONUS_UNUSED) {
         return set ? BS_KEPT : BS_LOST;
     }
     if (set) {
@@ -889,7 +903,8 @@ BonusState bonus_state(const BonusCar& c, int bit) {
     if (c.finished || bonus_helper_laps_left(&c) == 0) {
         return BS_LOST;
     }
-    return c.nitro_timer != 0 && bonus_helper_laps_left(&c) == 1 ? BS_ARMED : BS_PENDING;
+    const bool armed = bit == BONUS_NITRO ? c.nitro_timer != 0 : (c.jump || c.warp);
+    return armed && bonus_helper_laps_left(&c) == 1 ? BS_ARMED : BS_PENDING;
 }
 
 ImVec4 bonus_colour(BonusState st) {
@@ -903,10 +918,14 @@ ImVec4 bonus_colour(BonusState st) {
 
 const char* bonus_state_text(BonusState st, int bit) {
     switch (st) {
-        case BS_KEPT: return bit == BONUS_NITRO ? "won" : "still yours";
+        case BS_KEPT: return bit == BONUS_NITRO || bit == BONUS_UNUSED ? "won" : "still yours";
         case BS_LOST: return "lost for this race";
-        case BS_ARMED: return "nitro burning on the last lap: cross the line now";
-        default: return "not yet: needs a nitro burning at the finish";
+        case BS_ARMED:
+            return bit == BONUS_UNUSED ? "a jump or a warp on the last lap: cross the line now"
+                                       : "nitro burning on the last lap: cross the line now";
+        default:
+            return bit == BONUS_UNUSED ? "not yet: needs a jump or a warp active at the finish"
+                                       : "not yet: needs a nitro burning at the finish";
     }
 }
 
@@ -914,7 +933,7 @@ const char* bonus_state_text(BonusState st, int bit) {
 uint32_t bonus_total(const BonusCar& c) {
     uint32_t v = 0;
     for (const BonusTag& t : k_tags) {
-        if (bonus_state(c, t.bit) == BS_KEPT) {
+        if (tag_shown(t) && bonus_state(c, t.bit) == BS_KEPT) {
             v += bonus_helper_value(t.bit);
         }
     }
@@ -958,6 +977,9 @@ float bonus_line(const BonusCar& c, const char* who, BonusLook look, bool draw) 
     }
     if (look != BONUS_TOTALS) {
         for (const BonusTag& t : k_tags) {
+            if (!tag_shown(t)) {
+                continue;
+            }
             piece(look == BONUS_LETTERS ? t.letter : t.name, bonus_colour(bonus_state(c, t.bit)));
             if (draw) {
                 bonus_tooltip(c, t);
@@ -1600,10 +1622,20 @@ void page_bonus() {
     para("The game pays the place prize, then each of these still held, whatever the place. Read from the "
          "game's code; the amounts come from your cartridge.");
     for (const BonusTag& t : k_tags) {
-        info_row(t.name, k_green, credits(bonus_helper_value(t.bit)), t.rule);
+        if (t.bit != BONUS_UNUSED) {
+            info_row(t.name, k_green, credits(bonus_helper_value(t.bit)), t.rule);
+        }
     }
-    info_row("(unused)", k_text_muted, credits(bonus_helper_value(BONUS_UNUSED)),
-             "In the game's prize table, but nothing in the game ever awards it.");
+    info_row("B (unused)", k_text_muted, credits(bonus_helper_value(BONUS_UNUSED)),
+             "In the game's prize table, but nothing in the game ever awards it (the mod below can).");
+    heading("Mod (not in the original game)");
+    if (setting_row("bmod", "Bonus B for a jump or a warp",
+                    "A MOD, not in the original game: the unused bonus B paid when the last lap's line is crossed "
+                    "with a JUMP or a WARP active (as the nitro's). A replay of a session with it on will not match.",
+                    g.edit.bonus_b_mod ? "On" : "Off")) {
+        g.edit.bonus_b_mod = !g.edit.bonus_b_mod;
+        changed("bonus_b_mod=%s", g.edit.bonus_b_mod ? "true" : "false");
+    }
     char prizes[128];
     snprintf(prizes, sizeof prizes, "1st %s, 2nd %s, 3rd %s", credits(bonus_helper_place_prize(0)),
              credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
@@ -1680,6 +1712,47 @@ void page_cheats() {
     }
 }
 
+/* The Save states section: only calls to savestate.h (each slot's label, the current slot, and
+   requests the next save point takes), so another menu shape can replace it as it is. */
+void page_states() {
+    if (!savestate_available()) {
+        para("Save states are off in this build (docs/DECISIONS.md, \"Save states (in-session)\").");
+        return;
+    }
+    para("Ten slots in memory, for this session only (closing the game loses them). F5 saves to the current "
+         "slot, F9 loads it, F6 / F7 choose it. Every screen can be saved.");
+    const int cur = savestate_current_slot();
+    char value[32];
+    char label[48];
+    char desc[96];
+    char what[64];
+    snprintf(value, sizeof value, "Slot %d", cur + 1);
+    if (const int d = setting_row("cur", "Current slot", "F6 / F7 also change it", value)) {
+        savestate_set_current_slot(cur + d);
+    }
+    savestate_describe(cur, what, sizeof what);
+    snprintf(label, sizeof label, "Save to slot %d", cur + 1);
+    snprintf(desc, sizeof desc, "F5. It holds now: %s", what);
+    if (setting_row("save", label, desc, "Save")) {
+        savestate_ask_save(cur);
+    }
+    snprintf(label, sizeof label, "Load slot %d", cur + 1);
+    snprintf(desc, sizeof desc, "F9. %s", what);
+    if (setting_row("load", label, desc, savestate_have(cur) ? "Load" : "Empty") && savestate_have(cur)) {
+        savestate_ask_load(cur);
+    }
+    heading("Slots");
+    for (int i = 0; i < savestate_slot_count(); ++i) {
+        char id[16];
+        snprintf(id, sizeof id, "slot%d", i);
+        snprintf(label, sizeof label, "Slot %d", i + 1);
+        savestate_describe(i, what, sizeof what);
+        if (setting_row(id, label, what, i == cur ? "Current" : "Choose")) {
+            savestate_set_current_slot(i);
+        }
+    }
+}
+
 void page_about() {
     heading("Top Gear 3000 Recompiled");
     para("A native PC port of the SNES game Top Gear 3000. Not an emulator: the game's logic is the readable C "
@@ -1703,6 +1776,7 @@ void draw_page(int t) {
         case TAB_GAME: page_game(); break;
         case TAB_SOUND: page_sound(); break;
         case TAB_CONTROLS: page_controls(); break;
+        case TAB_STATES: page_states(); break;
         case TAB_BONUS: page_bonus(); break;
         case TAB_RECORDS: page_records(); break;
         case TAB_PASSWORDS: page_passwords(); break;
@@ -2070,6 +2144,8 @@ extern "C" void overlay_sync(void) {
         now->fullscreen = g.edit.fullscreen;
         now->show_menu = g.edit.show_menu;
         now->bonus_helper = g.edit.bonus_helper;
+        now->bonus_b_mod = g.edit.bonus_b_mod;
+        bonus_mod_set(now->bonus_b_mod);  /* at once: the mod watches from the next refresh */
         now->picture_filter = g.edit.picture_filter;
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
@@ -2209,8 +2285,55 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
     }
 }
 
+/* The notice on the picture (overlay_toast): two seconds, then half a second fading, at the top of
+   the game's picture, over everything. */
+static const Uint64 k_toast_ms = 2000;
+static const Uint64 k_toast_fade_ms = 500;
+
+static bool toast_live() {
+    return g.toast[0] != '\0' && SDL_GetTicks() - g.toast_ms < k_toast_ms + k_toast_fade_ms;
+}
+
+static void draw_toast(float top) {
+    if (!toast_live()) {
+        return;
+    }
+    const Uint64 age = SDL_GetTicks() - g.toast_ms;
+    const float a = age <= k_toast_ms ? 1.0f : 1.0f - (float)(age - k_toast_ms) / (float)k_toast_fade_ms;
+    SDL_FRect game{};
+    if (!overlay_game_rect(&game)) {
+        return;
+    }
+    const float f = ImGui::GetFontSize();
+    const ImVec2 ts = ImGui::CalcTextSize(g.toast);
+    const float pad_x = f * 0.8f;
+    const float pad_y = f * 0.45f;
+    const float x = game.x + (game.w - ts.x) * 0.5f;
+    const float y = (game.y > top ? game.y : top) + f * 0.8f;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImVec4 bg = k_navy_deep;
+    bg.w = 0.88f * a;
+    ImVec4 line = k_green;
+    line.w = a;
+    ImVec4 text = k_yellow;
+    text.w = a;
+    dl->AddRectFilled(ImVec2(x - pad_x, y - pad_y), ImVec2(x + ts.x + pad_x, y + ts.y + pad_y),
+                      ImGui::GetColorU32(bg), f * 0.4f);
+    dl->AddRect(ImVec2(x - pad_x, y - pad_y), ImVec2(x + ts.x + pad_x, y + ts.y + pad_y), ImGui::GetColorU32(line),
+                f * 0.4f, 0, 1.5f);
+    dl->AddText(ImVec2(x, y), ImGui::GetColorU32(text), g.toast);
+}
+
+extern "C" void overlay_toast(const char* text) {
+    if (!g.ready || text == nullptr) {
+        return;
+    }
+    snprintf(g.toast, sizeof g.toast, "%s", text);
+    g.toast_ms = SDL_GetTicks();
+}
+
 extern "C" void overlay_frame(void) {
-    if (!g.ready || (!g.bar && !g.engaged && !g.panel)) {
+    if (!g.ready || (!g.bar && !g.engaged && !g.panel && !toast_live())) {
         g.popup_open = false;
         return;
     }
@@ -2251,6 +2374,7 @@ extern "C" void overlay_frame(void) {
     if (g.panel) {
         draw_panel(top);
     }
+    draw_toast(top);
     g.popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     ImGui::Render();
 

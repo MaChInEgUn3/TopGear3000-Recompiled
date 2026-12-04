@@ -63,8 +63,9 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
 
-Ainda não há arquivos de save, mods nem widescreen; já há estados salvos rápidos dentro de uma sessão
-(F5 / F9, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)). Configurações e mapeamento de
+Ainda não há arquivos de save nem widescreen; já há estados salvos rápidos dentro de uma sessão
+(F5 / F9, dez espaços, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)) e um mod
+opcional (desligado por padrão: [Bônus B](#bônus-secretos)). Configurações e mapeamento de
 teclas: veja [Configurações](#configurações).
 
 | Etapa | Marco | Estado |
@@ -136,6 +137,7 @@ window_scale=3
 fullscreen=false
 show_menu=true
 bonus_helper=true
+bonus_b_mod=false
 picture_filter=sharp
 crt_curvature=false
 renderer=auto
@@ -180,7 +182,8 @@ select=back
   `--race-refreshes` (2 ou 3), `race_60` é o mesmo que `--race-60` (experimental, `true` ou
   `false`), `window_scale` deixa a janela com 256x224 vezes esse número (de 1 a 8), `fullscreen` (tela cheia) é `true` ou `false`, `show_menu` mostra a barra do menu acima da
   imagem (`true` ou `false`), `bonus_helper` mostra os bônus secretos nessa barra durante a
-  corrida (`true` ou `false`), `picture_filter` é como a imagem aparece: `sharp` (a original),
+  corrida (`true` ou `false`), `bonus_b_mod` liga um **mod, que não existe no jogo original**
+  (`false` por padrão; veja [Bônus secretos](#bônus-secretos)), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
   brilho leve); só muda a apresentação. `crt_curvature` (`true` ou `false`) curva o vidro do filtro
   CRT como um tubo (renderizador GPU). `renderer` (o mesmo que `--renderer`, vale na próxima vez
@@ -253,7 +256,7 @@ aberto em azul, menus quadrados com caixas de marcar, botões de opção, atalho
 ao lado, a linha sob o cursor em azul. **F10** esconde e mostra a barra (também em View > Hide menu
 bar; fica guardado no `tg3000.ini` como `show_menu`). **F1** abre o painel de configurações, uma
 caixa com moldura por cima do jogo escurecido: as seções na lateral esquerda (Video, Game, Sound,
-Controls, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma opção por
+Controls, Save states, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma opção por
 linha com o valor à direita (uma caixa de marcar para ligado / desligado, senão o valor entre duas
 setinhas; clique, Enter / A ou ← / → mudam). O texto cresce com a janela, linhas longas quebram,
 uma seção comprida rola, e numa janela estreita aparece primeiro a lista de seções; os itens
@@ -277,10 +280,12 @@ uma seção comprida rola, e numa janela estreita aparece primeiro a lista de se
 * **Sound:** o volume da música e o dos efeitos (0-100%), e silêncio enquanto a janela não está na
   frente; vale na hora.
 * **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
-  nova tecla ou o novo botão (Esc cancela; F1, F5, F9, F10 e F12 ficam reservados). Vale na hora. Uma
+  nova tecla ou o novo botão (Esc cancela; F1, F5, F6, F7, F9, F10 e F12 ficam reservados). Vale na hora. Uma
   tecla que já estava em uso passa para o botão de onde você a tirou. As seções do painel trocam com
   L1/R1 no controle ou Ctrl+PgUp/PgDn.
-* **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra.
+* **Save states:** os dez espaços (vazio, ou a tela e o tempo de jogo quando foi salvo), o espaço
+  atual, Salvar e Carregar (veja abaixo).
+* **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra; o mod do Bônus B.
 * **Records:** a melhor volta e a melhor corrida do jogador 1 em cada pista, pelo próprio relógio
   de corrida do jogo (e as voltas da corrida atual); guardados em `records.txt` ao lado do
   programa, uma tabela por ritmo de corrida.
@@ -295,18 +300,21 @@ uma seção comprida rola, e numa janela estreita aparece primeiro a lista de se
 
 ### Estados salvos rápidos (F5 / F9)
 
-**F5** salva o jogo como ele está naquele momento, **F9** volta para ele (um espaço só). O que é
-salvo é o próprio programa do port rodando: a memória do jogo, as telas e o tocador de som do port, e
-o ponto em que o código C do jogo está nas suas próprias chamadas, copiados entre dois quadros. Nada
-é emulado (docs/DECISIONS.md, "Save states (in-session)"). Por enquanto:
+**F5** salva o jogo como ele está naquele momento no espaço atual, **F9** volta para ele; **F6** /
+**F7** escolhem o espaço anterior / seguinte, de dez. O que é salvo é o próprio programa do port
+rodando: a memória do jogo, as telas e o tocador de som do port, e o ponto em que o código C do jogo
+está nas suas próprias chamadas, copiados entre dois quadros. Nada é emulado (docs/DECISIONS.md,
+"Save states (in-session)" e "Save states, phase 1.5"). Toda tela pode ser salva, inclusive o
+campeonato, a loja e o ticker. Por enquanto:
 
-* o estado fica só na memória: some quando o jogo fecha (ainda não há arquivo de save);
-* não dá para salvar nas telas do campeonato, da loja e do ticker (lá o jogo roda duas tarefas); F9
-  funciona;
-* o título da janela mostra "state saved (F5)" ou "state loaded (F9)" por dois segundos (não
-  aparece em tela cheia); com `--debug-report` cada um vira uma linha em `inputs.txt` (uma sessão
-  com carregamentos não pode ser repetida);
-* F5 e F9 ainda não são reservadas no painel de Controles: não as use para um botão do jogo.
+* os estados ficam só na memória (uns 3,7 MB cada): somem quando o jogo fecha (ainda não há
+  arquivo de save);
+* um aviso na imagem diz o que aconteceu ("Saved to slot 3", "Loaded slot 3", "Nothing in slot 3",
+  "Slot 4: Race, 0:12:34"), também em tela cheia com a barra escondida; a seção **Save states** do
+  menu lista os espaços com a tela e o tempo de jogo de cada um, e salva ou carrega;
+* com `--debug-report` cada salvamento e carregamento vira uma linha em `inputs.txt` (uma sessão com
+  carregamentos não pode ser repetida);
+* carregado com o jogo pausado pelo menu, a imagem muda quando o jogo volta.
 
 ### Bônus secretos
 
@@ -323,8 +331,15 @@ do jogo (os valores vêm do seu cartucho):
 | OBJECTS | 40.000 | Nunca bater num objeto da beira da pista |
 | ROAD | 20.000 | Nunca sair da pista |
 
-Eles são pagos em qualquer colocação. Uma quinta linha da tabela de prêmios (50.000) nunca é dada
-por nada no jogo. **Códigos de estrela:** o nome de uma estrela na tela de senha leva direto ao
+Eles são pagos em qualquer colocação. Uma quinta linha da tabela de prêmios (50.000, o bônus B)
+nunca é dada por nada no jogo.
+
+**Bônus B, um mod (não existe no jogo original; desligado por padrão).** `bonus_b_mod=true` no
+`tg3000.ini`, ou "Bonus B for a jump or a warp" na seção Bonus: o bônus B, nunca usado, é ganho como
+o do nitro, cruzando a chegada da última volta com um **JUMP** ou um **WARP** ativo; o próprio código
+de prêmios do jogo paga os 50.000. A barra o mostra como JUMP/WARP (B com dois jogadores) só com o
+mod ligado. Ele escreve um bit da memória do jogo, entre dois quadros; o relatório de depuração anota,
+e a repetição de uma sessão que o usou não vai bater. Detalhes: docs/DECISIONS.md, "Bonus B, a mod". **Códigos de estrela:** o nome de uma estrela na tela de senha leva direto ao
 sistema dela, e quando o campeonato começa os dois jogadores ganham 75.000 créditos por corrida
 pulada (cada pista antes daquele sistema na lista da dificuldade: 31 para a última estrela no
 normal, menos no fácil). A seção **Codes** do menu lista os códigos secretos do próprio jogo, lidos

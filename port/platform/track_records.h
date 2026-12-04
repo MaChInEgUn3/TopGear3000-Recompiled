@@ -60,6 +60,9 @@ void track_records_use_file(void);
 void track_records_set_trace(bool on);
 /* Once a refresh, before the game's frame code (frame.c); nothing unless one of the above ran. */
 void track_records_frame(unsigned long frame);
+/* A save state was loaded (frame.c): the race running then is no longer timed, so no lap or race
+   time made across a load becomes a record. The records themselves are not part of a state. */
+void track_records_note_load(void);
 
 /* The pacing now in effect (settings_current), and each pacing's name. */
 int track_records_pacing_now(void);

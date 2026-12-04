@@ -10,7 +10,8 @@
    - prize_money_award pays the place prize ($84:A2B3 + place * 4, decimal) and, for each bit i
      still set, $84:A2DB + i * 4 (decimal), whatever the place:
        bit 0  nitro still burning when the last lap is counted (car_lap_check: +$31 != 0), won;
-       bit 1  never set anywhere in the original (no write turns it on): never paid;
+       bit 1  never set anywhere in the original (no write turns it on): never paid (the optional
+              MOD in bonus_mod.h sets it for a jump or a warp active at the line);
        bit 2  lost when this car runs into another one from behind (car_pair_contact);
        bit 3  lost on hitting a track object (track_object_hit);
        bit 4  lost when off the road (the race's step, F05B);
@@ -43,6 +44,9 @@ typedef struct {
     uint16_t nitro_timer; /* +$31: non-zero while a nitro burns */
     uint8_t nitro_left;   /* +$4E */
     bool finished;        /* +$44 bit 0 */
+    /* the JUMP and WARP items' state (docs/DECISIONS.md, "Bonus B, a mod"): */
+    bool jump;            /* +$1A (the car's pose state) 1: the JUMP item's jump, in the air */
+    bool warp;            /* +$44 bit 5: a warp (the WARP item's, bit 8 too, or the track's) */
 } BonusCar;
 
 typedef struct {

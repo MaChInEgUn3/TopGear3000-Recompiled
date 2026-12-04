@@ -128,8 +128,10 @@ add_executable(tg3000
   port/platform/video_events.c
   port/platform/input.c
   port/platform/bonus_helper.c
+  port/platform/bonus_mod.c
   port/platform/file_utf8.c
   port/platform/cheats.c
+  port/platform/coroutine.c
   port/platform/crash.c
   port/platform/game_codes.c
   port/platform/game_names.c
@@ -603,6 +605,20 @@ set_tests_properties(game_bonus_helper_prize PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# Bonus B, a mod (docs/DECISIONS.md, "Bonus B, a mod"), on only with --bonus-b-mod in tests: the
+# same race, whose last lap is counted with no jump or warp active (the line's trace says so),
+# pays as before and the mod writes nothing. No local movie the tests use crosses the line with a
+# jump or a warp active (docs/DECISIONS.md, "Bonus B, a mod"), so the paying case has no test yet.
+add_test(NAME game_bonus_b_mod_no_jump
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --bonus-trace --bonus-b-mod
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_bonus_b_mod_no_jump PROPERTIES
+  PASS_REGULAR_EXPRESSION "bonus: line frame [0-9]+ player 1 jump 0 warp 0.*bonus: paid frame 9037 player 1 place 1 bits 0009 predicted 170000 paid 170000"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|bonus B mod:"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The password vault (docs/DECISIONS.md, "The password vault"): a tester's session (local
 # shop_2ae0.txt) wins MERAK's three races on the hard level; the game then shows the password for
 # ZOSMAR's first track (HAAHE, $0444 = 3), the one --password-trace prints (the picture of port
@@ -798,7 +814,19 @@ add_test(NAME game_state_test_load_in_shop
 set_tests_properties(game_state_test_load_in_shop PROPERTIES
   PASS_REGULAR_EXPRESSION "its second task ended at frame 1300.*state test: PASS, frames 1150-1299 "
 )
-set_tests_properties(game_state_test_race game_state_test_race_to_race game_state_test_load_in_shop PROPERTIES
+# Saved on a two-task screen (the shop at 1300: its second task runs on the port's own stack,
+# saved with the state), loaded at 9100, in the race after it: the stack by then held other
+# tasks' frames (with that stack left out of the state, the same run crashes at the load).
+add_test(NAME game_state_test_save_in_shop
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9200
+    --state-test 1300 9100 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_save_in_shop.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_state_test_save_in_shop PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 1300-9099 "
+)
+set_tests_properties(game_state_test_race game_state_test_race_to_race game_state_test_load_in_shop
+  game_state_test_save_in_shop PROPERTIES
   FAIL_REGULAR_EXPRESSION "state test: FAIL|FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

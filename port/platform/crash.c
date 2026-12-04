@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "coroutine.h"
 #include "port.h"
 
 #ifdef _WIN32
@@ -67,7 +68,30 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS* info) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-void crash_handler_install(void) { SetUnhandledExceptionFilter(crash_filter); }
+/* A fault on the two-task screens' second stack (coroutine.h): Windows' search for a handler
+   cannot walk from that stack back to the thread's start, so the filter above is never called
+   (seen on a small program); a vectored handler sees the fault first. Only faults on that stack,
+   only the kinds no code of the port handles. */
+static LONG WINAPI crash_vectored(EXCEPTION_POINTERS* info) {
+    const DWORD code = info->ExceptionRecord->ExceptionCode;
+    const bool fault = code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_ILLEGAL_INSTRUCTION
+                       || code == EXCEPTION_INT_DIVIDE_BY_ZERO || code == EXCEPTION_STACK_OVERFLOW
+                       || code == EXCEPTION_PRIV_INSTRUCTION || code == EXCEPTION_ARRAY_BOUNDS_EXCEEDED;
+#if defined(_M_X64) || defined(__x86_64__)
+    const uintptr_t sp = (uintptr_t)info->ContextRecord->Rsp;
+#else
+    const uintptr_t sp = (uintptr_t)info->ContextRecord->Esp;
+#endif
+    if (fault && coro_on_own_stack(sp)) {
+        crash_filter(info);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void crash_handler_install(void) {
+    SetUnhandledExceptionFilter(crash_filter);
+    AddVectoredExceptionHandler(0, crash_vectored);
+}
 
 #else
 #include <signal.h>
