@@ -8,6 +8,7 @@
    A line it does not understand is reported (file name and line number) and changes nothing. */
 
 #include "settings.h"
+#include "present_filter.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,6 +44,7 @@ void settings_defaults(port_settings* s) {
     s->fullscreen = false;
     s->show_menu = true;
     s->bonus_helper = true;
+    s->picture_filter = PICTURE_SHARP;
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         s->keys[i] = k_default_keys[i];
         s->pad[i] = k_default_pad[i];
@@ -102,12 +104,15 @@ static bool write_file(const char* path, const port_settings* s) {
             "show_menu=%s\n"
             "; true: in a race, the menu bar shows the secret bonuses still to win\n"
             "bonus_helper=%s\n"
+            "; how the picture is shown with the menu running: sharp (the original), smooth,\n"
+            "; scanlines or crt\n"
+            "picture_filter=%s\n"
             "\n"
             "[keys]\n"
             "; the keyboard key for each SNES button, by SDL's key name\n",
             s->split_smooth ? "true" : "false", s->race_refreshes, SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
-            s->bonus_helper ? "true" : "false");
+            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter]);
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
     }
@@ -195,6 +200,14 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->show_menu);
     } else if (strcmp(key, "bonus_helper") == 0) {
         ok = parse_bool(value, &s->bonus_helper);
+    } else if (strcmp(key, "picture_filter") == 0) {
+        ok = false;
+        for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
+            if (strcmp(value, present_filter_names[i]) == 0) {
+                s->picture_filter = i;
+                ok = true;
+            }
+        }
     } else if (strcmp(key, "race_refreshes") == 0) {
         ok = parse_int(value, 2, 3, &s->race_refreshes);
     } else if (strcmp(key, "window_scale") == 0) {

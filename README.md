@@ -123,6 +123,7 @@ window_scale=3
 fullscreen=false
 show_menu=true
 bonus_helper=true
+picture_filter=sharp
 
 [keys]
 up=Up
@@ -156,7 +157,9 @@ select=back
 * `[game]`: `split_smooth` is the same as `--split-smooth`, `race_refreshes` is `--race-refreshes`
   (2 or 3), `window_scale` makes the window 256x224 times that (1 to 8), `fullscreen` is `true`
   or `false`, `show_menu` shows the in-game menu's bar above the picture (`true` or `false`),
-  `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`).
+  `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`),
+  `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
+  `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), in any case.
 * `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
@@ -210,7 +213,8 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   stay ignored by the game until you release them.
 * The game keeps running behind the menu unless you pick **GAME > Pause game** (the bar then shows
   PAUSED and a Resume button; Esc resumes too).
-* **Video:** window scale (1x to 8x), fullscreen, the menu bar; applied at once.
+* **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also VIEW >
+  Picture filter); applied at once. Scanlines and CRT look best at 3x or more.
 * **Game:** pause; `split_smooth` and `race_refreshes` (see above). These two change the game's
   pacing, so they are saved and take effect the **next time the game starts**.
 * **Controls:** change the key and the controller button for each SNES button: click it, then

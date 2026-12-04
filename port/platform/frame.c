@@ -21,7 +21,9 @@
 #include "race_frame.h"
 #include "platform.h"
 #include "port.h"
+#include "present_filter.h"
 #include "screens.h"
+#include "settings.h"
 #include "sequencer.h"
 #include "sound.h"
 #include "tg3000.h"
@@ -450,7 +452,8 @@ static void poll_events(void) {
 static void draw_game_texture(void) {
     SDL_FRect dst;
     if (overlay_game_rect(&dst)) {
-        SDL_RenderTexture(g_renderer, g_texture, NULL, &dst);
+        /* a player's window: the chosen picture filter (sharp is the plain draw) */
+        present_filter_draw(g_renderer, g_texture, &dst, settings_current()->picture_filter);
     } else {
         SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
     }

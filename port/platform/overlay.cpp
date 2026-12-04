@@ -36,6 +36,7 @@
 extern "C" {
 #include "bonus_helper.h"
 #include "port.h"
+#include "present_filter.h"
 #include "settings.h"
 }
 
@@ -441,6 +442,8 @@ void muted_wrapped(const char* text) {
 
 /* ---- the bar and its dropdowns ---- */
 
+const char* const k_filter_label[PICTURE_FILTER_COUNT] = {"Sharp", "Smooth", "Scanlines", "CRT"};
+
 void menu_view() {
     if (!ImGui::BeginMenu("VIEW")) {
         return;
@@ -452,6 +455,15 @@ void menu_view() {
             if (ImGui::MenuItem(label, nullptr, g.edit.window_scale == s) && g.edit.window_scale != s) {
                 g.edit.window_scale = s;
                 changed("window_scale=%d", s);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Picture filter")) {
+        for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
+            if (ImGui::MenuItem(k_filter_label[i], nullptr, g.edit.picture_filter == i) && g.edit.picture_filter != i) {
+                g.edit.picture_filter = i;
+                changed("picture_filter=%s", present_filter_names[i]);
             }
         }
         ImGui::EndMenu();
@@ -807,6 +819,23 @@ void tab_video(float column) {
     }
     ImGui::SameLine();
     ImGui::TextDisabled("F10");
+
+    section("Picture");
+    row_label("Filter", column);
+    for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
+        char label[32];
+        snprintf(label, sizeof label, "%s##pf", k_filter_label[i]);
+        if (i > 0) {
+            ImGui::SameLine();
+        }
+        if (choice(label, g.edit.picture_filter == i, ImVec2(f * 5.0f, 0.0f)) && g.edit.picture_filter != i) {
+            g.edit.picture_filter = i;
+            changed("picture_filter=%s", present_filter_names[i]);
+        }
+    }
+    ImGui::Dummy(ImVec2(0.0f, 0.0f));
+    ImGui::SameLine(column);
+    ImGui::TextDisabled("Sharp: the original. Scanlines and CRT look best at 3x or more.");
     ImGui::Spacing();
     muted_wrapped("Applied at once and saved to tg3000.ini.");
 }
@@ -1271,6 +1300,7 @@ extern "C" void overlay_sync(void) {
         now->fullscreen = g.edit.fullscreen;
         now->show_menu = g.edit.show_menu;
         now->bonus_helper = g.edit.bonus_helper;
+        now->picture_filter = g.edit.picture_filter;
         g.bar = g.edit.show_menu;
         if (!g.bar && g.paused) {
             set_pause(false);  /* no pause the player cannot see */

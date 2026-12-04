@@ -3230,3 +3230,23 @@ immediates at `$8A:C363`/`$8A:C36F`), never written in the port. It never writes
   (local shop_lvl5.txt): bits `$0009` (nitro won, no object hit), 1st place, predicted 170000 =
   paid 170000 (player 2's unused record, bits `$001C`, place 10: 130000 = 130000).
 - **Not checked on the console:** the 70000's "from behind" reading comes from the code alone.
+
+## Picture filters (QoL, 2026-12-03)
+
+`port/video/present_filter.c`, `[game] picture_filter` (sharp, smooth, scanlines, crt; default
+sharp), VIEW > Picture filter and the Video tab; applied at once. **Presentation only:** the game's
+256x224 picture is finished (and the tests' reads of it done) before a filter draws it, and only on
+the path where the in-game menu runs (a player's window: `overlay_game_rect`, the picture at a
+whole scale k in window pixels, logical presentation off). Tests and replays never start the menu,
+so they never reach a filter. Plain SDL renderer calls, no shaders:
+- **sharp:** nearest (the original); **smooth:** bilinear;
+- **scanlines:** sharp, then a 1 x k pattern tiled over the picture: the lower third of each game
+  line darkened up to 120/255 (a softer row above it from k = 4); nothing at k = 1;
+- **crt:** sharp, the picture again bilinear and added at 56/255 (a faint glow), the scanlines at
+  150/255, and from k = 3 a 3 x 1 red/green/blue mask multiplied over it.
+Checked by window captures at 3x (offscreen driver, sound off, a temporary probe removed before
+the commit).
+
+**Open (2026-12-03):** `game_tester_vs_race` crashed once (SegFault) in a full Windows run with 6
+tests at once; it passed 3 times alone, 16 times as 8 copies at once on Windows, and 96 times as 8
+at once on Linux. Its log was overwritten by the reruns; not reproduced yet.
