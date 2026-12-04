@@ -536,12 +536,6 @@ int main(int argc, char* argv[]) {
         }
         overlay_capture_start(menu_capture_dir, menu_capture_frame);
         printf("menu capture: renderer %s\n", gpu_present_in_use());
-        if (SDL_strstr(gpu_present_in_use(), "vulkan") != NULL) {
-            /* SDL's Vulkan backend draws nothing for a hidden window (no swapchain image, and
-               its read-back then fails): show it, but off every screen */
-            SDL_SetWindowPosition(window, -32000, -32000);
-            SDL_ShowWindow(window);
-        }
     }
 
     /* Sound: the device only outside headless runs (tests); the test outputs on request. */

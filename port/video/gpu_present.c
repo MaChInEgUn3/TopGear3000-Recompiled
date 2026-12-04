@@ -109,6 +109,57 @@ static bool make_states(SDL_Renderer* renderer) {
     return true;
 }
 
+/* Every filter drawn once into a small picture and read back. A shader the driver takes but
+   cannot link with SDL's vertex shader fails only when its pipeline is made, at the first draw,
+   and SDL then drops the draw without an error (a black game): found here, at the start, so the
+   classic renderer takes over. Sharp must give the texels back exactly; the others must draw. */
+static bool probe_states(SDL_Renderer* r) {
+    enum { N = 4 };
+    Uint32 px[N * N];
+    for (int i = 0; i < N * N; ++i) {
+        px[i] = 0xFF000000u | (Uint32)(40 + 9 * i) << 16 | (Uint32)(70 + 5 * i) << 8 | (Uint32)(100 + 7 * i);
+    }
+    SDL_Texture* src = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, N, N);
+    SDL_Texture* dst = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, N, N);
+    bool ok = src != NULL && dst != NULL && SDL_UpdateTexture(src, NULL, px, N * (int)sizeof(Uint32))
+              && SDL_SetTextureBlendMode(src, SDL_BLENDMODE_NONE);
+    const SDL_FRect rect = {0.0f, 0.0f, (float)N, (float)N};
+    for (int f = 0; ok && f < PICTURE_FILTER_COUNT; ++f) {
+        ok = SDL_SetRenderTarget(r, dst) && SDL_SetRenderDrawColor(r, 255, 0, 255, 255) && SDL_RenderClear(r)
+             && gpu_present_draw(r, src, &rect, f, false);
+        SDL_Surface* s = ok ? SDL_RenderReadPixels(r, NULL) : NULL;
+        SDL_SetRenderTarget(r, NULL);
+        if (s == NULL) {
+            ok = false;
+            break;
+        }
+        for (int y = 0; ok && y < N; ++y) {
+            for (int x = 0; ok && x < N; ++x) {
+                Uint8 cr = 0, cg = 0, cb = 0, ca = 0;
+                ok = SDL_ReadSurfacePixel(s, x, y, &cr, &cg, &cb, &ca);
+                const Uint32 want = px[y * N + x];
+                if (cr == 255 && cg == 0 && cb == 255) {
+                    ok = false;  /* nothing drawn */
+                } else if (f == PICTURE_SHARP
+                           && (cr != (Uint8)(want >> 16) || cg != (Uint8)(want >> 8) || cb != (Uint8)want)) {
+                    ok = false;
+                }
+            }
+        }
+        SDL_DestroySurface(s);
+        if (!ok) {
+            fprintf(stderr, "GPU renderer: the %s filter does not draw on this device\n", present_filter_names[f]);
+        }
+    }
+    if (src != NULL) {
+        SDL_DestroyTexture(src);
+    }
+    if (dst != NULL) {
+        SDL_DestroyTexture(dst);
+    }
+    return ok;
+}
+
 SDL_Renderer* gpu_present_create(SDL_Window* window, int setting) {
     if (setting == RENDERER_CLASSIC) {
         return NULL;
@@ -128,13 +179,21 @@ SDL_Renderer* gpu_present_create(SDL_Window* window, int setting) {
         fprintf(stderr, "GPU renderer unavailable (%s); the classic renderer draws\n", SDL_GetError());
         return NULL;
     }
-    if (!make_states(r)) {
+    const char* driver = SDL_GetGPUDeviceDriver(SDL_GetGPURendererDevice(r));
+    if ((SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) && driver != NULL && SDL_strcmp(driver, "vulkan") == 0) {
+        /* only a developer's --menu-capture window is hidden: SDL's Vulkan backend draws nothing
+           for a hidden window (no swapchain image, and its read-back then fails), so it is
+           shown, but off every screen */
+        SDL_SetWindowPosition(window, -32000, -32000);
+        SDL_ShowWindow(window);
+    }
+    g.renderer = r;
+    if (!make_states(r) || !probe_states(r)) {
         release_all();
         SDL_DestroyRenderer(r);
         fprintf(stderr, "GPU renderer: its filters could not start; the classic renderer draws\n");
         return NULL;
     }
-    g.renderer = r;
     return r;
 }
 

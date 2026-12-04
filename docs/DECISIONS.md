@@ -3570,16 +3570,21 @@ road drawn by a shader (phase 3) is not done.
   auto, `--renderer`, Video > Renderer, applied at the next start, recorded in the `--debug-report`
   header as `# renderer: SETTING (in use: ...)`): a player's window asks for SDL's GPU renderer
   (`SDL_GPU_RENDERER`, saying our shaders come as SPIR-V and DXIL) and makes the four filters'
-  shaders and render states at once. Any failure there (no renderer, no device, a shader or a
-  state refused) destroys it and makes SDL's default renderer, the **classic** one (Direct3D 11 on
-  this PC), exactly as before, with present_filter.c's filters. Tests and headless runs
+  shaders and render states at once, then **draws every filter once** into a 4x4 target and reads
+  it back (sharp must give the texels back exactly, the others must draw): a shader the driver
+  takes but cannot link fails only when its pipeline is made, at the first draw, and SDL then drops
+  the draw silently (a black game), so this is where it is caught. Any failure (no renderer, no
+  device, a shader or a state refused, a probe wrong) destroys it and makes SDL's default renderer,
+  the **classic** one (Direct3D 11 on this PC), exactly as before, with present_filter.c's filters. Tests and headless runs
   (`TG3000_HEADLESS`, the dummy video driver) are untouched: SDL's software renderer, no GPU driver
   loaded ("A crash's last words"), so no hash changes. SDL picks the backend: Direct3D 12 first on
   Windows, then Vulkan (`SDL_GPU_DRIVER` chooses).
 - **The menu** (Dear ImGui's SDL_Renderer backend) works unchanged on the GPU renderer: the custom
   state is set only around the game's draw (`SDL_SetGPURenderState(renderer, NULL)` right after),
   so everything else uses SDL's own shaders. Seen: the bar and all seven sections captured on both
-  backends are identical, pixel for pixel, to the classic renderer's (768x760).
+  backends are identical, pixel for pixel, to the classic renderer's (768x760); the new rows (CRT
+  curvature, Renderer with "Now: gpu (vulkan)") are below that page's fold, so they were seen by
+  scrolling the page in a one-off capture (the text fits and wraps).
 - **The shaders** (`port/video/shaders/present_filters.hlsl`, ours; SDL's sample was read for the
   API only): one entry point per filter, reading only the finished picture (256x224, or the
   internal resolution's 256k x 224k) and two uniforms (the texture's and the picture's sizes, k,
@@ -3619,30 +3624,40 @@ road drawn by a shader (phase 3) is not done.
   - crt, and crt with the curvature, looked at (the race and the HUD): Vulkan and Direct3D 12 give
     the same picture but for 3 pixels 1 level apart;
   - fallback: `SDL_GPU_DRIVER=nosuchdriver` with `auto` prints "GPU renderer unavailable ...; the
-    classic renderer draws" and runs on Direct3D 11 with the classic filters.
+    classic renderer draws" and runs on Direct3D 11 with the classic filters; the filters' failure
+    (forced once by a temporary switch) destroys the GPU renderer and the classic one on the same
+    window shows the picture exactly (0 pixels); and blobs rebuilt with the old `COLOR0` input on
+    Direct3D 12 print "the sharp filter does not draw on this device" and fall back the same way.
 - **Captures:** `--menu-capture` now opens a hidden window. SDL's Vulkan backend draws nothing for a
   hidden window (no swapchain image; its read-back then fails: a crash in SDL's fence wait, seen),
-  so on Vulkan the capture window is shown off every screen (-32000, -32000) instead. Sound is
-  off as before.
-- **Measured** (`--present-timing 5000 250`: the main thread's wall time per picture, shop_lvl5
-  race frames 5000-5249, `--fast`, no vsync on either, a 2048x1900 window (the picture at 8x),
-  one run each, an RTX 3080, other programs running):
+  so on Vulkan the capture window is shown off every screen (-32000, -32000) instead, before the
+  start-up probe reads back (gpu_present_create; a player's window is never hidden). Sound is off
+  as before.
+- **Measured** (`--present-timing 5000 250`: the main thread's wall time per picture in each part,
+  and the process's CPU time per refresh over the same pictures; shop_lvl5 race frames 5000-5249,
+  `--fast`, no vsync, a 2048x1900 window with the picture at 8x (measured: 2048 wide, 1792 tall),
+  an RTX 3080, other programs running). The capture windows: hidden on Direct3D 11 and 12, shown
+  off-screen on Vulkan. `--fast` with SDL GPU's one frame in flight makes `present` wait for the
+  graphics card, so wall time there is partly waiting, not CPU. Three runs each (ranges):
 
-  | | upload | draw | menu | present | total | process CPU a refresh |
-  |---|---|---|---|---|---|---|
-  | internal 8x, sharp, classic (Direct3D 11) | 2.21 | 0.01 | 0.06 | 0.58 | 2.86 ms | 17.8 ms |
-  | internal 8x, sharp, GPU (Direct3D 12) | 4.52 | 0.01 | 0.06 | 1.39 | 5.98 ms | 18.0 ms |
-  | internal 8x, sharp, GPU (Vulkan) | 3.95 | 0.01 | 0.07 | 3.60 | 7.63 ms | 19.9 ms |
-  | internal 8x, crt, GPU (Direct3D 12) | 6.27 | 0.01 | 0.08 | 2.62 | 8.98 ms | 19.4 ms |
-  | internal 1x, crt, classic (Direct3D 11) | 0.14 | 0.01 | 0.06 | 0.39 | 0.61 ms | 2.9 ms |
-  | internal 1x, crt, GPU (Direct3D 12) | 0.41 | 0.01 | 0.05 | 0.63 | 1.09 ms | 2.1 ms |
+  | internal 8x, sharp | upload | present | total (wall) | process CPU a refresh |
+  |---|---|---|---|---|
+  | classic (Direct3D 11) | 2.2-2.5 | 0.6-0.9 | 2.9-3.5 ms | 17.8-20.6 ms |
+  | GPU, Direct3D 12 | 4.5-18.4 | 1.4-13.8 | 6.0-32.4 ms | 18.0-21.6 ms |
+  | GPU, Vulkan | 3.5-4.0 | 1.3-3.6 | 4.9-7.6 ms | 19.4-21.5 ms |
 
-  So far the GPU renderer does **not** save CPU time: the 14 MB picture at 8x goes through SDL GPU's
-  transfer buffer (a copy more than Direct3D 11's update) and its present waits for the previous
-  frame (one frame in flight). Most of a refresh's CPU time at 8x is the larger road's drawing on
-  the CPU ("Internal resolution": about 19 ms a picture at 8x). The gain is for phase 3: the road
-  drawn by a shader, no large upload.
-- **Not checked:** a weak or integrated GPU, an old Windows 10's Direct3D 12, Linux (Vulkan there),
-  a window that is minimised or resized while on the GPU renderer, the shader-creation failure path
-  (only the renderer's), the scanlines filter at k >= 4 against the classic one (seen at 3x only),
-  input or sound with the GPU renderer beyond the captures' runs.
+  (draw and menu: 0.01 and 0.06-0.08 ms in all but one Direct3D 12 run.) One run each besides: 8x
+  crt on Direct3D 12, total 9.0 ms, CPU 19.4 ms; 1x (no internal resolution, the 256x224 texture)
+  crt in the same window, classic 0.61 ms and CPU 2.9 ms, Direct3D 12 1.09 ms and CPU 2.1 ms.
+
+  So far the GPU renderer does **not** save CPU time: the CPU a refresh is about the same on all
+  three (most of it the larger road drawn on the CPU, "Internal resolution": about 19 ms a picture
+  at 8x), and the main thread spends longer in the present path (the 14 MB picture goes through SDL
+  GPU's transfer buffer, a copy more than Direct3D 11's update, then waits for the previous frame);
+  Direct3D 12's wall time varied fivefold between runs (its CPU time did not), so it is mostly
+  waiting. The gain is for phase 3: the road drawn by a shader, no large upload.
+- **Not checked:** a weak or integrated GPU, an old Windows 10's Direct3D 12, Linux (Vulkan there;
+  gpu_present.c not yet compiled on Linux), a window that is minimised or resized while on the GPU
+  renderer, the scanlines filter at k >= 4 against the classic one (seen at 3x only), a player's
+  session by hand (input, sound, vsync-paced play) on the GPU renderer, why Direct3D 12's present
+  path waits so long in some runs.
