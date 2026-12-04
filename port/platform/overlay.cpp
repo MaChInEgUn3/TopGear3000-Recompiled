@@ -41,6 +41,7 @@ extern "C" {
 #include "bonus_helper.h"
 #include "cheats.h"
 #include "game_codes.h"
+#include "gpu_present.h"
 #include "port.h"
 #include "present_filter.h"
 #include "settings.h"
@@ -1293,6 +1294,20 @@ void page_video() {
         g.edit.picture_filter = wrap_step(g.edit.picture_filter, d, PICTURE_FILTER_COUNT);
         changed("picture_filter=%s", present_filter_names[g.edit.picture_filter]);
     }
+    if (setting_row("curve", "CRT curvature", "The CRT filter's glass bent like a tube (GPU renderer)",
+                    g.edit.crt_curvature ? "On" : "Off")) {
+        g.edit.crt_curvature = !g.edit.crt_curvature;
+        changed("crt_curvature=%s", g.edit.crt_curvature ? "true" : "false");
+    }
+    static const char* const k_renderer_label[RENDERER_SETTING_COUNT] = {"Auto", "GPU", "Classic"};
+    char renderer_desc[160];
+    snprintf(renderer_desc, sizeof renderer_desc,
+             "GPU: the filters drawn by the graphics card; Classic: as before. Next start. Now: %s",
+             gpu_present_in_use());
+    if (const int d = setting_row("renderer", "Renderer", renderer_desc, k_renderer_label[g.edit.renderer])) {
+        g.edit.renderer = wrap_step(g.edit.renderer, d, RENDERER_SETTING_COUNT);
+        changed("renderer=%s (next start)", gpu_present_renderer_names[g.edit.renderer]);
+    }
     snprintf(value, sizeof value, g.edit.internal_scale <= 1 ? "Original" : "%dx", g.edit.internal_scale);
     if (const int d = setting_row("iscale", "Internal resolution",
                                   "The race's road and the turning pictures (title, intro, ticker) drawn at more lines: "
@@ -1890,6 +1905,7 @@ extern "C" void overlay_sync(void) {
         now->show_menu = g.edit.show_menu;
         now->bonus_helper = g.edit.bonus_helper;
         now->picture_filter = g.edit.picture_filter;
+        now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
         g.bar = g.edit.show_menu;
         if (!g.bar && g.paused) {

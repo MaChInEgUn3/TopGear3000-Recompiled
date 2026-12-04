@@ -9,6 +9,7 @@
 
 #include "file_utf8.h"
 #include "settings.h"
+#include "gpu_present.h"
 #include "present_filter.h"
 
 #include <stdio.h>
@@ -47,6 +48,8 @@ void settings_defaults(port_settings* s) {
     s->show_menu = true;
     s->bonus_helper = true;
     s->picture_filter = PICTURE_SHARP;
+    s->crt_curvature = false;
+    s->renderer = RENDERER_AUTO;
     s->internal_scale = 1;
     s->rom_path[0] = '\0';
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
@@ -114,6 +117,12 @@ static bool write_file(const char* path, const port_settings* s) {
             "; how the picture is shown with the menu running: sharp (the original), smooth,\n"
             "; scanlines or crt\n"
             "picture_filter=%s\n"
+            "; true: the crt filter's glass bent like a tube (with the GPU renderer)\n"
+            "crt_curvature=%s\n"
+            "; what draws the window: auto (SDL's GPU renderer if it starts, else classic),\n"
+            "; gpu (the same, asked outright) or classic (SDL's default renderer); as\n"
+            "; --renderer, at the next start\n"
+            "renderer=%s\n"
             "; 1 (the original) to 8: the race's road and the Mode 7 screens (title,\n"
             "; intro, ticker) drawn at that many times the lines (up to the window's own scale)\n"
             "internal_scale=%d\n"
@@ -125,7 +134,8 @@ static bool write_file(const char* path, const port_settings* s) {
             s->split_smooth ? "true" : "false", s->race_refreshes, s->race_60 ? "true" : "false",
             SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
-            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter], s->internal_scale,
+            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter],
+            s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->internal_scale,
             s->rom_path);
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
@@ -226,6 +236,16 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
             if (strcmp(value, present_filter_names[i]) == 0) {
                 s->picture_filter = i;
+                ok = true;
+            }
+        }
+    } else if (strcmp(key, "crt_curvature") == 0) {
+        ok = parse_bool(value, &s->crt_curvature);
+    } else if (strcmp(key, "renderer") == 0) {
+        ok = false;
+        for (int i = 0; i < RENDERER_SETTING_COUNT; ++i) {
+            if (strcmp(value, gpu_present_renderer_names[i]) == 0) {
+                s->renderer = i;
                 ok = true;
             }
         }
