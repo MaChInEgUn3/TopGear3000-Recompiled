@@ -36,18 +36,34 @@ void state_heap_free(void* p);
 void savestate_init(void* stack_top, const void* check);
 bool savestate_available(void);
 
-/* Returns 0 after saving, 1 when a load resumed here (the second return), -1 when no state was
-   saved (save states not available). Call only from the save point, the top of a refresh. */
-int savestate_save(void);
-bool savestate_have(void);
-/* Back to the last saved state; returns only if there is none. */
-void savestate_load(void);
+/* The slots, in memory for the session (phase 1.5): F5 saves to the current one, F9 loads it,
+   F6 / F7 or the menu's Save states section choose it. */
+#define SAVESTATE_SLOTS 10
 
-/* The save point's requests: F5 / F9 (frame.c's event loop), or --state-test's frames. */
+/* Save to `slot` (0 .. SAVESTATE_SLOTS - 1), labelled with the screen shown and the session's
+   refresh count. Returns 0 after saving, 1 when a load resumed here (the second return), -1 when
+   save states are not available, -2 when memory for the copy could not be had (the slot keeps its
+   last state). Call only from a save point: the top of a refresh, or the menu's pause there. */
+int savestate_save(int slot, const char* screen, unsigned long frame);
+bool savestate_have(int slot);
+/* Back to the state in `slot`; returns only if there is none. */
+void savestate_load(int slot);
+int savestate_current_slot(void);
+void savestate_set_current_slot(int slot); /* wraps around */
+int savestate_loaded_slot(void);           /* the slot the last load came from, -1 before any */
+/* A slot's label: false when it is empty. */
+bool savestate_slot_info(int slot, char* screen, size_t n, unsigned long* frame);
+/* "empty", or the screen and the session's time (h:mm:ss) when it was saved. */
+void savestate_describe(int slot, char* out, size_t n);
+
+/* The save point's requests: F5 / F9 (frame.c's event loop), the menu, or --state-test's frames.
+   `slot` -1: the current slot. */
 enum { SAVESTATE_NONE = 0, SAVESTATE_SAVE = 1, SAVESTATE_LOAD = 2 };
-void savestate_request(int what);
-int savestate_take_request(unsigned long frame);
-/* The player's feedback (the window's title for two seconds; a debug report's line). */
+void savestate_request(int what, int slot);
+bool savestate_pending(void);
+int savestate_take_request(unsigned long frame, int* slot);
+/* The player's feedback: a notice on the picture (overlay_toast) and the window's title for two
+   seconds; stdout; a debug report's line. */
 void savestate_notify(void* sdl_window, unsigned long frame, const char* what);
 
 /* Test only (--state-test SAVE LOAD): save at the top of refresh SAVE, load at the top of refresh

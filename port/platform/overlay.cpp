@@ -39,6 +39,7 @@ extern "C" {
 #include "game_codes.h"
 #include "port.h"
 #include "present_filter.h"
+#include "savestate.h"
 #include "settings.h"
 }
 
@@ -189,8 +190,8 @@ const char* const k_button_label[SETTINGS_BUTTONS] = {
 };
 
 enum Capture { CAPTURE_NONE, CAPTURE_KEY, CAPTURE_PAD };
-enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_BONUS, TAB_CODES, TAB_CHEATS, TAB_ABOUT, TAB_COUNT };
-const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Bonus", "Codes", "Cheats", "About"};
+enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_STATES, TAB_BONUS, TAB_CODES, TAB_CHEATS, TAB_ABOUT, TAB_COUNT };
+const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Save states", "Bonus", "Codes", "Cheats", "About"};
 
 /* Queued notes for the debug report (one line each). */
 const int k_notes_max = 32;
@@ -211,6 +212,12 @@ struct State {
     bool cheat_track_select = false;
     bool cheat_never_fail = false;
     uint32_t want_money = 0;
+    /* a save state chosen in the menu (savestate.h), handed over by overlay_sync */
+    int want_state = SAVESTATE_NONE;
+    int want_state_slot = -1;
+    /* the notice on the picture (overlay_toast): its text and when it was given */
+    char toast[96] = {};
+    Uint64 toast_ms = 0;
     /* queued by overlay_frame, applied by overlay_sync */
     int want_pause = -1;  /* -1: no change; 0: resume; 1: pause */
     /* Alt+Enter's key: the SNES buttons it is bound to are hidden from the game until released */
@@ -318,7 +325,8 @@ bool capture_event(const SDL_Event* e) {
             return true;  /* waiting for a controller button: only Esc counts */
         }
         if (sc == SDL_SCANCODE_F10 || sc == SDL_SCANCODE_F12 || sc == SDL_SCANCODE_F1 || sc == SDL_SCANCODE_F5
-            || sc == SDL_SCANCODE_F9) {  /* F5 / F9: save and load a state (savestate.c) */
+            || sc == SDL_SCANCODE_F9 || sc == SDL_SCANCODE_F6 || sc == SDL_SCANCODE_F7) {
+            /* F5 / F9: save and load a state; F6 / F7: its slot (savestate.c) */
             snprintf(g.capture_message, sizeof g.capture_message, "%s is the port's own key: choose another.",
                      key_name(sc));
             return true;
@@ -1200,6 +1208,47 @@ void page_cheats() {
     }
 }
 
+void page_states() {
+    if (!savestate_available()) {
+        para("Save states are off in this build (docs/DECISIONS.md, \"Save states (in-session)\").");
+        return;
+    }
+    para("Ten slots in memory, for this session only (closing the game loses them). F5 saves to the current "
+         "slot, F9 loads it, F6 / F7 choose it. Every screen can be saved.");
+    const int cur = savestate_current_slot();
+    char value[32];
+    char label[48];
+    char desc[96];
+    char what[64];
+    snprintf(value, sizeof value, "Slot %d", cur + 1);
+    if (const int d = setting_row("cur", "Current slot", "F6 / F7 also change it", value)) {
+        savestate_set_current_slot(cur + d);
+    }
+    savestate_describe(cur, what, sizeof what);
+    snprintf(label, sizeof label, "Save to slot %d", cur + 1);
+    snprintf(desc, sizeof desc, "F5. It holds now: %s", what);
+    if (setting_row("save", label, desc, "Save")) {
+        g.want_state = SAVESTATE_SAVE;
+        g.want_state_slot = cur;
+    }
+    snprintf(label, sizeof label, "Load slot %d", cur + 1);
+    snprintf(desc, sizeof desc, "F9. %s", what);
+    if (setting_row("load", label, desc, savestate_have(cur) ? "Load" : "Empty") && savestate_have(cur)) {
+        g.want_state = SAVESTATE_LOAD;
+        g.want_state_slot = cur;
+    }
+    heading("Slots");
+    for (int i = 0; i < SAVESTATE_SLOTS; ++i) {
+        char id[16];
+        snprintf(id, sizeof id, "slot%d", i);
+        snprintf(label, sizeof label, "Slot %d", i + 1);
+        savestate_describe(i, what, sizeof what);
+        if (setting_row(id, label, what, i == cur ? "Current" : "Choose")) {
+            savestate_set_current_slot(i);
+        }
+    }
+}
+
 void page_about() {
     heading("Top Gear 3000 Recompiled");
     para("A native PC port of the SNES game Top Gear 3000. Not an emulator: the game's logic is the readable C "
@@ -1222,6 +1271,7 @@ void draw_page(int t) {
         case TAB_VIDEO: page_video(); break;
         case TAB_GAME: page_game(); break;
         case TAB_CONTROLS: page_controls(); break;
+        case TAB_STATES: page_states(); break;
         case TAB_BONUS: page_bonus(); break;
         case TAB_CODES: page_codes(); break;
         case TAB_CHEATS: page_cheats(); break;
@@ -1523,6 +1573,10 @@ extern "C" void overlay_sync(void) {
         note("cheat money +%lu", (unsigned long)g.want_money);
         g.want_money = 0;
     }
+    if (g.want_state != SAVESTATE_NONE) {
+        savestate_request(g.want_state, g.want_state_slot);  /* taken at the next save point */
+        g.want_state = SAVESTATE_NONE;
+    }
     if (g.hide_key != SDL_SCANCODE_UNKNOWN) {
         port_input_hide_key(g.hide_key);
         g.hide_key = SDL_SCANCODE_UNKNOWN;
@@ -1642,8 +1696,55 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
     }
 }
 
+/* The notice on the picture (overlay_toast): two seconds, then half a second fading, at the top of
+   the game's picture, over everything. */
+static const Uint64 k_toast_ms = 2000;
+static const Uint64 k_toast_fade_ms = 500;
+
+static bool toast_live() {
+    return g.toast[0] != '\0' && SDL_GetTicks() - g.toast_ms < k_toast_ms + k_toast_fade_ms;
+}
+
+static void draw_toast(float top) {
+    if (!toast_live()) {
+        return;
+    }
+    const Uint64 age = SDL_GetTicks() - g.toast_ms;
+    const float a = age <= k_toast_ms ? 1.0f : 1.0f - (float)(age - k_toast_ms) / (float)k_toast_fade_ms;
+    SDL_FRect game{};
+    if (!overlay_game_rect(&game)) {
+        return;
+    }
+    const float f = ImGui::GetFontSize();
+    const ImVec2 ts = ImGui::CalcTextSize(g.toast);
+    const float pad_x = f * 0.8f;
+    const float pad_y = f * 0.45f;
+    const float x = game.x + (game.w - ts.x) * 0.5f;
+    const float y = (game.y > top ? game.y : top) + f * 0.8f;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImVec4 bg = k_navy_deep;
+    bg.w = 0.88f * a;
+    ImVec4 line = k_green;
+    line.w = a;
+    ImVec4 text = k_yellow;
+    text.w = a;
+    dl->AddRectFilled(ImVec2(x - pad_x, y - pad_y), ImVec2(x + ts.x + pad_x, y + ts.y + pad_y),
+                      ImGui::GetColorU32(bg), f * 0.4f);
+    dl->AddRect(ImVec2(x - pad_x, y - pad_y), ImVec2(x + ts.x + pad_x, y + ts.y + pad_y), ImGui::GetColorU32(line),
+                f * 0.4f, 0, 1.5f);
+    dl->AddText(ImVec2(x, y), ImGui::GetColorU32(text), g.toast);
+}
+
+extern "C" void overlay_toast(const char* text) {
+    if (!g.ready || text == nullptr) {
+        return;
+    }
+    snprintf(g.toast, sizeof g.toast, "%s", text);
+    g.toast_ms = SDL_GetTicks();
+}
+
 extern "C" void overlay_frame(void) {
-    if (!g.ready || (!g.bar && !g.engaged && !g.panel)) {
+    if (!g.ready || (!g.bar && !g.engaged && !g.panel && !toast_live())) {
         g.popup_open = false;
         return;
     }
@@ -1674,6 +1775,7 @@ extern "C" void overlay_frame(void) {
     if (g.panel) {
         draw_panel(top);
     }
+    draw_toast(top);
     g.popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     ImGui::Render();
 

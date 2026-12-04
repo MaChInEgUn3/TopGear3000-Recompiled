@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "overlay.h"
 #include "port.h"
 
 /* ---- The state heap ------------------------------------------------------------------------ */
@@ -110,6 +111,8 @@ extern char __tg3000_state_bss_end[];
 
 typedef struct {
     bool have;
+    char screen[32];          /* what the player saw when it was saved ... */
+    unsigned long frame;      /* ... and the session's refresh count then */
     void* ctx[5];             /* __builtin_setjmp's buffer: the save point's frame, stack, label */
     char* stack_lo;           /* the lowest stack address saved; the top is g_stack_top */
     size_t stack_n;
@@ -122,7 +125,11 @@ typedef struct {
     size_t heap_cap;
 } snapshot;
 
-static snapshot g_slot;
+/* The slots (SAVESTATE_SLOTS, in memory: each about 3.3 MB once used). */
+static snapshot g_slots[SAVESTATE_SLOTS];
+static snapshot* g_slot = &g_slots[0];  /* the one being saved or loaded */
+static int g_current;                   /* F5 / F9's slot (F6 / F7 or the menu change it) */
+static int g_loaded = -1;               /* the slot the last load came from */
 static void* g_ctx_new[5];
 static char* g_stack_top;
 static bool g_available;
@@ -177,8 +184,33 @@ bool savestate_available(void) {
     return g_available;
 }
 
-bool savestate_have(void) {
-    return g_slot.have;
+bool savestate_have(int slot) {
+    return slot >= 0 && slot < SAVESTATE_SLOTS && g_slots[slot].have;
+}
+
+int savestate_current_slot(void) {
+    return g_current;
+}
+
+void savestate_set_current_slot(int slot) {
+    g_current = ((slot % SAVESTATE_SLOTS) + SAVESTATE_SLOTS) % SAVESTATE_SLOTS;
+}
+
+int savestate_loaded_slot(void) {
+    return g_loaded;
+}
+
+bool savestate_slot_info(int slot, char* screen, size_t n, unsigned long* frame) {
+    if (!savestate_have(slot)) {
+        return false;
+    }
+    if (screen != NULL && n > 0u) {
+        snprintf(screen, n, "%s", g_slots[slot].screen);
+    }
+    if (frame != NULL) {
+        *frame = g_slots[slot].frame;
+    }
+    return true;
 }
 
 static bool grow(unsigned char** p, size_t* cap, size_t n) {
@@ -201,40 +233,43 @@ __attribute__((noinline)) static void capture(void) {
     volatile char marker = 0;
     char* lo = (char*)((uintptr_t)&marker & ~(uintptr_t)15u);
     const size_t n = (size_t)(g_stack_top - lo);
-    if (g_slot.data == NULL) {
-        g_slot.data = (unsigned char*)malloc(data_size() + 1u);
-        g_slot.bss = (unsigned char*)malloc(bss_size() + 1u);
+    if (g_slot->data == NULL) {
+        g_slot->data = (unsigned char*)malloc(data_size() + 1u);
+        g_slot->bss = (unsigned char*)malloc(bss_size() + 1u);
     }
-    if (g_slot.data == NULL || g_slot.bss == NULL || !grow(&g_slot.stack, &g_slot.stack_cap, n)
-        || !grow(&g_slot.heap, &g_slot.heap_cap, g_heap_top + 1u)) {
+    if (g_slot->data == NULL || g_slot->bss == NULL || !grow(&g_slot->stack, &g_slot->stack_cap, n)
+        || !grow(&g_slot->heap, &g_slot->heap_cap, g_heap_top + 1u)) {
         g_capture_failed = true;  /* the last saved state, if any, is still whole */
         return;
     }
-    memcpy(g_slot.stack, lo, n);
+    memcpy(g_slot->stack, lo, n);
 #if defined(TG3000_SAVE_STATES)
-    memcpy(g_slot.data, __tg3000_state_data_start, data_size());
-    memcpy(g_slot.bss, __tg3000_state_bss_start, bss_size());
+    memcpy(g_slot->data, __tg3000_state_data_start, data_size());
+    memcpy(g_slot->bss, __tg3000_state_bss_start, bss_size());
 #endif
-    memcpy(g_slot.heap, g_heap, g_heap_top);
-    g_slot.heap_top = g_heap_top;
-    g_slot.stack_lo = lo;
-    g_slot.stack_n = n;
-    memcpy(g_slot.ctx, g_ctx_new, sizeof g_slot.ctx);
-    g_slot.have = true;
+    memcpy(g_slot->heap, g_heap, g_heap_top);
+    g_slot->heap_top = g_heap_top;
+    g_slot->stack_lo = lo;
+    g_slot->stack_n = n;
+    memcpy(g_slot->ctx, g_ctx_new, sizeof g_slot->ctx);
+    g_slot->have = true;
     g_capture_failed = false;
 }
 
-__attribute__((noinline)) int savestate_save(void) {
-    if (!g_available || g_stack_top == NULL) {
+__attribute__((noinline)) int savestate_save(int slot, const char* screen, unsigned long frame) {
+    if (!g_available || g_stack_top == NULL || slot < 0 || slot >= SAVESTATE_SLOTS) {
         return -1;
     }
+    g_slot = &g_slots[slot];
     if (__builtin_setjmp(g_ctx_new) == 0) {
         capture();
         if (g_capture_failed) {
-            return -1;
+            return -2;
         }
+        snprintf(g_slot->screen, sizeof g_slot->screen, "%s", screen != NULL ? screen : "");
+        g_slot->frame = frame;
         printf("save state: %zu bytes of globals, %zu of the state heap, %zu of the stack\n",
-               data_size() + bss_size(), g_slot.heap_top, g_slot.stack_n);
+               data_size() + bss_size(), g_slot->heap_top, g_slot->stack_n);
         return 0;
     }
     return 1;  /* a load jumped here */
@@ -243,24 +278,26 @@ __attribute__((noinline)) int savestate_save(void) {
 /* Runs below the saved stack (savestate_load made room): writes the stack, the globals and the
    heap back, then jumps to the save point, which returns from savestate_save a second time. */
 __attribute__((noinline, noreturn)) static void restore_low(void) {
-    memcpy(g_slot.stack_lo, g_slot.stack, g_slot.stack_n);
+    memcpy(g_slot->stack_lo, g_slot->stack, g_slot->stack_n);
 #if defined(TG3000_SAVE_STATES)
-    memcpy(__tg3000_state_data_start, g_slot.data, data_size());
-    memcpy(__tg3000_state_bss_start, g_slot.bss, bss_size());
+    memcpy(__tg3000_state_data_start, g_slot->data, data_size());
+    memcpy(__tg3000_state_bss_start, g_slot->bss, bss_size());
 #endif
-    memcpy(g_heap, g_slot.heap, g_slot.heap_top);
-    g_heap_top = g_slot.heap_top;
-    __builtin_longjmp(g_slot.ctx, 1);
+    memcpy(g_heap, g_slot->heap, g_slot->heap_top);
+    g_heap_top = g_slot->heap_top;
+    __builtin_longjmp(g_slot->ctx, 1);
 }
 
-__attribute__((noinline)) void savestate_load(void) {
-    if (!g_available || !g_slot.have) {
+__attribute__((noinline)) void savestate_load(int slot) {
+    if (!g_available || !savestate_have(slot)) {
         return;
     }
+    g_slot = &g_slots[slot];
+    g_loaded = slot;
     /* The saved stack is written back in place: first move this thread's stack pointer below
        its lowest saved address (16 KB below, room for restore_low and memcpy). */
     volatile char here = 0;
-    ptrdiff_t need = (char*)&here - g_slot.stack_lo + 16384;
+    ptrdiff_t need = (char*)&here - g_slot->stack_lo + 16384;
     if (need < 64) {
         need = 64;
     }
@@ -272,18 +309,25 @@ __attribute__((noinline)) void savestate_load(void) {
 /* ---- Requests, feedback ---------------------------------------------------------------------- */
 
 static int g_request;
+static int g_request_slot;
 static char g_title[256];
 static bool g_title_kept;
 static int g_title_left;
 
-void savestate_request(int what) {
+void savestate_request(int what, int slot) {
     g_request = what;
+    g_request_slot = slot;
+}
+
+bool savestate_pending(void) {
+    return g_request != SAVESTATE_NONE;
 }
 
 static bool g_test_loaded;
 static bool g_test_done;
 
-int savestate_take_request(unsigned long frame) {
+int savestate_take_request(unsigned long frame, int* slot) {
+    *slot = g_current;
     if (g_test_on) {
         if (!g_test_loaded && frame == g_test_save) {
             return SAVESTATE_SAVE;
@@ -294,14 +338,32 @@ int savestate_take_request(unsigned long frame) {
         }
     }
     const int r = g_request;
+    if (r != SAVESTATE_NONE && g_request_slot >= 0 && g_request_slot < SAVESTATE_SLOTS) {
+        *slot = g_request_slot;
+    }
     g_request = SAVESTATE_NONE;
     return r;
+}
+
+void savestate_describe(int slot, char* out, size_t n) {
+    char screen[32];
+    unsigned long frame = 0;
+    if (!savestate_slot_info(slot, screen, sizeof screen, &frame)) {
+        snprintf(out, n, "empty");
+        return;
+    }
+    /* the session's time: refreshes at the console's 60.0988 a second */
+    const unsigned long s = (unsigned long)((double)frame / 60.0988);
+    snprintf(out, n, "%s, %lu:%02lu:%02lu", screen, s / 3600u, (s / 60u) % 60u, s % 60u);
 }
 
 void savestate_notify(void* sdl_window, unsigned long frame, const char* what) {
     printf("%s at frame %lu\n", what, frame);
     fflush(stdout);
     port_report_note(frame, what);
+    if (!g_test_on) {
+        overlay_toast(what);  /* on the picture, for two seconds (the menu's; nothing when it does not run) */
+    }
     SDL_Window* w = (SDL_Window*)sdl_window;
     if (w == NULL || g_test_on) {
         return;

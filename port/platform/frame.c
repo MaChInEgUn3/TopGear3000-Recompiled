@@ -43,6 +43,7 @@ static unsigned long g_sound_last_frame = 0;
 static SDL_Renderer* g_renderer PORT_UNSAVED = NULL;
 static SDL_Texture* g_texture PORT_UNSAVED = NULL;
 static bool g_texture_shown PORT_UNSAVED = false;  /* the last picture was g_texture (the menu's pause shows it again) */
+static const char* g_screen_shown = "none";  /* the screen the last picture showed (a save state's label) */
 static uint32_t g_fb[SCREEN_WIDTH * SCREEN_HEIGHT];
 static unsigned long g_frame_limit = 0;
 static unsigned long g_frame_count = 0;
@@ -474,6 +475,9 @@ void platform_task_join(void) {
 /* The event queue: quit, the in-game menu's events (overlay.h: F10, Alt+Enter, the keyboard
    while it is open), Esc, F12, the controllers plugged in or out. Then the menu's choices are
    applied, once, before anything reads this refresh's buttons. */
+static void state_point(void);
+static void state_slot_step(int d);
+
 static void poll_events(void) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -492,9 +496,15 @@ static void poll_events(void) {
             port_report_mark(g_frame_count);  /* --debug-report: a moment the tester marks */
         }
         if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
-            /* save states: taken at the next refresh's start (state_point) */
+            /* save states: taken at the next refresh's start (state_point), the current slot */
             if (!event.key.repeat) {
-                savestate_request(event.key.key == SDLK_F5 ? SAVESTATE_SAVE : SAVESTATE_LOAD);
+                savestate_request(event.key.key == SDLK_F5 ? SAVESTATE_SAVE : SAVESTATE_LOAD, -1);
+            }
+            continue;
+        }
+        if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_F6 || event.key.key == SDLK_F7)) {
+            if (!event.key.repeat) {
+                state_slot_step(event.key.key == SDLK_F6 ? -1 : 1);  /* the save states' slot */
             }
             continue;
         }
@@ -634,6 +644,9 @@ static void hold_while_paused(void) {
     }
     while (overlay_paused()) {
         poll_events();
+        if (savestate_pending()) {
+            state_point();  /* a save or load chosen while paused: the game waits here as at the top */
+        }
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
         SDL_RenderClear(g_renderer);
         if (g_texture_shown) {
@@ -849,6 +862,7 @@ static void present_frame(bool before_nmi) {
         menu_screen_draw(active_menu, g_fb);
         drawn_name = menu_screen_name(active_menu);
     }
+    g_screen_shown = drawn_name;
     if (active_credits || active_intro || active_title || active_results || active_champ || active_shop
         || active_ticker || active_racestart || active_race || active_menu >= 0) {
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
@@ -1283,33 +1297,71 @@ void platform_wait_vblank(void) {
     }
 }
 
-/* Save states (savestate.h; docs/DECISIONS.md, "Save states (in-session)"): the one save point,
-   the top of a refresh, the game's code waiting for its frame. F5/F9 (poll_events) or
-   --state-test ask; the request is taken here. On the two-task screens (championship, shop, ticker) a
-   save is refused (task 2 runs on a second thread, whose stack is not saved); a load there ends
-   task 2 first (a saved state never has it). savestate_save returns a second time when a load
-   jumps back to it: the refresh then goes on from the saved state. */
+/* The screen the last picture showed, as a save state's label. */
+static const char* screen_label(void) {
+    static const struct {
+        const char* drawn;
+        const char* label;
+    } k_names[] = {{"race", "Race"},       {"race_start", "Pre-race"}, {"shop", "Shop"},
+                   {"champ", "Championship"}, {"ticker", "Ticker"},   {"results", "Results"},
+                   {"title", "Title"},     {"intro", "Intro"},        {"credits", "Credits"},
+                   {"ending", "Ending"},   {"vs", "VS race"},         {"none", "Black screen"}};
+    for (size_t i = 0; i < sizeof k_names / sizeof k_names[0]; ++i) {
+        if (strcmp(g_screen_shown, k_names[i].drawn) == 0) {
+            return k_names[i].label;
+        }
+    }
+    return "Menu";
+}
+
+/* Save states (savestate.h; docs/DECISIONS.md, "Save states (in-session)" and "phase 1.5"): the
+   save point, the top of a refresh (or the menu's pause held there), the game's code waiting for
+   its frame. F5/F9 (poll_events), the menu or --state-test ask; the request is taken here. The
+   two-task screens save too: task 2's stack and context are frame.c's globals. A load on such a
+   screen leaves its task 2 (the loaded state brings back its own, or none). savestate_save
+   returns a second time when a load jumps back to it: the refresh then goes on from the saved
+   state. */
 static void state_point(void) {
-    const int req = savestate_take_request(g_frame_count);
+    int slot = 0;
+    const int req = savestate_take_request(g_frame_count, &slot);
     if (req == SAVESTATE_NONE) {
         return;
     }
     SDL_Window* window = SDL_GetRenderWindow(g_renderer);
+    char text[96];
     if (req == SAVESTATE_SAVE) {
-        const int r = savestate_save();
-        savestate_notify(window, g_frame_count,
-                         r == 0 ? "state saved (F5)" : r == 1 ? "state loaded (F9)" : "save states are off in this build");
+        const int r = savestate_save(slot, screen_label(), g_frame_count);
+        if (r == 1) {
+            snprintf(text, sizeof text, "Loaded slot %d", savestate_loaded_slot() + 1);
+        } else if (r == 0) {
+            snprintf(text, sizeof text, "Saved to slot %d", slot + 1);
+        } else {
+            snprintf(text, sizeof text, "Cannot save on this screen (%s)",
+                     r == -1 ? "save states are off in this build" : "out of memory");
+        }
+        savestate_notify(window, g_frame_count, text);
     } else if (req == SAVESTATE_LOAD) {
-        if (!savestate_have()) {
-            savestate_notify(window, g_frame_count, "no state saved yet");
+        if (!savestate_have(slot)) {
+            snprintf(text, sizeof text, "Nothing in slot %d", slot + 1);
+            savestate_notify(window, g_frame_count, text);
             return;
         }
         if (g_split_active) {
             savestate_notify(window, g_frame_count, "loading on a two-task screen: its second task ended");
             task_cleanup_split();
         }
-        savestate_load();
+        savestate_load(slot);
     }
+}
+
+/* F6 / F7: the previous or next slot (a notice says what it holds). */
+static void state_slot_step(int d) {
+    savestate_set_current_slot(savestate_current_slot() + d);
+    char what[64];
+    char text[96];
+    savestate_describe(savestate_current_slot(), what, sizeof what);
+    snprintf(text, sizeof text, "Slot %d: %s", savestate_current_slot() + 1, what);
+    savestate_notify(SDL_GetRenderWindow(g_renderer), g_frame_count, text);
 }
 
 /* One screen refresh: input, the NMI, the picture, a frame of sound, the 60.0988 Hz pacing. */
