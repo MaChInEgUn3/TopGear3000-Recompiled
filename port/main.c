@@ -97,7 +97,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--race-trace] [--menu-capture DIR F W H] "
+            "[--bonus-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -139,6 +139,7 @@ int main(int argc, char* argv[]) {
     const char* menu_capture_dir = NULL;  /* developers: --menu-capture DIR FRAME W H */
     unsigned long menu_capture_frame = 0;
     int menu_capture_w = 0, menu_capture_h = 0;
+    int internal_scale_opt = 0;  /* --internal-scale K; 0: the settings file's */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
 
@@ -222,6 +223,14 @@ int main(int argc, char* argv[]) {
             menu_capture_frame = strtoul(argv[++i], NULL, 10);
             menu_capture_w = atoi(argv[++i]);
             menu_capture_h = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--internal-scale") == 0 && i + 1 < argc) {
+            internal_scale_opt = atoi(argv[++i]);  /* QoL: the race's road at K times the lines */
+            if (internal_scale_opt < 1 || internal_scale_opt > 8) {
+                print_usage(argv[0]);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--hd-check") == 0 && i + 1 < argc) {
+            port_set_hd_check(atoi(argv[++i]));  /* tests: the race's internal resolution */
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
@@ -363,6 +372,9 @@ int main(int argc, char* argv[]) {
         cfg->split_smooth = true;
     }
     port_set_split_smooth(cfg->split_smooth);
+    if (internal_scale_opt != 0) {
+        cfg->internal_scale = internal_scale_opt;
+    }
     /* EXPERIMENTAL: the file's race_60, or --race-60 over it (recorded in the debug report too) */
     if (race_60_opt) {
         cfg->race_60 = true;

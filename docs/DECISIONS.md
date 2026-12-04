@@ -3441,3 +3441,31 @@ game's logic to pass.
   the start, steering taps different), as the accepted 3-refresh setting does by about twice as
   much; its differences are the game's own logic meeting a count it never had on the console, and
   the port does not change that logic.
+
+## Internal resolution: the race's road at more lines (QoL, 2026-12-04)
+
+**What was measured first** (one curve frame, shop_lvl5 frame 5000, every row's `race_row_scroll`
+for both layers, the window, the band): from the first band down, the road picture's line goes
+up by 0 to 4 a row (never back), BG1's horizontal scroll changes by -3 to +3 a row, the windows
+stay put but at one row, and the bands (the stripes' colours) change on given rows. So the rows
+continue one another: near the car the game shows one road-picture line in four.
+
+**How it is drawn** (`race_screen_draw_hd`, the player's window only): the 256x224 picture is drawn
+exactly as before (every test reads it); its pass records, per row, the road rows' scrolls,
+window and band, and per pixel whether it is plain road (no HUD, no object over it). The larger
+picture (256k x 224k, k = `[game] internal_scale` or `--internal-scale`, at most the window's whole
+scale) takes, at sub-row s of row y, BG1's and BG2's scroll between rows y and y + 1: the
+horizontal in 1/k pixels (the shortest way round the 1024-pixel map), the picture line as
+`line(y) + (line(y+1) - line(y)) * s / k`; each column X reads the road at `(X + H) / k`. Rows that
+do not continue one another (not both road rows, a window change, the line going back or more
+than 8) keep row y. Everything else (the sky and horizon rows, the HUD, the objects, the windows'
+edges, the bands) is the 256x224 picture's pixel, repeated. The road's colours go through the
+same brightness rule. Sub-row 0 and sub-column 0 are the game's own row and column, so the
+larger picture holds the 256x224 one exactly at every (k x, k y).
+- **Tests:** `--hd-check K` draws every one-player race picture again at K and counts the
+  pixels at (K x, K y) that differ: `game_race_hd_check_4` (pause_hold) and `_8` (shop_lvl5), 300
+  race frames each, 0 pixels (also checked at 2x).
+- **Cost** (3 runs at once, Windows): about 5 ms a picture at 4x, about 18 ms at 8x (to be made
+  faster: the road pixel is looked up through the same per-pixel path as the 256x224 picture).
+- **Not yet:** the split and VS races, the Mode 7 screens (title, intro, ticker), the stripes'
+  rows (the band changes stay on the game's rows). The menu: Video > Internal resolution.

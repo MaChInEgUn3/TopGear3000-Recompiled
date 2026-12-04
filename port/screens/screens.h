@@ -98,6 +98,10 @@ void race_start_screen_draw(uint32_t* fb);
 void race_screen_note_nmi(uint16_t target);
 bool race_screen_active(void);
 void race_screen_draw(uint32_t* fb);
+/* The internal resolution: the last one-player race picture again at k times its lines and columns
+   (256k x 224k into hd), its road from the rows in between; false when that picture was not a
+   one-player race's (then show fb). */
+bool race_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
 const uint8_t* race_screen_drawn_mask(void);
 
 #endif

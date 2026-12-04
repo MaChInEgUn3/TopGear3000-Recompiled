@@ -56,6 +56,8 @@ bool port_set_race_refreshes(int n);
 /* QoL (off: the original's pacing): mode 1's views take one refresh each, the HUD one every other
    step (about 24 pictures a second per view instead of 15; the console's about 12). */
 void port_set_split_smooth(bool on);
+/* Test only (--hd-check K): every one-player race picture drawn again at K, checked against itself. */
+void port_set_hd_check(int k);
 /* EXPERIMENTAL, off by default (--race-60, [game] race_60): the race one refresh a step, about 60
    pictures a second; the one-player race's HUD drawn after the frame-taking NMI; the split race
    paced as --split-smooth (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"). */

@@ -960,6 +960,13 @@ void page_video() {
         g.edit.picture_filter = wrap_step(g.edit.picture_filter, d, PICTURE_FILTER_COUNT);
         changed("picture_filter=%s", present_filter_names[g.edit.picture_filter]);
     }
+    snprintf(value, sizeof value, g.edit.internal_scale <= 1 ? "Original" : "%dx", g.edit.internal_scale);
+    if (const int d = setting_row("iscale", "Internal resolution",
+                                  "The race's road drawn at more lines: smoother curves and road; up to the "
+                                  "window's own size", value)) {
+        g.edit.internal_scale = 1 + wrap_step(g.edit.internal_scale - 1, d, 8);
+        changed("internal_scale=%d", g.edit.internal_scale);
+    }
     para("Scanlines and CRT look best at 3x or more. Everything here applies at once and is saved to tg3000.ini.");
 }
 
@@ -985,8 +992,8 @@ void page_game() {
         changed("race_refreshes=%d (next start)", g.edit.race_refreshes);
     }
     if (setting_row("r60", "60 pictures a second (experimental)",
-                    "One-player races at 60 instead of 30; split races as Smoother. Not exact: the start "
-                    "comes out about 0.6% slower than the console's pacing",
+                    "One-player races at 60 instead of 30; split races as Smoother. Not exact: by 20 seconds "
+                    "the car is about 0.6% behind the default pacing (3 refreshes: about 1%)",
                     g.edit.race_60 ? "On" : "Off")) {
         g.edit.race_60 = !g.edit.race_60;
         changed("race_60=%s (next start)", g.edit.race_60 ? "true" : "false");
@@ -1500,6 +1507,7 @@ extern "C" void overlay_sync(void) {
         now->show_menu = g.edit.show_menu;
         now->bonus_helper = g.edit.bonus_helper;
         now->picture_filter = g.edit.picture_filter;
+        now->internal_scale = g.edit.internal_scale;
         g.bar = g.edit.show_menu;
         if (!g.bar && g.paused) {
             set_pause(false);  /* no pause the player cannot see */

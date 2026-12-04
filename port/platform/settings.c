@@ -46,6 +46,7 @@ void settings_defaults(port_settings* s) {
     s->show_menu = true;
     s->bonus_helper = true;
     s->picture_filter = PICTURE_SHARP;
+    s->internal_scale = 1;
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         s->keys[i] = k_default_keys[i];
         s->pad[i] = k_default_pad[i];
@@ -111,13 +112,16 @@ static bool write_file(const char* path, const port_settings* s) {
             "; how the picture is shown with the menu running: sharp (the original), smooth,\n"
             "; scanlines or crt\n"
             "picture_filter=%s\n"
+            "; 1 (the original) to 8: the race's road drawn at that many times the lines (up to the\n"
+            "; window's own scale)\n"
+            "internal_scale=%d\n"
             "\n"
             "[keys]\n"
             "; the keyboard key for each SNES button, by SDL's key name\n",
             s->split_smooth ? "true" : "false", s->race_refreshes, s->race_60 ? "true" : "false",
             SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
-            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter]);
+            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter], s->internal_scale);
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
     }
@@ -207,6 +211,8 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->show_menu);
     } else if (strcmp(key, "bonus_helper") == 0) {
         ok = parse_bool(value, &s->bonus_helper);
+    } else if (strcmp(key, "internal_scale") == 0) {
+        ok = parse_int(value, 1, 8, &s->internal_scale);
     } else if (strcmp(key, "picture_filter") == 0) {
         ok = false;
         for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {

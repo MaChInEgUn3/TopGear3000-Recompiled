@@ -586,6 +586,28 @@ set_tests_properties(game_bonus_helper_prize PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The internal resolution (docs/DECISIONS.md, "Internal resolution"): every one-player race picture
+# drawn again at 4x and 8x gives the 256x224 picture back at every (k x, k y) (local movies).
+add_test(NAME game_race_hd_check_4
+  COMMAND tg3000 --movie notes/movies/pause_hold.txt --movie-offset 150 --fast --frames 9191 --hd-check 4
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_hd_check_4 PROPERTIES
+  PASS_REGULAR_EXPRESSION "hd check: 300 race frames at 4x give the picture back"
+  FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_race_hd_check_8
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 5300 --hd-check 8
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_hd_check_8 PROPERTIES
+  PASS_REGULAR_EXPRESSION "hd check: 300 race frames at 8x give the picture back"
+  FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The race after a pause (local, notes/movies/pause_hold.txt: race1.txt, X held, Start at steps 9000
 # and 9300): the step after it counts the pacing's refreshes, not 0 (docs/DECISIONS.md, "The race
 # after a pause"); the speed goes on (82, 83, 85), the picture pinned with its digits.

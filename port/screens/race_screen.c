@@ -754,6 +754,23 @@ typedef struct {
     bool big;
 } race_row;
 
+/* The internal resolution (QoL; the player's window only, race_screen_draw_hd): what the
+   one-player race's last picture took on each row, and which of its pixels are plain road (no
+   HUD, no object over them), the ones the larger picture draws again. */
+typedef struct {
+    bool road;  /* a road row (from the first band on) */
+    int band;
+    race_row r1, r2;
+    int wl, wr;
+} race_hd_row;
+static race_hd_row g_hd_rows[SCREEN_HEIGHT];
+static uint8_t g_hd_road[SCREEN_HEIGHT * SCREEN_WIDTH];
+static bool g_hd_valid;
+static race_view g_hd_view;
+static const race_pieces* g_hd_rp;
+static uint32_t g_hd_back;
+static uint8_t g_hd_bright;
+
 static race_row race_row_scroll(const race_rows* r, int y, bool big, const char* which) {
     int k = 0;
     while (y >= r->e[k].first + r->e[k].count) {
@@ -936,6 +953,7 @@ void race_screen_draw(uint32_t* fb) {
         return;
     }
     const race_pieces* rp = assets_race();
+    g_hd_valid = false;
     uint8_t braw = rd8(0x014Bu);
     if (braw == 0u || (braw & 0x80u) != 0u) {
         /* forced blank: the picture is black, all of it as on the console */
@@ -1029,6 +1047,97 @@ void race_screen_draw(uint32_t* fb) {
     race_bg3_src bg3 = {minimap, NULL, tile15c, NULL};
     race_view_draw(fb, rp, &view, map, &bg3, back);
     screen_apply_brightness(fb, bright);
+    g_hd_view = view;
+    g_hd_rp = rp;
+    g_hd_back = back;
+    g_hd_bright = bright;
+    g_hd_valid = true;
+}
+
+/* A colour at the game's brightness 0..15 (screen_apply_brightness's rule, one pixel). */
+static uint32_t race_hd_bright(uint32_t px, uint8_t b) {
+    if (b >= 15u) {
+        return px;
+    }
+    if (b == 0u) {
+        return 0xFF000000u;
+    }
+    const uint32_t k = ((uint32_t)b << 16) / 15u;
+    const uint32_t r = (((px >> 16) & 0xFFu) * k) >> 16;
+    const uint32_t g = (((px >> 8) & 0xFFu) * k) >> 16;
+    const uint32_t bl = ((px & 0xFFu) * k) >> 16;
+    return 0xFF000000u | (r << 16) | (g << 8) | bl;
+}
+
+/* A road layer's scroll between game rows y and y + 1, at sub-row s of k: H in 1/k pixels
+   (the shortest way round the 1024-pixel map), the picture line in whole lines. Sub-row 0 is
+   row y itself. Rows that do not continue one another (not both road rows, a window change, the
+   line going back or jumping) keep row y. */
+static void race_hd_lerp(const race_row* a, const race_row* b, bool joined, int s, int k, int* H, int* line) {
+    *H = a->h * k;
+    *line = a->line;
+    if (!joined || s == 0) {
+        return;
+    }
+    const int dl = b->line - a->line;
+    if (dl < 0 || dl > 8) {
+        return;
+    }
+    const int dh = ((b->h - a->h + 512) & 1023) - 512;
+    *H = a->h * k + dh * s;
+    *line = a->line + (dl * s) / k;
+}
+
+bool race_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k) {
+    if (!g_hd_valid || k < 2 || assets_race_vs() || assets_race_two_view()) {
+        return false;
+    }
+    const race_view* v = &g_hd_view;
+    race_bands bd;
+    race_bands_read(&bd, v);  /* the same game memory the last picture read: the same bands */
+    const int W = SCREEN_WIDTH * k;
+    for (int Y = 0; Y < SCREEN_HEIGHT * k; ++Y) {
+        const int y = Y / k;
+        const int s = Y % k;
+        const race_hd_row* r = &g_hd_rows[y];
+        uint32_t* out = &hd[(size_t)Y * (size_t)W];
+        const uint32_t* src = &fb[y * SCREEN_WIDTH];
+        if (!r->road) {
+            for (int X = 0; X < W; ++X) {
+                out[X] = src[X / k];
+            }
+            continue;
+        }
+        const race_hd_row* n = y + 1 < SCREEN_HEIGHT ? &g_hd_rows[y + 1] : r;
+        const bool joined = n != r && n->road && n->wl == r->wl && n->wr == r->wr;
+        int H1, L1, H2, L2;
+        race_hd_lerp(&r->r1, &n->r1, joined, s, k, &H1, &L1);
+        race_hd_lerp(&r->r2, &n->r2, joined, s, k, &H2, &L2);
+        const uint8_t* road = &g_hd_road[y * SCREEN_WIDTH];
+        int last_bx = -1;
+        int last_layer = -1;
+        uint32_t last_c = 0;
+        for (int X = 0; X < W; ++X) {
+            const int x = X / k;
+            if (!road[x]) {
+                out[X] = src[x];
+                continue;
+            }
+            const int layer = (x >= r->wl && x <= r->wr) ? 1 : 0;
+            const int bx = (X + (layer ? H2 : H1)) / k;
+            if (bx != last_bx || layer != last_layer) {
+                /* a new road-picture pixel (about one in k columns): look it up */
+                const race_row row = {0, layer ? L2 : L1, true};
+                int bp = -1;
+                last_c = race_hd_bright(
+                    race_road_layer_pixel(g_hd_rp, v, &bd, layer, &row, r->band, bx, g_hd_back, &bp), g_hd_bright);
+                last_bx = bx;
+                last_layer = layer;
+            }
+            out[X] = last_c;
+        }
+    }
+    return true;
 }
 
 /* One view on its rows [v->y0, v->y1): the backgrounds from its scroll tables, bands and
@@ -1085,6 +1194,15 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
                 row2 = race_row_scroll(&r2, y, big, "BG2");
             }
         }
+        if (v->m1_part < 0) {
+            race_hd_row* hr = &g_hd_rows[y];
+            hr->road = bg_row && big;
+            hr->band = band;
+            hr->r1 = row1;
+            hr->r2 = row2;
+            hr->wl = wl;
+            hr->wr = wr;
+        }
         race_obj_px objs[SCREEN_WIDTH] = {{0u, 0u}};
         if (bg_row) {
             race_obj_line(rp, v, y, objs);
@@ -1092,6 +1210,7 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             int i = y * SCREEN_WIDTH + x;
             int c3 = race_bg3_pixel(map, bg3, x, y);
+            g_hd_road[i] = 0u;
             if (c3 > 0) {
                 fb[i] = race_colour((uint8_t)c3, v->has_colour7, v->colour7);
                 g_drawn[i] = 1u;
@@ -1120,12 +1239,15 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
                 }
             }
             const race_obj_px* o = &objs[x];
+            bool plain_road = big;
             if (o->colour != 0u
                 && (o->prio == 3u || (o->prio == 2u && bp < 1) || (o->prio <= 1u && bp < 0))) {
                 bc = race_obj_colour(v, o->colour);
+                plain_road = false;
             }
             fb[i] = bc;
             g_drawn[i] = 1u;
+            g_hd_road[i] = (uint8_t)(plain_road && v->m1_part < 0);
         }
     }
 }

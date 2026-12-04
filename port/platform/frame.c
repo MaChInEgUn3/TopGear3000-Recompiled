@@ -482,13 +482,89 @@ static void poll_events(void) {
 /* The game's picture in the window: where the in-game menu puts it (below its bar, integer
    scaled) when the menu runs; otherwise the renderer's 256x224 logical presentation (main.c), as
    in every test. */
+/* The internal resolution (QoL, [game] internal_scale; docs/DECISIONS.md, "Internal
+   resolution"): on a player's window, the one-player race's road is drawn again at k times the
+   game's lines and columns (race_screen_draw_hd), k the smaller of the setting and the window's
+   whole scale. Every other screen, and every test, shows the 256x224 picture as before. */
+static uint32_t* g_hd;
+static int g_hd_k;
+static SDL_Texture* g_hd_tex;
+static SDL_Texture* g_present_tex;  /* the texture the last picture was drawn from */
+static int g_hd_check;              /* --hd-check K (tests) */
+static unsigned long g_hd_checked;
+
+void port_set_hd_check(int k) {
+    g_hd_check = k;
+}
+
+static bool hd_buffer_for(int k, bool texture) {
+    if (g_hd_k != k) {
+        free(g_hd);
+        g_hd = (uint32_t*)malloc((size_t)SCREEN_WIDTH * (size_t)SCREEN_HEIGHT * (size_t)(k * k) * sizeof(uint32_t));
+        if (g_hd_tex != NULL) {
+            SDL_DestroyTexture(g_hd_tex);
+            g_hd_tex = NULL;
+        }
+        g_hd_k = g_hd != NULL ? k : 0;
+        if (g_hd == NULL) {
+            return false;
+        }
+    }
+    if (texture && g_hd_tex == NULL) {
+        g_hd_tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                     SCREEN_WIDTH * k, SCREEN_HEIGHT * k);
+        if (g_hd_tex == NULL) {
+            return false;
+        }
+        SDL_SetTextureScaleMode(g_hd_tex, SDL_SCALEMODE_NEAREST);
+    }
+    return true;
+}
+
+/* The scale to draw the race at now: 1 (the 256x224 picture) outside a player's window. */
+static int hd_scale_now(void) {
+    const int want = settings_current()->internal_scale;
+    SDL_FRect dst;
+    if (want < 2 || !overlay_game_rect(&dst)) {
+        return 1;
+    }
+    const int win = (int)(dst.h / (float)SCREEN_HEIGHT + 0.5f);
+    return want < win ? want : win;
+}
+
+/* Tests (--hd-check K): the race drawn at K must give the 256x224 picture back at every
+   (K x, K y) (sub-row and sub-column 0 are the game's own row and column). */
+static void hd_check_race(void) {
+    if (!hd_buffer_for(g_hd_check, false) || !race_screen_draw_hd(g_fb, g_hd, g_hd_check)) {
+        return;
+    }
+    const int k = g_hd_check;
+    const size_t W = (size_t)SCREEN_WIDTH * (size_t)k;
+    unsigned bad = 0;
+    for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+        for (int x = 0; x < SCREEN_WIDTH; ++x) {
+            if (g_hd[(size_t)(y * k) * W + (size_t)(x * k)] != g_fb[y * SCREEN_WIDTH + x]) {
+                ++bad;
+            }
+        }
+    }
+    if (bad != 0u) {
+        printf("hd check mismatch: frame %lu, %u pixels\n", g_frame_count, bad);
+    }
+    if (++g_hd_checked == 300u) {
+        printf("hd check: 300 race frames at %dx give the picture back\n", k);
+    }
+    fflush(stdout);
+}
+
 static void draw_game_texture(void) {
+    SDL_Texture* tex = g_present_tex != NULL ? g_present_tex : g_texture;
     SDL_FRect dst;
     if (overlay_game_rect(&dst)) {
         /* a player's window: the chosen picture filter (sharp is the plain draw) */
-        present_filter_draw(g_renderer, g_texture, &dst, settings_current()->picture_filter);
+        present_filter_draw(g_renderer, tex, &dst, settings_current()->picture_filter);
     } else {
-        SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
+        SDL_RenderTexture(g_renderer, tex, NULL, NULL);
     }
 }
 
@@ -719,6 +795,15 @@ static void present_frame(bool before_nmi) {
     if (active_credits || active_intro || active_title || active_results || active_champ || active_shop
         || active_ticker || active_racestart || active_race || active_menu >= 0) {
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
+        g_present_tex = g_texture;
+        if (active_race && g_hd_check >= 2) {
+            hd_check_race();
+        }
+        const int hk = active_race ? hd_scale_now() : 1;
+        if (hk >= 2 && hd_buffer_for(hk, true) && race_screen_draw_hd(g_fb, g_hd, hk)) {
+            SDL_UpdateTexture(g_hd_tex, NULL, g_hd, SCREEN_WIDTH * hk * (int)sizeof(uint32_t));
+            g_present_tex = g_hd_tex;
+        }
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
         SDL_RenderClear(g_renderer);
         draw_game_texture();
@@ -1338,6 +1423,14 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
             SDL_DestroyTexture(g_texture);
             g_texture = NULL;
         }
+        if (g_hd_tex != NULL) {
+            SDL_DestroyTexture(g_hd_tex);
+            g_hd_tex = NULL;
+        }
+        g_present_tex = NULL;
+        free(g_hd);
+        g_hd = NULL;
+        g_hd_k = 0;
         if (g_test_expect_return && !g_screen_returned) {
             fprintf(stderr, "FAIL: screen %s did not return within %lu frames\n", screen,
                     g_frame_count);
