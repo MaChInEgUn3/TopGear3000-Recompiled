@@ -592,7 +592,7 @@ void drop_tip(const char* tip, float row_top) {
     if (at.x + tw > disp.x) {
         at.x = left - gap - tw >= 0.0f ? left - gap - tw : (disp.x - tw > 0.0f ? disp.x - tw : 0.0f);
         if (left - gap - tw < 0.0f) {
-            at.y = row_top + drop_row_h() + gap;  /* under the row */
+            at.y = disp.y - th;  /* no room either side: along the window's bottom, clear of the rows */
         }
     }
     if (at.y + th > disp.y) {
@@ -694,6 +694,7 @@ void push_drop_padding() {
 /* Captures (--menu-capture) open a dropdown and a path of sub-menus in it without the mouse: the
    bar's menu, then the labels of the sub-menus to open, one level each. */
 int g_force_menu = -1;
+bool g_nav_on_sub = false;         /* this frame: the cursor stands on a row that opens a sub-menu */
 const char* g_force_path[4] = {};
 int g_force_depth = 0;  /* the sub-menu level being drawn (drop_sub_begin) */
 bool g_close_menus = false;
@@ -721,6 +722,9 @@ bool drop_sub_begin(const char* label, const char* hint = nullptr, const char* t
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(5);
     const bool hot = open || ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    if (ImGui::IsItemFocused() || open) {
+        g_nav_on_sub = true;  /* Right opens this sub-menu, not the bar's next menu */
+    }
     const float w = drop_row_w(label, hint, true);
     if (win->DC.CursorMaxPos.x < p.x + w) {
         win->DC.CursorMaxPos.x = p.x + w;  /* the dropdown is wide enough for this row too */
@@ -1372,6 +1376,8 @@ const int k_bar_menu_count = (int)(sizeof k_bar_menus / sizeof k_bar_menus[0]);
 
 /* One of the bar's labels, its box from *x: 12 units each side of the label, the whole bar's
    height; filled blue while its dropdown is open, grey under the mouse. */
+int g_bar_open = -1;              /* this frame: the bar's menu whose dropdown is open */
+ImGuiWindow* g_bar_popup = nullptr;  /* ... and its dropdown's window */
 float g_bar_pad = 12.0f;   /* this frame: each side of a bar label (12 units, less when the window is narrow) */
 float g_bar_scale = 1.0f;  /* this frame: the labels' size (smaller only when even that does not fit) */
 
@@ -1393,6 +1399,7 @@ void bar_menu(int i, float* x) {
     if (g_force_menu == i) {
         ImGui::OpenPopup(id);
         g_force_menu = -1;
+        ImGui::SetNavCursorVisible(true);  /* opened from the keyboard or the controller: Enter / A act at once */
     }
     ImGui::PushStyleColor(ImGuiCol_Text, k_clear);
     ImGui::PushStyleColor(ImGuiCol_Header, k_clear);
@@ -1412,6 +1419,8 @@ void bar_menu(int i, float* x) {
                 m.label);
     *x = x1;
     if (open) {
+        g_bar_open = i;
+        g_bar_popup = ImGui::GetCurrentWindow();
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, drop_row_h() - body_f));
         m.body();
         ImGui::PopStyleVar();
@@ -1453,8 +1462,25 @@ void draw_bar() {
         }
     }
     float x = wp.x;
+    const bool sub_was_open = ImGui::GetCurrentContext()->OpenPopupStack.Size > 1;  /* Left closes it first */
+    g_bar_open = -1;
+    g_bar_popup = nullptr;
+    g_nav_on_sub = false;
     for (int i = 0; i < k_bar_menu_count; ++i) {
         bar_menu(i, &x);
+    }
+    /* Left / Right in a dropdown (not on a sub-menu's row, not inside a sub-menu): the bar's
+       previous / next menu, as the reference does */
+    if (g_bar_open >= 0 && g_bar_popup != nullptr && ImGui::GetCurrentContext()->NavWindow == g_bar_popup) {
+        const bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow, false)
+                           || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false);
+        const bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false)
+                          || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false);
+        if (right && !g_nav_on_sub) {
+            g_force_menu = (g_bar_open + 1) % k_bar_menu_count;
+        } else if (left && !sub_was_open) {
+            g_force_menu = (g_bar_open + k_bar_menu_count - 1) % k_bar_menu_count;
+        }
     }
 
     /* the right end: the pause, the race's bonuses or the keys; whatever does not fit the room
@@ -1707,7 +1733,8 @@ void ctl_take() {
 bool ctl_dirty() {
     return memcmp(ctl.keys, g.edit.keys, sizeof ctl.keys) != 0 || memcmp(ctl.pad, g.edit.pad, sizeof ctl.pad) != 0
            || memcmp(ctl.alt, g.edit.pad_alt, sizeof ctl.alt) != 0
-           || memcmp(ctl.controller, g.edit.controller, sizeof ctl.controller) != 0;
+           || strcmp(ctl.controller[0], g.edit.controller[0]) != 0
+           || strcmp(ctl.controller[1], g.edit.controller[1]) != 0;
 }
 
 void ctl_apply() {
@@ -2469,7 +2496,7 @@ void ctl_page() {
         list_h = roundf(150.0f * u);  /* a small window: the dialog's page scrolls instead */
     }
     const bool side = w >= roundf(560.0f * u);
-    const bool above = !side && list_h >= roundf(300.0f * u);
+    const bool above = !side && list_h >= roundf(220.0f * u);
     if (side) {
         float pw = roundf(w * 0.4f);
         pw = pw > roundf(360.0f * u) ? roundf(360.0f * u) : pw;
@@ -2499,6 +2526,8 @@ void ctl_page() {
     const float tw = ImGui::GetContentRegionAvail().x;
     if (above) {
         float pw = tw < roundf(300.0f * u) ? tw : roundf(300.0f * u);
+        const float most = floorf(list_h * 0.3f / 0.44f);  /* at most a third of the list's height */
+        pw = pw > most ? most : pw;
         ctl_pad_picture(ImVec2(ImGui::GetCursorScreenPos().x + roundf((tw - pw) * 0.5f), ImGui::GetCursorScreenPos().y),
                         ImVec2(pw, roundf(pw * 0.44f)));
         ImGui::Dummy(ImVec2(tw, roundf(6.0f * u)));
@@ -2923,7 +2952,10 @@ void draw_dialog(float top) {
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, roundf(7.0f * u));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
                                    | ImGuiWindowFlags_NoSavedSettings;
-    if (ImGui::Begin("##tg3000_dialog", nullptr, flags)) {
+    const ImGuiWindowFlags behind = g.dialog == DIALOG_CONTROLS && ctl.modal != CTL_NONE
+                                        ? ImGuiWindowFlags_NoBringToFrontOnFocus
+                                        : ImGuiWindowFlags_None;  /* a click on it leaves the confirm box in front */
+    if (ImGui::Begin("##tg3000_dialog", nullptr, flags | behind)) {
         const ImGuiStyle& st = ImGui::GetStyle();
         ImDrawList* wdl = ImGui::GetWindowDrawList();
         const ImVec2 wp = ImGui::GetWindowPos();
@@ -3071,6 +3103,8 @@ extern "C" bool overlay_init(SDL_Window* window, SDL_Renderer* renderer) {
         ImGui::DestroyContext();
         return false;
     }
+    /* every connected controller works the menu, not only the first (player 1 may use another) */
+    ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll, nullptr, 0);
     if (!ImGui_ImplSDLRenderer3_Init(renderer)) {
         ImGui_ImplSDL3_Shutdown();
         ImGui::DestroyContext();
@@ -3292,6 +3326,7 @@ extern "C" bool overlay_game_rect(SDL_FRect* dst) {
 const char* g_capture_dir = nullptr;
 unsigned long g_capture_start = 0;
 int g_capture_downs = 0;   /* Down presses to give ImGui, one a refresh */
+const char* g_capture_keys = nullptr;  /* then these keys, one a refresh: D U L R Enter(E) Esc(X) */
 int g_capture_paused = 0;  /* paused refreshes before the paused bar is saved */
 
 void capture_save(const char* name) {
@@ -3324,6 +3359,8 @@ struct CaptureStep {
     int downs;
     int editor;            /* the controls editor's state (ctl_capture_state), or -1 */
     const char* name;
+    const char* keys = nullptr;  /* keys given after it opens (g_capture_keys) */
+    bool peek = false;           /* opened as F1 does with the bar hidden */
 };
 const CaptureStep k_capture_steps[] = {
     {0, {}, 0, 0, -1, "menu_game"},
@@ -3352,7 +3389,18 @@ const CaptureStep k_capture_steps[] = {
     {-1, {}, DIALOG_CONTROLS, 0, 2, "dialog_controls_listening"},
     {-1, {}, DIALOG_CONTROLS, 0, 3, "dialog_controls_conflict"},
     {-1, {}, DIALOG_CONTROLS, 0, 4, "dialog_controls_close"},
+    {-1, {}, DIALOG_CONTROLS, 0, 4, "dialog_controls_close_after_click", "M"},
     {-1, {}, DIALOG_CONTROLS, 0, 5, "dialog_controls_defaults"},
+    /* the keyboard in the dropdowns: into a sub-menu and out, to the next menu, a check that
+       keeps its dropdown, Esc a level at a time, an action that closes it all; F1 with the bar
+       hidden */
+    {1, {}, 0, 0, -1, "nav_video_right_into_sub", "R"},
+    {1, {}, 0, 0, -1, "nav_video_right_left_back", "RL"},
+    {0, {}, 0, 0, -1, "nav_game_right_next_menu", "R"},
+    {4, {"Cheats"}, 0, 0, -1, "nav_cheats_enter_check_stays", "E"},
+    {4, {"Cheats"}, 0, 0, -1, "nav_cheats_esc_one_level", "EX"},
+    {6, {}, 0, 0, -1, "nav_help_enter_about_closes", "E"},
+    {-1, {}, DIALOG_NONE, 0, -1, "nav_f1_bar_hidden", nullptr, true},
     {-1, {}, DIALOG_RECORDS, 0, -1, "dialog_records"},
     {-1, {}, DIALOG_ABOUT, 0, -1, "dialog_about"},
 };
@@ -3370,10 +3418,11 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
         capture_save("bar");
         return;
     }
-    /* six refreshes a step: closed and opened at the first (a dropdown measures itself the
-       refresh it opens and shows the next, one more for each sub-menu), saved at the last */
-    const int i = (int)((k - 1) / 6);
-    const unsigned long step = (k - 1) % 6;
+    /* nine refreshes a step: closed and opened at the first (a dropdown measures itself the
+       refresh it opens and shows the next, one more for each sub-menu), its keys from the third
+       (one a refresh, down then up), saved at the last */
+    const int i = (int)((k - 1) / 9);
+    const unsigned long step = (k - 1) % 9;
     if (i >= k_capture_step_count) {
         if (i == k_capture_step_count && step == 0) {
             g_close_menus = true;
@@ -3387,18 +3436,28 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
     if (step == 0) {
         g_close_menus = true;
         close_dialog();
-        if (c.menu >= 0) {
+        g.bar = settings_current()->show_menu;  /* after the hidden-bar step */
+        g_capture_keys = nullptr;
+        if (c.peek) {
+            g.bar = false;  /* this run only: the window keeps its size */
+            g_force_menu = 0;
+            g.peek = true;
+            g.peek_age = 0;
+        } else if (c.menu >= 0) {
             g_force_menu = c.menu;
             g_force_path[0] = c.path[0];
             g_force_path[1] = c.path[1];
-        } else {
+        } else if (c.dialog != DIALOG_NONE) {
             open_dialog(c.dialog);
         }
     } else if (step == 1) {
         g_capture_downs = c.downs;
-    } else if (step == 2 && c.menu < 0 && c.editor >= 0) {
-        ctl_capture_state(c.editor);
-    } else if (step == 5) {
+    } else if (step == 2) {
+        g_capture_keys = c.keys;  /* once the dropdown has the keyboard */
+        if (c.menu < 0 && c.editor >= 0) {
+            ctl_capture_state(c.editor);
+        }
+    } else if (step == 8) {
         capture_save(c.name);
     }
 }
@@ -3478,6 +3537,40 @@ extern "C" void overlay_frame(void) {
         io.AddKeyEvent(ImGuiKey_DownArrow, true);
         io.AddKeyEvent(ImGuiKey_DownArrow, false);
         --g_capture_downs;
+    } else if (g_capture_keys != nullptr && *g_capture_keys != '\0') {  /* captures only: a key a refresh */
+        static bool down = false;
+        const char c = *g_capture_keys;
+        const ImGuiKey key = c == 'D' ? ImGuiKey_DownArrow : c == 'U' ? ImGuiKey_UpArrow : c == 'L' ? ImGuiKey_LeftArrow
+                             : c == 'R' ? ImGuiKey_RightArrow : c == 'E' ? ImGuiKey_Enter : ImGuiKey_Escape;
+        if (c == 'M') {
+            /* a click near the window's left edge, half way down: the dimmed dialog, not the box */
+            io.AddMousePosEvent(io.DisplaySize.x * 0.08f, io.DisplaySize.y * 0.55f);
+            io.AddMouseButtonEvent(0, !down);
+            if (down) {
+                io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);  /* then away, so nothing after it is hovered */
+                ++g_capture_keys;
+            }
+            down = !down;
+        } else if (c == 'X') {
+            /* Esc goes through the menu's own chain, as a player's would: down, then up */
+            SDL_Event esc{};
+            esc.type = down ? SDL_EVENT_KEY_UP : SDL_EVENT_KEY_DOWN;
+            esc.key.key = SDLK_ESCAPE;
+            esc.key.scancode = SDL_SCANCODE_ESCAPE;
+            esc.key.down = !down;
+            esc.key.windowID = SDL_GetWindowID(g.window);
+            overlay_event(&esc);
+            if (down) {
+                ++g_capture_keys;
+            }
+            down = !down;
+        } else {
+            io.AddKeyEvent(key, !down);  /* down one refresh, up the next */
+            if (down) {
+                ++g_capture_keys;
+            }
+            down = !down;
+        }
     }
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
@@ -3490,6 +3583,10 @@ extern "C" void overlay_frame(void) {
     }
     const float top = g.bar ? bar_height_for(k) : 0.0f;
     g_force_depth = 0;
+    if (!(g.bar || g.peek || g_force_menu >= 0) && g.dialog == DIALOG_NONE
+        && ImGui::GetCurrentContext()->OpenPopupStack.Size > 0) {
+        ImGui::ClosePopupToLevel(0, true);  /* its bar went (F10, Menu bar): the dropdown goes too */
+    }
     if (g.bar || g.peek || g_force_menu >= 0) {
         draw_bar();
     }

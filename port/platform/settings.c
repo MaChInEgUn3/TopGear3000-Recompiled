@@ -216,7 +216,9 @@ static bool write_file(const char* path, const port_settings* s) {
             speed_units_names[s->speed_units], s->rom_path, s->music_volume, s->effects_volume,
             s->mute_unfocused ? "true" : "false");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
+        /* "none": a key cleared in the controls editor */
+        fprintf(f, "%s=%s\n", settings_buttons[i].name,
+                s->keys[i] == SDL_SCANCODE_UNKNOWN ? "none" : SDL_GetScancodeName(s->keys[i]));
     }
     fprintf(f,
             "\n"
@@ -521,6 +523,10 @@ void settings_load_file(port_settings* s) {
             continue;
         }
         if (section == SECTION_KEYS) {
+            if (SDL_strcasecmp(value, "none") == 0) {
+                s->keys[i] = SDL_SCANCODE_UNKNOWN;  /* no key for this button */
+                continue;
+            }
             const SDL_Scancode sc = value[0] != '\0' ? SDL_GetScancodeFromName(value)
                                                      : SDL_SCANCODE_UNKNOWN;
             if (sc == SDL_SCANCODE_UNKNOWN) {
