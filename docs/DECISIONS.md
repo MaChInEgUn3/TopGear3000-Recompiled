@@ -3837,7 +3837,9 @@ with a jump or a warp active** (all `jump 0 warp 0`). The movies that buy the JU
   `0008` -> `000B`), the race left with `000B` (8368) and the game paid it: `paid frame 9197 player 1
   place 1 bits 000B predicted 220000 paid 220000` (170000 + 50000; the results screen, showing one
   more bonus, paid 160 refreshes later than without). The local movies the tests do not use
-  (tester sessions and probes, run with the offset their header names, else 150): SCAN2_PLACEHOLDER
+  (tester sessions and probes, run with the offset their header names, else 150): 49 more movies, to their last step + 1500: 6 last-lap lines
+  (two_shop_clock_bench, user_093045, user_093847, user_155709 among them), again none with a jump
+  or a warp active. 89 runs in all: no local movie pays bonus B.
 - **Not checked:** the paying case with a real jump or warp (no movie has one), the two-player
   race, the "refresh before" leniency on a real warp's end.
 

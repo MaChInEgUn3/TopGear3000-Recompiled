@@ -319,6 +319,18 @@ void savestate_request(int what, int slot) {
     g_request_slot = slot;
 }
 
+int savestate_slot_count(void) {
+    return SAVESTATE_SLOTS;
+}
+
+void savestate_ask_save(int slot) {
+    savestate_request(SAVESTATE_SAVE, slot);
+}
+
+void savestate_ask_load(int slot) {
+    savestate_request(SAVESTATE_LOAD, slot);
+}
+
 bool savestate_pending(void) {
     return g_request != SAVESTATE_NONE;
 }

@@ -56,6 +56,13 @@ bool savestate_slot_info(int slot, char* screen, size_t n, unsigned long* frame)
 /* "empty", or the screen and the session's time (h:mm:ss) when it was saved. */
 void savestate_describe(int slot, char* out, size_t n);
 
+/* For a menu (any shape): plain calls, safe from the menu's drawing code. A save or load asked
+   here is only a request: the next save point (the top of a refresh, or the pause) takes it, and
+   the notice on the picture says what happened. */
+int savestate_slot_count(void);       /* SAVESTATE_SLOTS */
+void savestate_ask_save(int slot);    /* -1: the current slot */
+void savestate_ask_load(int slot);    /* -1: the current slot; an empty slot says "Nothing in slot N" */
+
 /* The save point's requests: F5 / F9 (frame.c's event loop), the menu, or --state-test's frames.
    `slot` -1: the current slot. */
 enum { SAVESTATE_NONE = 0, SAVESTATE_SAVE = 1, SAVESTATE_LOAD = 2 };

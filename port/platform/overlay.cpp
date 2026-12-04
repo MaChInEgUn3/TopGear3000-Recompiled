@@ -225,9 +225,6 @@ struct State {
     bool cheat_track_select = false;
     bool cheat_never_fail = false;
     uint32_t want_money = 0;
-    /* a save state chosen in the menu (savestate.h), handed over by overlay_sync */
-    int want_state = SAVESTATE_NONE;
-    int want_state_slot = -1;
     /* the notice on the picture (overlay_toast): its text and when it was given */
     char toast[96] = {};
     Uint64 toast_ms = 0;
@@ -1382,6 +1379,8 @@ void page_cheats() {
     }
 }
 
+/* The Save states section: only calls to savestate.h (each slot's label, the current slot, and
+   requests the next save point takes), so another menu shape can replace it as it is. */
 void page_states() {
     if (!savestate_available()) {
         para("Save states are off in this build (docs/DECISIONS.md, \"Save states (in-session)\").");
@@ -1402,17 +1401,15 @@ void page_states() {
     snprintf(label, sizeof label, "Save to slot %d", cur + 1);
     snprintf(desc, sizeof desc, "F5. It holds now: %s", what);
     if (setting_row("save", label, desc, "Save")) {
-        g.want_state = SAVESTATE_SAVE;
-        g.want_state_slot = cur;
+        savestate_ask_save(cur);
     }
     snprintf(label, sizeof label, "Load slot %d", cur + 1);
     snprintf(desc, sizeof desc, "F9. %s", what);
     if (setting_row("load", label, desc, savestate_have(cur) ? "Load" : "Empty") && savestate_have(cur)) {
-        g.want_state = SAVESTATE_LOAD;
-        g.want_state_slot = cur;
+        savestate_ask_load(cur);
     }
     heading("Slots");
-    for (int i = 0; i < SAVESTATE_SLOTS; ++i) {
+    for (int i = 0; i < savestate_slot_count(); ++i) {
         char id[16];
         snprintf(id, sizeof id, "slot%d", i);
         snprintf(label, sizeof label, "Slot %d", i + 1);
@@ -1757,10 +1754,6 @@ extern "C" void overlay_sync(void) {
         cheats_add_money(g.want_money);
         note("cheat money +%lu", (unsigned long)g.want_money);
         g.want_money = 0;
-    }
-    if (g.want_state != SAVESTATE_NONE) {
-        savestate_request(g.want_state, g.want_state_slot);  /* taken at the next save point */
-        g.want_state = SAVESTATE_NONE;
     }
     /* both players' speed units (speed_units.h): the game's bytes, outside a race */
     speed_units_apply(settings_current()->speed_units);
