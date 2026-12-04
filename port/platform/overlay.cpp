@@ -49,6 +49,7 @@ extern "C" {
 #include "mixer.h"
 #include "password_vault.h"
 #include "port.h"
+#include "savestate.h"
 #include "present_filter.h"
 #include "settings.h"
 #include "speed_units.h"
@@ -230,12 +231,8 @@ const char* const k_button_label[SETTINGS_BUTTONS] = {
 };
 
 enum Capture { CAPTURE_NONE, CAPTURE_KEY, CAPTURE_PAD };
-enum Tab {
-    TAB_VIDEO, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_BONUS, TAB_RECORDS, TAB_PASSWORDS, TAB_CODES, TAB_CHEATS,
-    TAB_ABOUT, TAB_COUNT
-};
-const char* const k_tab_label[TAB_COUNT] = {"Video",     "Game",  "Sound",  "Controls", "Bonus",
-                                            "Records",   "Passwords", "Codes", "Cheats", "About"};
+/* The dialogs (only what cannot be a dropdown's row): one at a time, over the dimmed picture. */
+enum Dialog { DIALOG_NONE, DIALOG_CONTROLS, DIALOG_RECORDS, DIALOG_ABOUT };
 
 /* Queued notes for the debug report (one line each). */
 const int k_notes_max = 32;
@@ -248,10 +245,10 @@ struct State {
     bool engaged = false;     /* the menu has the keyboard and the controllers (latched) */
     bool popup_open = false;  /* a dropdown of the bar was open at the last overlay_frame */
     bool paused = false;
-    bool panel = false;       /* the settings panel */
-    int tab = TAB_VIDEO;      /* the panel's tab shown at the last overlay_frame */
-    int tab_request = -1;     /* a tab to show (from the dropdowns, L1/R1) */
-    bool in_section = false;  /* a narrow window: a section open (else the sections' list) */
+    int dialog = DIALOG_NONE; /* the dialog shown (Dialog) */
+    bool peek = false;        /* the bar drawn for a dropdown while it is hidden (F1, Guide) */
+    int peek_age = 0;         /* refreshes since the peek began */
+    int want_state = 0;       /* SAVESTATE_SAVE / _LOAD from the Game menu, given at overlay_sync */
     /* cheats (cheats.h): this session only, applied by overlay_sync */
     bool cheat_track_select = false;
     bool cheat_never_fail = false;
@@ -420,13 +417,12 @@ void set_pause(bool pause) {
     }
 }
 
-void open_panel(int tab) {
-    g.panel = true;
-    g.tab_request = tab;
+void open_dialog(int d) {
+    g.dialog = d;
 }
 
-void close_panel() {
-    g.panel = false;
+void close_dialog() {
+    g.dialog = DIALOG_NONE;
     end_capture();
 }
 
@@ -544,20 +540,58 @@ void draw_arrow(ImDrawList* dl, float x, float mid, int dir, ImU32 colour, float
 
 enum Mark { MARK_NONE, MARK_CHECK, MARK_RADIO };
 
+/* `text` at `pos`, cut to `max_w` with "..." when it is wider; true when cut. */
+bool text_fit(ImDrawList* dl, ImVec2 pos, ImU32 colour, const char* text, float max_w) {
+    const char* end = ImGui::FindRenderedTextEnd(text);
+    if (max_w <= 0.0f) {
+        return true;
+    }
+    if (ImGui::CalcTextSize(text, end).x <= max_w) {
+        dl->AddText(pos, colour, text, end);
+        return false;
+    }
+    const float dots = ImGui::CalcTextSize("...").x;
+    char buf[256];
+    size_t n = (size_t)(end - text);
+    if (n > sizeof buf - 4) {
+        n = sizeof buf - 4;
+    }
+    while (n > 0) {
+        memcpy(buf, text, n);
+        buf[n] = '\0';
+        if (ImGui::CalcTextSize(buf).x + dots <= max_w) {
+            break;
+        }
+        --n;
+    }
+    memcpy(buf + n, "...", 4);
+    dl->AddText(pos, colour, buf);
+    return true;
+}
+
 float drop_row_h() {
     return 2.0f * ImGui::GetFontSize();
 }
 
-/* The width a row needs inside the dropdown's 3-unit side padding. */
+/* The widest a dropdown's row may be: 420 units, and never wider than the window. */
+float drop_row_cap() {
+    const float cap = roundf(420.0f * g_u);
+    const float room = ImGui::GetIO().DisplaySize.x - roundf(12.0f * g_u);
+    return cap < room ? cap : room;
+}
+
+/* The width a row needs inside the dropdown's 3-unit side padding (at most drop_row_cap). */
 float drop_row_w(const char* label, const char* hint, bool submenu) {
     const float u = g_u;
-    float w = 12.0f * u + 22.0f * u + ImGui::CalcTextSize(label, nullptr, true).x + 12.0f * u - 6.0f * u;
+    /* 4 units more than the parts, so the widest row never ends in "..." by a pixel of rounding */
+    float w = 12.0f * u + 22.0f * u + ImGui::CalcTextSize(label, nullptr, true).x + 12.0f * u - 6.0f * u + 4.0f * u;
     if (hint != nullptr && hint[0] != '\0') {
-        w += 28.0f * u + ImGui::CalcTextSize(hint).x;
+        w += 28.0f * u + ImGui::CalcTextSize(hint).x + (submenu ? 16.0f * u : 0.0f);
     } else if (submenu) {
         w += 28.0f * u + 8.0f * u;
     }
-    return w;
+    const float cap = drop_row_cap();
+    return w < cap ? w : cap;
 }
 
 /* The row at the cursor: from the dropdown's padding to its other side, the whole row height
@@ -571,6 +605,8 @@ void drop_row_rect(ImVec2 cursor, ImVec2* r0, ImVec2* r1) {
     r1->y = r0->y + drop_row_h();
 }
 
+/* A row: the mark, the label (cut with "..." when the row is too narrow), the hint in grey at
+   the right, and a sub-menu's triangle after it. */
 void drop_row_draw(ImDrawList* dl, ImVec2 r0, ImVec2 r1, const char* label, const char* hint, Mark mark, bool state,
                    bool hot, bool enabled, bool submenu) {
     const float u = g_u;
@@ -589,45 +625,81 @@ void drop_row_draw(ImDrawList* dl, ImVec2 r0, ImVec2 r1, const char* label, cons
     } else if (mark == MARK_RADIO) {
         draw_radio(dl, left + 12.0f * u, mid, state, u, hot ? k_accent : k_drop);
     }
-    const char* end = ImGui::FindRenderedTextEnd(label);
     const float ty = roundf(mid - f * 0.5f);
-    dl->AddText(ImVec2(roundf(left + 34.0f * u), ty), ink, label, end);
+    float end = right - 12.0f * u;
+    if (submenu) {
+        draw_arrow(dl, end - 4.0f * u, mid, 1, ink, u);
+        end -= 16.0f * u;
+    }
     if (hint != nullptr && hint[0] != '\0') {
         const float hw = ImGui::CalcTextSize(hint).x;
-        dl->AddText(ImVec2(roundf(right - 12.0f * u - hw), ty), dim, hint);
+        dl->AddText(ImVec2(roundf(end - hw), ty), dim, hint);
+        end -= hw + 28.0f * u;
     } else if (submenu) {
-        draw_arrow(dl, right - 12.0f * u - 4.0f * u, mid, 1, ink, u);
+        end -= 12.0f * u;
     }
+    text_fit(dl, ImVec2(roundf(left + 34.0f * u), ty), ink, label, end - (left + 34.0f * u));
 }
 
-/* One row: an action, a check box or a radio disc. True when chosen. */
+/* A row's longer explanation: shown beside the dropdown, level with the row, while the row is
+   under the mouse or the cursor (ImGui moves it to the other side when there is no room). */
+void drop_tip(const char* tip, float row_top) {
+    if (tip == nullptr || tip[0] == '\0') {
+        return;
+    }
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x + roundf(4.0f * g_u), row_top),
+                            ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(10.0f * g_u), roundf(8.0f * g_u)));
+    if (ImGui::BeginTooltip()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+        ImGui::TextUnformatted(tip);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+    ImGui::PopStyleVar();
+}
+
+/* One row: an action, a check box or a radio disc. True when chosen. A check or a radio keeps
+   the dropdown open (the next step is one press away, as for the volumes); an action closes it. */
 bool drop_item(const char* label, const char* hint = nullptr, Mark mark = MARK_NONE, bool state = false,
-               bool enabled = true) {
+               bool enabled = true, const char* tip = nullptr) {
     ImGui::PushID(label);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = drop_row_w(label, hint, false);
+    ImGuiSelectableFlags flags =
+        ImGuiSelectableFlags_SpanAvailWidth | (ImGuiSelectableFlags)ImGuiSelectableFlags_SelectOnRelease;
+    if (mark != MARK_NONE) {
+        flags |= ImGuiSelectableFlags_NoAutoClosePopups;
+    }
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = flat_selectable(
-        "##item", ImVec2(w, 0.0f),
-        ImGuiSelectableFlags_SpanAvailWidth | (ImGuiSelectableFlags)ImGuiSelectableFlags_SelectOnRelease);
-    const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    const bool pressed = flat_selectable("##item", ImVec2(w, 0.0f), flags);
+    const bool hot = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemFocused();
     ImGui::EndDisabled();
     ImVec2 r0;
     ImVec2 r1;
     drop_row_rect(p, &r0, &r1);
     drop_row_draw(ImGui::GetWindowDrawList(), r0, r1, label, hint, mark, state, hot, enabled, false);
+    if (hot) {
+        drop_tip(tip, r0.y);
+    }
     ImGui::PopID();
     return pressed && enabled;
 }
 
-/* A grey line of text that is not a choice (a group's note). */
-void drop_note(const char* text) {
+/* A grey line of text that is not a choice (a group's note), with a figure at the right. */
+void drop_note(const char* text, const char* hint = nullptr, const char* tip = nullptr) {
+    ImGui::PushID(text);
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(ImVec2(drop_row_w(text, nullptr, false), ImGui::GetFontSize()));
+    ImGui::Dummy(ImVec2(drop_row_w(text, hint, false), ImGui::GetFontSize()));
+    const bool hot = tip != nullptr && ImGui::IsItemHovered();
     ImVec2 r0;
     ImVec2 r1;
     drop_row_rect(p, &r0, &r1);
-    drop_row_draw(ImGui::GetWindowDrawList(), r0, r1, text, nullptr, MARK_NONE, false, false, false, false);
+    drop_row_draw(ImGui::GetWindowDrawList(), r0, r1, text, hint, MARK_NONE, false, false, false, false);
+    if (hot) {
+        drop_tip(tip, r0.y);
+    }
+    ImGui::PopID();
 }
 
 /* A thin line between groups, 9 units tall. */
@@ -669,22 +741,25 @@ void push_drop_padding() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(3.0f * g_u), roundf(4.0f * g_u) + f * 0.5f));
 }
 
-/* Captures (--menu-capture) open a dropdown and its first sub-menu without the mouse. */
+/* Captures (--menu-capture) open a dropdown and a path of sub-menus in it without the mouse: the
+   bar's menu, then the labels of the sub-menus to open, one level each. */
 int g_force_menu = -1;
-bool g_force_sub = false;
+const char* g_force_path[4] = {};
+int g_force_depth = 0;  /* the sub-menu level being drawn (drop_sub_begin) */
 bool g_close_menus = false;
 
-/* A row that opens a sub-menu beside the dropdown. True while it is open: then drop_sub_end. */
-bool drop_sub_begin(const char* label) {
+/* A row that opens a sub-menu beside the dropdown, with its value (or a note) in grey before the
+   triangle. True while it is open: then drop_sub_end. */
+bool drop_sub_begin(const char* label, const char* hint = nullptr, const char* tip = nullptr) {
     ImGuiWindow* win = ImGui::GetCurrentWindow();
     ImDrawList* dl = win->DrawList;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImVec2 r0;
     ImVec2 r1;
     drop_row_rect(p, &r0, &r1);
-    if (g_force_sub) {
+    if (g_force_depth < 4 && g_force_path[g_force_depth] != nullptr && strcmp(g_force_path[g_force_depth], label) == 0) {
         ImGui::OpenPopup(label);
-        g_force_sub = false;
+        g_force_path[g_force_depth] = nullptr;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, k_clear);
     ImGui::PushStyleColor(ImGuiCol_Header, k_clear);
@@ -696,147 +771,24 @@ bool drop_sub_begin(const char* label) {
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(5);
     const bool hot = open || ImGui::IsItemHovered() || ImGui::IsItemFocused();
-    const float w = drop_row_w(label, nullptr, true);
+    const float w = drop_row_w(label, hint, true);
     if (win->DC.CursorMaxPos.x < p.x + w) {
         win->DC.CursorMaxPos.x = p.x + w;  /* the dropdown is wide enough for this row too */
     }
-    drop_row_draw(dl, r0, r1, label, nullptr, MARK_NONE, false, hot, true, true);
+    drop_row_draw(dl, r0, r1, label, hint, MARK_NONE, false, hot, true, true);
+    if (hot && !open) {
+        drop_tip(tip, r0.y);
+    }
+    if (open) {
+        ++g_force_depth;
+    }
     return open;
 }
 
 void drop_sub_end() {
     drop_shadow();
     ImGui::EndMenu();
-}
-
-const char* const k_filter_label[PICTURE_FILTER_COUNT] = {"Sharp", "Smooth", "Scanlines", "CRT"};
-
-void menu_view() {
-    if (drop_sub_begin("Window scale")) {
-        for (int s = 1; s <= SETTINGS_WINDOW_SCALE_MAX; ++s) {
-            char label[16];
-            char size[32];
-            snprintf(label, sizeof label, "%dx", s);
-            snprintf(size, sizeof size, "%d x %d", 256 * s, 224 * s);
-            if (drop_item(label, size, MARK_RADIO, g.edit.window_scale == s) && g.edit.window_scale != s) {
-                g.edit.window_scale = s;
-                changed("window_scale=%d", s);
-            }
-        }
-        drop_sub_end();
-    }
-    if (drop_sub_begin("Picture filter")) {
-        for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
-            if (drop_item(k_filter_label[i], nullptr, MARK_RADIO, g.edit.picture_filter == i)
-                && g.edit.picture_filter != i) {
-                g.edit.picture_filter = i;
-                changed("picture_filter=%s", present_filter_names[i]);
-            }
-        }
-        drop_sub_end();
-    }
-    if (drop_item("Fullscreen", "Alt+Enter", MARK_CHECK, g.edit.fullscreen)) {
-        g.edit.fullscreen = !g.edit.fullscreen;
-        changed("fullscreen=%s", g.edit.fullscreen ? "true" : "false");
-    }
-    drop_separator();
-    if (drop_item("Hide menu bar", "F10")) {
-        g.edit.show_menu = false;
-        changed("show_menu=false");
-    }
-    drop_separator();
-    if (drop_item("Video settings...")) {
-        open_panel(TAB_VIDEO);
-    }
-}
-
-void menu_game() {
-    if (drop_item("Pause game", "Esc resumes", MARK_CHECK, g.paused)) {
-        g.want_pause = g.paused ? 0 : 1;
-    }
-    if (drop_item("Secret bonuses on the bar", nullptr, MARK_CHECK, g.edit.bonus_helper)) {
-        g.edit.bonus_helper = !g.edit.bonus_helper;
-        changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
-    }
-    if (drop_item("How the secret bonuses work...")) {
-        open_panel(TAB_BONUS);
-    }
-    if (drop_item("Passwords...")) {
-        open_panel(TAB_PASSWORDS);
-    }
-    if (drop_item("Track records...")) {
-        open_panel(TAB_RECORDS);
-    }
-    drop_separator();
-    drop_note("Next start (saved now):");
-    if (drop_item("Smoother split race", nullptr, MARK_CHECK, g.edit.split_smooth)) {
-        g.edit.split_smooth = !g.edit.split_smooth;
-        changed("split_smooth=%s (next start)", g.edit.split_smooth ? "true" : "false");
-    }
-    if (drop_sub_begin("Race refreshes per step")) {
-        if (drop_item("2: no console slowdown", nullptr, MARK_RADIO, g.edit.race_refreshes == 2)
-            && g.edit.race_refreshes != 2) {
-            g.edit.race_refreshes = 2;
-            changed("race_refreshes=%d (next start)", 2);
-        }
-        if (drop_item("3: the console's heavy scenes", nullptr, MARK_RADIO, g.edit.race_refreshes == 3)
-            && g.edit.race_refreshes != 3) {
-            g.edit.race_refreshes = 3;
-            changed("race_refreshes=%d (next start)", 3);
-        }
-        drop_sub_end();
-    }
-    drop_separator();
-    if (drop_item("Game settings...")) {
-        open_panel(TAB_GAME);
-    }
-}
-
-void reset_keys() {
-    port_settings d;
-    settings_defaults(&d);
-    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        g.edit.keys[i] = d.keys[i];
-    }
-    changed("keys=defaults");
-}
-
-void reset_pad() {
-    port_settings d;
-    settings_defaults(&d);
-    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        g.edit.pad[i] = d.pad[i];
-    }
-    changed("pad=defaults");
-}
-
-void menu_controls() {
-    if (drop_item("Keyboard and controller...", "F1")) {
-        open_panel(TAB_CONTROLS);
-    }
-    drop_separator();
-    if (drop_item("Keyboard: back to the defaults")) {
-        reset_keys();
-    }
-    if (drop_item("Controller: back to the defaults")) {
-        reset_pad();
-    }
-}
-
-void menu_help() {
-    if (drop_item("Controls")) {
-        open_panel(TAB_CONTROLS);
-    }
-    if (drop_item("Secret bonuses")) {
-        open_panel(TAB_BONUS);
-    }
-    if (drop_item("The game's secret codes")) {
-        open_panel(TAB_CODES);
-    }
-    drop_separator();
-    if (drop_item("About")) {
-        open_panel(TAB_ABOUT);
-    }
+    --g_force_depth;
 }
 
 /* ---- the secret bonuses (bonus_helper.h) ---- */
@@ -986,20 +938,427 @@ float bonus_bar(const BonusStatus& b, BonusLook look, bool draw) {
     return w + bonus_line(b.car[1], "P2", two, draw);
 }
 
-/* The bar's menus, left to right. */
+/* ---- the dropdowns' contents: every setting of the menu is one of these rows ---- */
+
+const char* const k_filter_label[PICTURE_FILTER_COUNT] = {"Sharp", "Smooth", "Scanlines", "CRT"};
+const char* const k_filter_tip[PICTURE_FILTER_COUNT] = {
+    "The original: every pixel sharp.", "Soft, like a blurry screen.", "Dark lines between the picture's lines.",
+    "Lines, a phosphor mask and a faint glow. Scanlines and CRT look best at 3x or more."};
+const char* const k_renderer_label[RENDERER_SETTING_COUNT] = {"Auto", "GPU", "Classic"};
+const char* const k_units_label[SPEED_UNITS_COUNT] = {"Game's choice", "KPH both", "MPH both"};
+const char* const k_next_start = "next start";
+
+void reset_keys() {
+    port_settings d;
+    settings_defaults(&d);
+    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+        g.edit.keys[i] = d.keys[i];
+    }
+    changed("keys=defaults");
+}
+
+void reset_pad() {
+    port_settings d;
+    settings_defaults(&d);
+    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+        g.edit.pad[i] = d.pad[i];
+    }
+    changed("pad=defaults");
+}
+
+void menu_game() {
+    if (drop_item("Pause game", "Esc resumes", MARK_CHECK, g.paused)) {
+        g.want_pause = g.paused ? 0 : 1;
+    }
+    drop_separator();
+    /* Save states (savestate.h). Phase 2 (branch worktree-agent-aa8c3fd9481f8ab28, ten slots)
+       replaces these two rows with "Save to slot" and "Load from slot" sub-menus of radio rows
+       (savestate_current_slot / savestate_describe / savestate_request(what, slot)), F5 / F9
+       kept as their hints. */
+    const bool states = savestate_available();
+    if (drop_item("Save state", "F5", MARK_NONE, false, states,
+                  states ? "The game as it is now, in this session (one place)." : "Save states are not in this build.")) {
+        g.want_state = SAVESTATE_SAVE;
+    }
+    if (drop_item("Load state", "F9", MARK_NONE, false, states && savestate_have(),
+                  "Back to the state saved with F5.")) {
+        g.want_state = SAVESTATE_LOAD;
+    }
+    drop_separator();
+    if (drop_item("Quit", "Esc", MARK_NONE, false, true, "Esc quits when no menu is open and the game is not paused.")) {
+        SDL_Event quit{};
+        quit.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&quit);
+    }
+}
+
+void menu_video() {
+    char hint[32];
+    snprintf(hint, sizeof hint, "%dx", g.edit.window_scale);
+    if (drop_sub_begin("Window scale", hint)) {
+        for (int s = 1; s <= SETTINGS_WINDOW_SCALE_MAX; ++s) {
+            char label[16];
+            char size[32];
+            snprintf(label, sizeof label, "%dx", s);
+            snprintf(size, sizeof size, "%d x %d", 256 * s, 224 * s);
+            if (drop_item(label, size, MARK_RADIO, g.edit.window_scale == s) && g.edit.window_scale != s) {
+                g.edit.window_scale = s;
+                changed("window_scale=%d", s);
+            }
+        }
+        drop_sub_end();
+    }
+    if (drop_item("Fullscreen", "Alt+Enter", MARK_CHECK, g.edit.fullscreen)) {
+        g.edit.fullscreen = !g.edit.fullscreen;
+        changed("fullscreen=%s", g.edit.fullscreen ? "true" : "false");
+    }
+    if (drop_item("Menu bar", "F10", MARK_CHECK, g.edit.show_menu, true,
+                  "The bar above the picture. Hidden, F1 or the controller's Guide button still opens the menus.")) {
+        g.edit.show_menu = !g.edit.show_menu;
+        changed("show_menu=%s", g.edit.show_menu ? "true" : "false");
+    }
+    drop_separator();
+    if (drop_sub_begin("Picture filter", k_filter_label[g.edit.picture_filter])) {
+        for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
+            if (drop_item(k_filter_label[i], nullptr, MARK_RADIO, g.edit.picture_filter == i, true, k_filter_tip[i])
+                && g.edit.picture_filter != i) {
+                g.edit.picture_filter = i;
+                changed("picture_filter=%s", present_filter_names[i]);
+            }
+        }
+        drop_sub_end();
+    }
+    if (drop_item("CRT curvature", "GPU renderer", MARK_CHECK, g.edit.crt_curvature, true,
+                  "The CRT filter's glass bent like a tube (drawn by the GPU renderer only).")) {
+        g.edit.crt_curvature = !g.edit.crt_curvature;
+        changed("crt_curvature=%s", g.edit.crt_curvature ? "true" : "false");
+    }
+    if (g.edit.internal_scale <= 1) {
+        snprintf(hint, sizeof hint, "Original");
+    } else {
+        snprintf(hint, sizeof hint, "%dx", g.edit.internal_scale);
+    }
+    if (drop_sub_begin("Internal resolution", hint,
+                       "The race's road and the turning pictures (title, intro, ticker) drawn at more lines: smoother "
+                       "curves, road and edges; up to the window's own size.")) {
+        for (int s = 1; s <= 8; ++s) {
+            char label[16];
+            if (s == 1) {
+                snprintf(label, sizeof label, "Original");
+            } else {
+                snprintf(label, sizeof label, "%dx", s);
+            }
+            if (drop_item(label, s == 1 ? "224 lines" : nullptr, MARK_RADIO, g.edit.internal_scale == s)
+                && g.edit.internal_scale != s) {
+                g.edit.internal_scale = s;
+                changed("internal_scale=%d", s);
+            }
+        }
+        drop_sub_end();
+    }
+    char renderer_tip[160];
+    snprintf(renderer_tip, sizeof renderer_tip,
+             "GPU: the filters drawn by the graphics card; Classic: as before. Applies at the next start. "
+             "Drawing now: %s.", gpu_present_in_use());
+    if (drop_sub_begin("Renderer", k_renderer_label[g.edit.renderer], renderer_tip)) {
+        for (int i = 0; i < RENDERER_SETTING_COUNT; ++i) {
+            if (drop_item(k_renderer_label[i], k_next_start, MARK_RADIO, g.edit.renderer == i) && g.edit.renderer != i) {
+                g.edit.renderer = i;
+                changed("renderer=%s (next start)", gpu_present_renderer_names[i]);
+            }
+        }
+        drop_separator();
+        drop_note("Drawing now", gpu_present_in_use());
+        drop_sub_end();
+    }
+}
+
+/* A volume, 0 to 100 % in tens: radio rows. */
+void volume_menu(const char* label, const char* key, int* volume, const char* tip) {
+    char hint[16];
+    snprintf(hint, sizeof hint, "%d%%", *volume);
+    if (drop_sub_begin(label, hint, tip)) {
+        for (int v = 100; v >= 0; v -= 10) {
+            char row[16];
+            snprintf(row, sizeof row, "%d%%", v);
+            if (drop_item(row, v == 100 ? "the game's mix" : (v == 0 ? "off" : nullptr), MARK_RADIO, *volume == v)
+                && *volume != v) {
+                *volume = v;
+                changed("%s=%d", key, v);
+            }
+        }
+        drop_sub_end();
+    }
+}
+
+void menu_sound() {
+    volume_menu("Music", "music", &g.edit.music_volume, "The songs.");
+    volume_menu("Sound effects", "effects", &g.edit.effects_volume, "The effects, the race's engine included.");
+    drop_separator();
+    if (drop_item("Mute in the background", nullptr, MARK_CHECK, g.edit.mute_unfocused, true,
+                  "No sound while the window is not in front.")) {
+        g.edit.mute_unfocused = !g.edit.mute_unfocused;
+        changed("mute_unfocused=%s", g.edit.mute_unfocused ? "true" : "false");
+    }
+}
+
+void menu_race() {
+    if (drop_item("Secret bonuses on the bar", nullptr, MARK_CHECK, g.edit.bonus_helper, true,
+                  "In a race, what the hidden prizes stand at: green kept, red lost, yellow cross the line now.")) {
+        g.edit.bonus_helper = !g.edit.bonus_helper;
+        changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
+    }
+    if (drop_sub_begin("Speed units", k_units_label[g.edit.speed_units],
+                       "In the race, both players' speed in the same units. The game's choice: each player's own "
+                       "SPEED (the split race's second view stays MPH). Set from the next race.")) {
+        for (int i = 0; i < SPEED_UNITS_COUNT; ++i) {
+            if (drop_item(k_units_label[i], "next race", MARK_RADIO, g.edit.speed_units == i) && g.edit.speed_units != i) {
+                g.edit.speed_units = i;
+                changed("speed_units=%s", speed_units_names[i]);
+            }
+        }
+        drop_sub_end();
+    }
+    drop_separator();
+    drop_note("Pacing (saved now, used from the next start):");
+    if (drop_item("Smoother split race", k_next_start, MARK_CHECK, g.edit.split_smooth, true,
+                  "Each half of the split race redrawn about twice as often.")) {
+        g.edit.split_smooth = !g.edit.split_smooth;
+        changed("split_smooth=%s (next start)", g.edit.split_smooth ? "true" : "false");
+    }
+    if (drop_sub_begin("Race pacing", g.edit.race_refreshes == 3 ? "3 refreshes" : "2 refreshes")) {
+        if (drop_item("2 refreshes a step", k_next_start, MARK_RADIO, g.edit.race_refreshes == 2, true,
+                      "No console slowdown.")
+            && g.edit.race_refreshes != 2) {
+            g.edit.race_refreshes = 2;
+            changed("race_refreshes=%d (next start)", 2);
+        }
+        if (drop_item("3 refreshes a step", k_next_start, MARK_RADIO, g.edit.race_refreshes == 3, true,
+                      "The console's heavy scenes.")
+            && g.edit.race_refreshes != 3) {
+            g.edit.race_refreshes = 3;
+            changed("race_refreshes=%d (next start)", 3);
+        }
+        drop_sub_end();
+    }
+    if (drop_item("60 pictures a second", k_next_start, MARK_CHECK, g.edit.race_60, true,
+                  "Experimental. One-player races at 60 instead of 30; split races as Smoother. Not exact: by 20 "
+                  "seconds the car is about 0.6% behind the default pacing (3 refreshes: about 1%).")) {
+        g.edit.race_60 = !g.edit.race_60;
+        changed("race_60=%s (next start)", g.edit.race_60 ? "true" : "false");
+    }
+    const port_settings* now = settings_current();
+    char line[96];
+    snprintf(line, sizeof line, "%s split, %s", now->split_smooth ? "smoother" : "original",
+             now->race_60 ? "60 a second" : (now->race_refreshes == 3 ? "3 refreshes" : "2 refreshes"));
+    drop_note("In effect now", line,
+              "These change the game's pacing, so they wait for the next start: this session and its replay stay "
+              "as they began.");
+}
+
+/* What each of the game's secret codes does (game_codes.h), short and in full. */
+void code_text(const game_code& c, char* hint, size_t hn, char* tip, size_t tn) {
+    switch (c.kind) {
+        case GAME_CODE_STAR:
+            snprintf(hint, hn, "star: system %d", c.system <= 1 ? 1 : c.system);
+            if (c.system <= 1) {
+                snprintf(tip, tn, "A star: the championship starts at system 1 (no race skipped).");
+            } else {
+                snprintf(tip, tn, "A star: the championship starts at system %d; %s credits for each race skipped.",
+                         c.system, credits(bonus_helper_skip_value()));
+            }
+            break;
+        case GAME_CODE_CREDITS:
+            snprintf(hint, hn, "the ending's credits");
+            snprintf(tip, tn, "Shows the ending's credits.");
+            break;
+        case GAME_CODE_NO_FAIL:
+            snprintf(hint, hn, "never fail");
+            snprintf(tip, tn, "Failing to qualify never ends the championship.");
+            break;
+        case GAME_CODE_PARTS:
+            snprintf(hint, hn, "more shop parts");
+            snprintf(tip, tn, "A new championship starts with four more shop parts at level 1.");
+            break;
+        case GAME_CODE_TRACK_SELECT:
+            snprintf(hint, hn, "track select");
+            snprintf(tip, tn, "In a race, Select opens the game's own track select.");
+            break;
+        case GAME_CODE_RELAX:
+            snprintf(hint, hn, "mosaic, music");
+            snprintf(tip, tn, "A mosaic on the screen, then the menu's music.");
+            break;
+        default:
+            snprintf(hint, hn, "?");
+            snprintf(tip, tn, "(not known)");
+            break;
+    }
+}
+
+void menu_extras() {
+    /* the secret bonuses (bonus_helper.h): the rules and the amounts, and this race's state */
+    if (drop_sub_begin("Secret bonuses", nullptr,
+                       "After every race the game pays the place prize, then each of these still held, whatever the "
+                       "place. Read from the game's code; the amounts come from your cartridge.")) {
+        BonusStatus b;
+        if (bonus_helper_read(&b)) {
+            for (int p = 0; p < b.players; ++p) {
+                const BonusCar& c = b.car[p];
+                char label[48];
+                char tip[96];
+                snprintf(label, sizeof label, "This race, player %d", p + 1);
+                snprintf(tip, sizeof tip, "%u laps left, %u nitros left.", (unsigned)bonus_helper_laps_left(&c),
+                         (unsigned)c.nitro_left);
+                drop_note(label, credits(bonus_total(c)), tip);
+            }
+            drop_separator();
+        }
+        for (const BonusTag& t : k_tags) {
+            drop_note(t.name, credits(bonus_helper_value(t.bit)), t.rule);
+        }
+        drop_note("(unused)", credits(bonus_helper_value(BONUS_UNUSED)),
+                  "In the game's prize table, but nothing in the game ever awards it.");
+        drop_separator();
+        char prizes[96];
+        snprintf(prizes, sizeof prizes, "%s / %s / %s", credits(bonus_helper_place_prize(0)),
+                 credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
+        drop_note("Place prizes", prizes, "1st, 2nd and 3rd.");
+        char star[320];
+        snprintf(star, sizeof star,
+                 "A star's name on the PASSWORD screen takes you straight to that star's system. When the "
+                 "championship then starts, both players get %s credits for each race skipped (every track before it "
+                 "on the difficulty's list): the farther the star, the more money. Extras > Codes lists them.",
+                 credits(bonus_helper_skip_value()));
+        drop_note("Star codes", credits(bonus_helper_skip_value()), star);
+        drop_sub_end();
+    }
+    /* the game's own codes (game_codes.h), read from the cartridge once; a click copies one */
+    if (drop_sub_begin("Codes", nullptr,
+                       "The game's own secret codes. Type one on its PASSWORD screen (in the game's main menu), as "
+                       "on the console. The list is read from your cartridge; what each does, from the game's code.")) {
+        static game_code codes[32];
+        static int count = -1;
+        if (count < 0) {
+            count = game_codes_read(codes, 32);
+        }
+        for (int i = 0; i < count; ++i) {
+            char hint[48];
+            char tip[160];
+            code_text(codes[i], hint, sizeof hint, tip, sizeof tip);
+            char full[200];
+            snprintf(full, sizeof full, "%s Click to copy it.", tip);
+            if (drop_item(codes[i].text, hint, MARK_NONE, false, true, full)) {
+                if (SDL_SetClipboardText(codes[i].text)) {
+                    note("code %s copied", codes[i].text);
+                }
+            }
+        }
+        if (count == 0) {
+            drop_note("No codes found in this cartridge.");
+        }
+        drop_sub_end();
+    }
+    /* the passwords the game showed (password_vault.h): a click copies one */
+    if (drop_sub_begin("Passwords", nullptr,
+                       "Every password the game shows (at the end of each system), newest first; also in "
+                       "passwords.txt next to the program. Click one to copy it; type it on the game's PASSWORD "
+                       "screen to continue from there.")) {
+        const int n = password_vault_count();
+        for (int i = 0; i < n; ++i) {
+            const vault_entry* e = password_vault_entry(i);
+            char tip[220];
+            snprintf(tip, sizeof tip, "%s, %s, %s, %s. Click to copy it.", e->when, e->where, e->money, e->difficulty);
+            char id[48];
+            snprintf(id, sizeof id, "%s##pw%d", e->password, i);
+            if (drop_item(id, e->where, MARK_NONE, false, true, tip)) {
+                if (SDL_SetClipboardText(e->password)) {
+                    note("password copied");
+                }
+            }
+        }
+        if (n == 0) {
+            drop_note("No password yet", nullptr, "The game shows one when a system's races are done.");
+        }
+        drop_sub_end();
+    }
+    if (drop_item("Track records...", nullptr, MARK_NONE, false, true,
+                  "Player 1's best lap and race on each track, by the race clock the game shows.")) {
+        open_dialog(DIALOG_RECORDS);
+    }
+    drop_separator();
+    /* the game's own switches and money (cheats.h): this session only */
+    if (drop_sub_begin("Cheats", nullptr,
+                       "The game's own switches (the ones its secret codes set) and money. They last for this "
+                       "session only. A debug report notes them; a replay of a session that used them will not "
+                       "match.")) {
+        if (drop_item("Track select", "this session", MARK_CHECK, g.cheat_track_select, true,
+                      "In a race, Select opens the game's own track select (its INFODATA code).")) {
+            g.cheat_track_select = !g.cheat_track_select;
+            note("cheat track_select=%s", g.cheat_track_select ? "on" : "off");
+        }
+        if (drop_item("Never fail to qualify", "this session", MARK_CHECK, g.cheat_never_fail, true,
+                      "Outside the first five, the championship still goes on.")) {
+            g.cheat_never_fail = !g.cheat_never_fail;
+            note("cheat never_fail=%s", g.cheat_never_fail ? "on" : "off");
+        }
+        drop_separator();
+        if (drop_item("Add 100,000 credits", "both players", MARK_NONE, false, true,
+                      "Now, as the game keeps money: at most 99,999,999.")) {
+            g.want_money += 100000u;
+        }
+        drop_sub_end();
+    }
+}
+
+void menu_controls() {
+    if (drop_item("Keyboard and controllers...", nullptr, MARK_NONE, false, true,
+                  "Each SNES button's key and controller button.")) {
+        open_dialog(DIALOG_CONTROLS);
+    }
+    drop_separator();
+    if (drop_item("Keyboard: back to the defaults")) {
+        reset_keys();
+    }
+    if (drop_item("Controller: back to the defaults")) {
+        reset_pad();
+    }
+}
+
+void menu_help() {
+    drop_note("Keys", nullptr);
+    drop_note("Open the menus", "F1, Guide");
+    drop_note("Show or hide the bar", "F10");
+    drop_note("Fullscreen", "Alt+Enter");
+    drop_note("Save / load a state", "F5 / F9");
+    drop_note("Mark a moment (report)", "F12");
+    drop_note("Close, resume, quit", "Esc");
+    drop_separator();
+    if (drop_item("About Top Gear 3000 Recompiled...")) {
+        open_dialog(DIALOG_ABOUT);
+    }
+}
+
+/* The bar's menus, left to right (the reference's order of things: the program, the picture,
+   the sound, then the game's own, and Help last). */
 struct BarMenu {
     const char* label;
     void (*body)();
 };
-const BarMenu k_bar_menus[] = {
-    {"View", menu_view}, {"Game", menu_game}, {"Controls", menu_controls}, {"Help", menu_help}};
+const BarMenu k_bar_menus[] = {{"Game", menu_game},   {"Video", menu_video},       {"Sound", menu_sound},
+                               {"Race", menu_race},   {"Extras", menu_extras},     {"Controls", menu_controls},
+                               {"Help", menu_help}};
 const int k_bar_menu_count = (int)(sizeof k_bar_menus / sizeof k_bar_menus[0]);
 
 /* One of the bar's labels, its box from *x: 12 units each side of the label, the whole bar's
    height; filled blue while its dropdown is open, grey under the mouse. */
+float g_bar_pad = 12.0f;   /* this frame: each side of a bar label (12 units, less when the window is narrow) */
+float g_bar_scale = 1.0f;  /* this frame: the labels' size (smaller only when even that does not fit) */
+
 void bar_menu(int i, float* x) {
     const BarMenu& m = k_bar_menus[i];
-    const float s = roundf(12.0f * g_u);
+    const float s = g_bar_pad;
+    const float body_f = ImGui::GetFontSize();
+    ImGui::PushFont(nullptr, roundf(body_f * g_bar_scale));
     const float f = ImGui::GetFontSize();
     const ImVec2 wp = ImGui::GetWindowPos();
     const float bar_h = ImGui::GetWindowHeight();
@@ -1023,14 +1382,16 @@ void bar_menu(int i, float* x) {
     const bool open = ImGui::BeginMenu(id);
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(5);
+    ImGui::PopFont();
     const bool hovered = !open && ImGui::IsItemHovered();
     if (open || hovered) {
         dl->AddRectFilled(ImVec2(x0, wp.y), ImVec2(x1, wp.y + bar_h - 1.0f), col(open ? k_accent : k_bar_hover));
     }
-    dl->AddText(ImVec2(x0 + s, wp.y + roundf((bar_h - f) * 0.5f)), col(open ? k_white : k_text), m.label);
+    dl->AddText(ImGui::GetFont(), f, ImVec2(x0 + s, wp.y + roundf((bar_h - f) * 0.5f)), col(open ? k_white : k_text),
+                m.label);
     *x = x1;
     if (open) {
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, drop_row_h() - f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, drop_row_h() - body_f));
         m.body();
         ImGui::PopStyleVar();
         drop_shadow();
@@ -1049,8 +1410,27 @@ void draw_bar() {
     const float bar_w = ImGui::GetWindowWidth();
     const float bar_h = ImGui::GetWindowHeight();
     const float f = ImGui::GetFontSize();
-    const float s = roundf(12.0f * g_u);
+    float s = roundf(12.0f * g_u);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    /* a narrow window (1x): the labels' boxes narrower, then the labels smaller, never cut */
+    {
+        float labels = 0.0f;
+        for (int i = 0; i < k_bar_menu_count; ++i) {
+            labels += ImGui::CalcTextSize(k_bar_menus[i].label).x;
+        }
+        const float n2 = 2.0f * (float)k_bar_menu_count;
+        g_bar_pad = s;
+        g_bar_scale = 1.0f;
+        if (labels + n2 * s > bar_w) {
+            const float least = roundf(4.0f * g_u);
+            g_bar_pad = floorf((bar_w - labels) / n2);
+            if (g_bar_pad < least) {
+                g_bar_pad = least;
+                g_bar_scale = (bar_w - n2 * least) / labels;
+                g_bar_scale = floorf(g_bar_scale * 20.0f) / 20.0f;
+            }
+        }
+    }
     float x = wp.x;
     for (int i = 0; i < k_bar_menu_count; ++i) {
         bar_menu(i, &x);
@@ -1112,124 +1492,19 @@ void draw_bar() {
     ImGui::EndMainMenuBar();
 }
 
-/* ---- the settings panel: a framed box over the game, the sections down its left, the open
-   one's rows beside them ----
+/* ---- the dialogs: only what cannot be a dropdown's row (the controls' table, the records'
+   table, About), each a framed box over the dimmed game in the look of the reference's save menu:
+   a thin blue frame on translucent navy, the title in gold, the keys in grey along the bottom and
+   Close in blue. The font follows the window's height (13 units); a page longer than the box
+   scrolls and fades at the edge that has more. ---- */
 
-   Every setting is one full-width row: its name, a grey line under it, its value at the right (a
-   check box for On / Off, else the value between two small triangles). The row under the cursor
-   is filled in blue; a click or Enter / A steps the value forward, Left / Right step it either
-   way. The font follows the window's height (13 units); a line that does not fit ends in "..."
-   (its whole text on hover), so nothing runs past an edge. A narrow window shows the sections as
-   a list first and one section at a time (Back returns). */
-
-float g_pf = 13.0f;  /* the panel's font size, this frame (13 of its units) */
+float g_pf = 13.0f;  /* the dialog's font size, this frame (13 of its units) */
 
 float pu() {
     return g_pf / 13.0f;
 }
 
-/* `text` at `pos`, cut to `max_w` with "..." when it is wider; true when cut. */
-bool text_fit(ImDrawList* dl, ImVec2 pos, ImU32 colour, const char* text, float max_w) {
-    if (max_w <= 0.0f) {
-        return true;
-    }
-    if (ImGui::CalcTextSize(text).x <= max_w) {
-        dl->AddText(pos, colour, text);
-        return false;
-    }
-    const float dots = ImGui::CalcTextSize("...").x;
-    char buf[256];
-    size_t n = strlen(text);
-    if (n > sizeof buf - 4) {
-        n = sizeof buf - 4;
-    }
-    while (n > 0) {
-        memcpy(buf, text, n);
-        buf[n] = '\0';
-        if (ImGui::CalcTextSize(buf).x + dots <= max_w) {
-            break;
-        }
-        --n;
-    }
-    memcpy(buf + n, "...", 4);
-    dl->AddText(pos, colour, buf);
-    return true;
-}
-
-/* The row's box; *focused while it has the cursor (the mouse moves the cursor too). */
-bool row_box(const char* id, float h, bool* focused) {
-    const float w = ImGui::GetContentRegionAvail().x;
-    const bool clicked = flat_selectable(id, ImVec2(w, h));
-    *focused = ImGui::IsItemFocused() || ImGui::IsItemHovered();
-    if (ImGui::IsItemFocused()) {
-        ImGui::SetItemDefaultFocus();
-    }
-    return clicked;
-}
-
-bool key_left() {
-    return ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft);
-}
-bool key_right() {
-    return ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
-}
-
-/* A setting: returns -1 or +1 when the player steps it, 0 otherwise. */
-int setting_row(const char* id, const char* label, const char* desc, const char* value) {
-    const float f = g_pf;
-    const float u = pu();
-    const bool has_desc = desc != nullptr && desc[0] != '\0';
-    const float pad = roundf(12.0f * u);
-    const float w = ImGui::GetContentRegionAvail().x;
-    /* On / Off is a check box; any other value sits between two small triangles */
-    const bool check = strcmp(value, "On") == 0 || strcmp(value, "Off") == 0;
-    const float arrow_w = roundf(4.0f * u);
-    const float gap = roundf(8.0f * u);
-    const float value_w = check ? roundf(14.0f * u) : ImGui::CalcTextSize(value).x + 2.0f * (arrow_w + gap);
-    const float text_w = w - pad * 2.0f - value_w - roundf(16.0f * u);
-    /* the line under the name wraps (beside the value): the row grows to hold it */
-    const float desc_h = has_desc ? ImGui::CalcTextSize(desc, nullptr, false, text_w).y : 0.0f;
-    const float h = has_desc ? roundf(7.0f * u) + f + roundf(3.0f * u) + desc_h + roundf(7.0f * u) : roundf(26.0f * u);
-    ImGui::PushID(id);
-    const ImVec2 a = ImGui::GetCursorScreenPos();
-    bool focused = false;
-    int step = row_box("##row", h, &focused) ? 1 : 0;
-    const bool keyboard = ImGui::IsItemFocused();
-    if (keyboard && key_left()) {
-        step = -1;
-    } else if (keyboard && key_right()) {
-        step = 1;
-    }
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (focused) {
-        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(k_row));
-    }
-    const float ty = has_desc ? a.y + roundf(7.0f * u) : a.y + roundf((h - f) * 0.5f);
-    const float mid = ty + roundf(f * 0.5f);
-    /* the value, at the right */
-    const float vx = a.x + w - pad - value_w;
-    if (check) {
-        draw_check(dl, vx, mid, value[1] == 'n', u);
-    } else {
-        const ImU32 arrows = col(focused ? k_white : k_text_muted);
-        draw_arrow(dl, vx, mid, -1, arrows, u);
-        dl->AddText(ImVec2(vx + arrow_w + gap, ty), col(focused ? k_white : k_text), value);
-        draw_arrow(dl, a.x + w - pad - arrow_w, mid, 1, arrows, u);
-    }
-    /* the name and its line, never under the value */
-    const bool cut = text_fit(dl, ImVec2(a.x + pad, ty), col(focused ? k_white : k_text), label, text_w);
-    if (has_desc) {
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(a.x + pad, ty + f + roundf(3.0f * u)),
-                    col(focused ? rgb(208, 218, 242) : k_text_muted), desc, nullptr, text_w);
-    }
-    if (cut && ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", label);
-    }
-    ImGui::PopID();
-    return step;
-}
-
-/* A line to read (no value): its name at the left, a figure at the right, a line under it. */
+/* A line to read: its name at the left, a figure at the right, a line under it. */
 void info_row(const char* label, ImVec4 label_colour, const char* figure, const char* desc) {
     const float f = g_pf;
     const float u = pu();
@@ -1288,108 +1563,6 @@ void heading(const char* title) {
     ImGui::Dummy(ImVec2(w, f + roundf(3.0f * u)));
 }
 
-/* Step `v` by `d` through 0 .. n-1, wrapping. */
-int wrap_step(int v, int d, int n) { return ((v + d) % n + n) % n; }
-
-void page_video() {
-    char value[64];
-    heading("Window");
-    snprintf(value, sizeof value, "%dx  (%d x %d)", g.edit.window_scale, 256 * g.edit.window_scale,
-             224 * g.edit.window_scale);
-    if (const int d = setting_row("scale", "Window size", "The game's picture, a whole number of times", value)) {
-        const int s = 1 + wrap_step(g.edit.window_scale - 1, d, SETTINGS_WINDOW_SCALE_MAX);
-        g.edit.window_scale = s;
-        changed("window_scale=%d", s);
-    }
-    if (setting_row("fs", "Fullscreen", "Also Alt+Enter", g.edit.fullscreen ? "On" : "Off")) {
-        g.edit.fullscreen = !g.edit.fullscreen;
-        changed("fullscreen=%s", g.edit.fullscreen ? "true" : "false");
-    }
-    if (setting_row("bar", "Menu bar", "Above the picture; F10 hides and shows it", g.edit.show_menu ? "Shown" : "Hidden")) {
-        g.edit.show_menu = !g.edit.show_menu;
-        changed("show_menu=%s", g.edit.show_menu ? "true" : "false");
-    }
-    heading("Picture");
-    static const char* const k_filter_desc[PICTURE_FILTER_COUNT] = {
-        "The original: every pixel sharp", "Soft, like a blurry screen", "Dark lines between the picture's lines",
-        "Lines, a phosphor mask and a faint glow"};
-    if (const int d = setting_row("filter", "Filter", k_filter_desc[g.edit.picture_filter],
-                                  k_filter_label[g.edit.picture_filter])) {
-        g.edit.picture_filter = wrap_step(g.edit.picture_filter, d, PICTURE_FILTER_COUNT);
-        changed("picture_filter=%s", present_filter_names[g.edit.picture_filter]);
-    }
-    if (setting_row("curve", "CRT curvature", "The CRT filter's glass bent like a tube (GPU renderer)",
-                    g.edit.crt_curvature ? "On" : "Off")) {
-        g.edit.crt_curvature = !g.edit.crt_curvature;
-        changed("crt_curvature=%s", g.edit.crt_curvature ? "true" : "false");
-    }
-    static const char* const k_renderer_label[RENDERER_SETTING_COUNT] = {"Auto", "GPU", "Classic"};
-    char renderer_desc[160];
-    snprintf(renderer_desc, sizeof renderer_desc,
-             "GPU: the filters drawn by the graphics card; Classic: as before. Next start. Now: %s",
-             gpu_present_in_use());
-    if (const int d = setting_row("renderer", "Renderer", renderer_desc, k_renderer_label[g.edit.renderer])) {
-        g.edit.renderer = wrap_step(g.edit.renderer, d, RENDERER_SETTING_COUNT);
-        changed("renderer=%s (next start)", gpu_present_renderer_names[g.edit.renderer]);
-    }
-    snprintf(value, sizeof value, g.edit.internal_scale <= 1 ? "Original" : "%dx", g.edit.internal_scale);
-    if (const int d = setting_row("iscale", "Internal resolution",
-                                  "The race's road and the turning pictures (title, intro, ticker) drawn at more lines: "
-                                  "smoother curves, road and edges; up to the "
-                                  "window's own size", value)) {
-        g.edit.internal_scale = 1 + wrap_step(g.edit.internal_scale - 1, d, 8);
-        changed("internal_scale=%d", g.edit.internal_scale);
-    }
-    para("Scanlines and CRT look best at 3x or more. Everything here applies at once and is saved to tg3000.ini.");
-}
-
-void page_game() {
-    heading("Now");
-    if (setting_row("pause", "Game", "Paused from the menu, or running behind it", g.paused ? "Paused" : "Running")) {
-        g.want_pause = g.paused ? 0 : 1;
-    }
-    if (setting_row("bonus", "Secret bonuses on the bar", "In a race, what the hidden prizes stand at",
-                    g.edit.bonus_helper ? "On" : "Off")) {
-        g.edit.bonus_helper = !g.edit.bonus_helper;
-        changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
-    }
-    static const char* const k_units_label[SPEED_UNITS_COUNT] = {"Game's choice", "KPH both", "MPH both"};
-    if (const int d = setting_row("units", "Speed units",
-                                  "In the race, both players' speed in the same units. The game's choice: each "
-                                  "player's own SPEED (the split race's second view stays MPH). Set from the next race",
-                                  k_units_label[g.edit.speed_units])) {
-        g.edit.speed_units = wrap_step(g.edit.speed_units, d, SPEED_UNITS_COUNT);
-        changed("speed_units=%s", speed_units_names[g.edit.speed_units]);
-    }
-    heading("Next start");
-    if (setting_row("ss", "Split race", "Smoother: each half redrawn about twice as often",
-                    g.edit.split_smooth ? "Smoother" : "Original")) {
-        g.edit.split_smooth = !g.edit.split_smooth;
-        changed("split_smooth=%s (next start)", g.edit.split_smooth ? "true" : "false");
-    }
-    if (setting_row("rr", "Race pacing", "2: no console slowdown; 3: the console's heavy scenes",
-                    g.edit.race_refreshes == 3 ? "3 refreshes" : "2 refreshes")) {
-        g.edit.race_refreshes = g.edit.race_refreshes == 3 ? 2 : 3;
-        changed("race_refreshes=%d (next start)", g.edit.race_refreshes);
-    }
-    if (setting_row("r60", "60 pictures a second (experimental)",
-                    "One-player races at 60 instead of 30; split races as Smoother. Not exact: by 20 seconds "
-                    "the car is about 0.6% behind the default pacing (3 refreshes: about 1%)",
-                    g.edit.race_60 ? "On" : "Off")) {
-        g.edit.race_60 = !g.edit.race_60;
-        changed("race_60=%s (next start)", g.edit.race_60 ? "true" : "false");
-    }
-    const port_settings* now = settings_current();
-    char line[320];
-    snprintf(line, sizeof line,
-             "These change the game's pacing, so they wait for the next start (this session and its "
-             "replay stay as they began). In effect now: split race %s, %s.",
-             now->split_smooth ? "smoother" : "original",
-             now->race_60 ? "60 pictures a second" : (now->race_refreshes == 3 ? "3 refreshes per race step"
-                                                                               : "2 refreshes per race step"));
-    para(line);
-}
-
 /* One cell of the controls' grid: a grey box with a thin edge, blue under the cursor, gold while
    it waits for a press. */
 bool bind_cell(const char* id, const char* text, bool waiting, float w, float h) {
@@ -1413,7 +1586,7 @@ bool bind_cell(const char* id, const char* text, bool waiting, float w, float h)
     return clicked;
 }
 
-void page_controls() {
+void dialog_controls() {
     const float f = g_pf;
     const float w = ImGui::GetContentRegionAvail().x;
     const float pad = f * 0.75f;
@@ -1433,20 +1606,18 @@ void page_controls() {
         para("Click a key or a button (or Enter / A on it), then press the new one. Applied at once. The left "
              "stick is always the d-pad too.");
     }
-    /* the grid's head */
     {
         const ImVec2 a = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddText(ImVec2(a.x + pad, a.y), ImGui::GetColorU32(k_heading), "SNES");
-        dl->AddText(ImVec2(a.x + pad + name_w + gap, a.y), ImGui::GetColorU32(k_heading), "Keyboard");
-        dl->AddText(ImVec2(a.x + pad + name_w + gap * 2.0f + cell_w, a.y), ImGui::GetColorU32(k_heading), "Controller");
+        dl->AddText(ImVec2(a.x + pad, a.y), col(k_heading), "SNES");
+        dl->AddText(ImVec2(a.x + pad + name_w + gap, a.y), col(k_heading), "Keyboard");
+        dl->AddText(ImVec2(a.x + pad + name_w + gap * 2.0f + cell_w, a.y), col(k_heading), "Controller");
         ImGui::Dummy(ImVec2(w, f * 1.4f));
     }
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         ImGui::PushID(i);
         const ImVec2 a = ImGui::GetCursorScreenPos();
-        ImGui::GetWindowDrawList()->AddText(ImVec2(a.x + pad, a.y + (h - f) * 0.5f), ImGui::GetColorU32(k_text),
-                                            k_button_label[i]);
+        ImGui::GetWindowDrawList()->AddText(ImVec2(a.x + pad, a.y + (h - f) * 0.5f), col(k_text), k_button_label[i]);
         ImGui::SetCursorScreenPos(ImVec2(a.x + pad + name_w + gap, a.y));
         const bool waiting_key = g.capture == CAPTURE_KEY && g.capture_button == i;
         if (bind_cell("##key", waiting_key ? "press a key..." : key_name(g.edit.keys[i]), waiting_key, cell_w, h)) {
@@ -1464,38 +1635,9 @@ void page_controls() {
         ImGui::Dummy(ImVec2(0.0f, f * 0.15f));
         ImGui::PopID();
     }
-    heading("Back to the defaults");
-    if (setting_row("rk", "Keyboard", "Every key as it was", "Reset")) {
-        reset_keys();
-    }
-    if (setting_row("rp", "Controller", "Every button as it was", "Reset")) {
-        reset_pad();
-    }
 }
 
-void page_sound() {
-    char value[32];
-    heading("Volume");
-    snprintf(value, sizeof value, "%d%%", g.edit.music_volume);
-    if (const int d = setting_row("music", "Music", "The songs", value)) {
-        g.edit.music_volume = 10 * wrap_step(g.edit.music_volume / 10, d, 11);
-        changed("music=%d", g.edit.music_volume);
-    }
-    snprintf(value, sizeof value, "%d%%", g.edit.effects_volume);
-    if (const int d = setting_row("effects", "Sound effects", "The effects, the race's engine included", value)) {
-        g.edit.effects_volume = 10 * wrap_step(g.edit.effects_volume / 10, d, 11);
-        changed("effects=%d", g.edit.effects_volume);
-    }
-    heading("Window");
-    if (setting_row("mute", "Mute in the background", "No sound while the window is not in front",
-                    g.edit.mute_unfocused ? "On" : "Off")) {
-        g.edit.mute_unfocused = !g.edit.mute_unfocused;
-        changed("mute_unfocused=%s", g.edit.mute_unfocused ? "true" : "false");
-    }
-    para("Applied at once and saved to tg3000.ini. 100% is the game's own mix.");
-}
-
-void page_records() {
+void dialog_records() {
     char line[160];
     char a[24];
     char b[24];
@@ -1552,135 +1694,10 @@ void page_records() {
              "game's own clock.");
     }
     para("Player 1's times, by the race clock the game shows. Kept in records.txt next to the program, one table "
-         "for each pacing (the Game section's race pacing and the split race).");
+         "for each pacing (Race > Race pacing and the split race).");
 }
 
-void page_passwords() {
-    para("Every password the game shows (at the end of each system) is kept here, newest first, and in "
-         "passwords.txt next to the program. Click one to copy it; type it on the game's PASSWORD screen to "
-         "continue from there.");
-    const int n = password_vault_count();
-    for (int i = 0; i < n; ++i) {
-        const vault_entry* e = password_vault_entry(i);
-        char id[16];
-        char line[200];
-        snprintf(id, sizeof id, "pw%d", i);
-        snprintf(line, sizeof line, "%s   %s   %s   %s", e->when, e->where, e->money, e->difficulty);
-        if (setting_row(id, e->password, line, "Copy")) {
-            if (SDL_SetClipboardText(e->password)) {
-                snprintf(g.status, sizeof g.status, "password copied");
-            }
-        }
-    }
-    if (n == 0) {
-        para("No password yet: the game shows one when a system's races are done.", k_text);
-    }
-}
-
-void page_bonus() {
-    if (setting_row("show", "Show them on the bar", "In a race: green kept, red lost, yellow cross the line now",
-                    g.edit.bonus_helper ? "On" : "Off")) {
-        g.edit.bonus_helper = !g.edit.bonus_helper;
-        changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
-    }
-    BonusStatus b;
-    if (bonus_helper_read(&b)) {
-        heading("This race");
-        for (int p = 0; p < b.players; ++p) {
-            const BonusCar& c = b.car[p];
-            char label[48];
-            char line[128];
-            snprintf(label, sizeof label, "Player %d", p + 1);
-            snprintf(line, sizeof line, "%u laps left, %u nitros left", (unsigned)bonus_helper_laps_left(&c),
-                     (unsigned)c.nitro_left);
-            info_row(label, k_text, credits(bonus_total(c)), line);
-        }
-    }
-    heading("After every race");
-    para("The game pays the place prize, then each of these still held, whatever the place. Read from the "
-         "game's code; the amounts come from your cartridge.");
-    for (const BonusTag& t : k_tags) {
-        info_row(t.name, k_green, credits(bonus_helper_value(t.bit)), t.rule);
-    }
-    info_row("(unused)", k_text_muted, credits(bonus_helper_value(BONUS_UNUSED)),
-             "In the game's prize table, but nothing in the game ever awards it.");
-    char prizes[128];
-    snprintf(prizes, sizeof prizes, "1st %s, 2nd %s, 3rd %s", credits(bonus_helper_place_prize(0)),
-             credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
-    info_row("Place prizes", k_text, nullptr, prizes);
-    heading("Star codes");
-    char star[320];
-    snprintf(star, sizeof star,
-             "A star's name on the PASSWORD screen takes you straight to that star's system. When the "
-             "championship then starts, both players get %s credits for each race skipped (every track before "
-             "it on the difficulty's list): the farther the star, the more money. The Codes section lists them.",
-             credits(bonus_helper_skip_value()));
-    para(star);
-}
-
-void page_codes() {
-    static game_code codes[32];
-    static int count = -1;
-    if (count < 0) {
-        count = game_codes_read(codes, 32);  /* from the cartridge, once */
-    }
-    para("The game's own secret codes. Type one on its PASSWORD screen (in the game's main menu), as on the "
-         "console. The list is read from your cartridge; what each does, from the game's code.");
-    char what[256];
-    for (int i = 0; i < count; ++i) {
-        const game_code& c = codes[i];
-        switch (c.kind) {
-            case GAME_CODE_STAR:
-                if (c.system <= 1) {
-                    snprintf(what, sizeof what, "A star: the championship starts at system 1 (no race skipped).");
-                } else {
-                    snprintf(what, sizeof what,
-                             "A star: the championship starts at system %d; %s credits for each race skipped.",
-                             c.system, credits(bonus_helper_skip_value()));
-                }
-                break;
-            case GAME_CODE_CREDITS: snprintf(what, sizeof what, "Shows the ending's credits."); break;
-            case GAME_CODE_NO_FAIL:
-                snprintf(what, sizeof what, "Failing to qualify never ends the championship.");
-                break;
-            case GAME_CODE_PARTS:
-                snprintf(what, sizeof what, "A new championship starts with four more shop parts at level 1.");
-                break;
-            case GAME_CODE_TRACK_SELECT:
-                snprintf(what, sizeof what, "In a race, Select opens the game's own track select.");
-                break;
-            case GAME_CODE_RELAX: snprintf(what, sizeof what, "A mosaic on the screen, then the menu's music."); break;
-            default: snprintf(what, sizeof what, "(not known)"); break;
-        }
-        info_row(c.text, k_yellow, nullptr, what);
-    }
-    if (count == 0) {
-        para("No codes found in this cartridge.");
-    }
-}
-
-void page_cheats() {
-    para("The game's own switches (the ones its secret codes set) and money. They last for this session "
-         "only. A debug report notes them; a replay of a session that used them will not match.");
-    heading("The game's switches");
-    if (setting_row("ts", "Track select", "In a race, Select opens the game's own track select (its INFODATA code)",
-                    g.cheat_track_select ? "On" : "Off")) {
-        g.cheat_track_select = !g.cheat_track_select;
-        note("cheat track_select=%s", g.cheat_track_select ? "on" : "off");
-    }
-    if (setting_row("nf", "Never fail to qualify", "Outside the first five, the championship still goes on",
-                    g.cheat_never_fail ? "On" : "Off")) {
-        g.cheat_never_fail = !g.cheat_never_fail;
-        note("cheat never_fail=%s", g.cheat_never_fail ? "on" : "off");
-    }
-    heading("Money");
-    if (setting_row("money", "Add 100,000 credits", "To both players, now (as the game keeps money: at most 99,999,999)",
-                    "Add")) {
-        g.want_money += 100000u;
-    }
-}
-
-void page_about() {
+void dialog_about() {
     heading("Top Gear 3000 Recompiled");
     para("A native PC port of the SNES game Top Gear 3000. Not an emulator: the game's logic is the readable C "
          "of the tg3000-decomp project, and the picture and the sound are drawn and played natively. No SNES "
@@ -1697,53 +1714,16 @@ void page_about() {
     info_row(version, k_text_muted, nullptr, nullptr);
 }
 
-void draw_page(int t) {
-    switch (t) {
-        case TAB_VIDEO: page_video(); break;
-        case TAB_GAME: page_game(); break;
-        case TAB_SOUND: page_sound(); break;
-        case TAB_CONTROLS: page_controls(); break;
-        case TAB_BONUS: page_bonus(); break;
-        case TAB_RECORDS: page_records(); break;
-        case TAB_PASSWORDS: page_passwords(); break;
-        case TAB_CODES: page_codes(); break;
-        case TAB_CHEATS: page_cheats(); break;
-        default: page_about(); break;
+const char* dialog_title(int d) {
+    switch (d) {
+        case DIALOG_CONTROLS: return "Keyboard and controllers";
+        case DIALOG_RECORDS: return "Track records";
+        default: return "About";
     }
 }
 
-/* The sections' list: a row of 26 units each (down to 17 when they would not all fit), the open
-   one filled in blue. Returns the one clicked, or -1. */
-int draw_sections(bool mark_open) {
-    const float u = pu();
-    const float f = g_pf;
-    int clicked = -1;
-    float h = floorf((ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y * TAB_COUNT) / TAB_COUNT);
-    h = h > roundf(26.0f * u) ? roundf(26.0f * u) : (h < roundf(f * 1.3f) ? roundf(f * 1.3f) : h);
-    for (int t = 0; t < TAB_COUNT; ++t) {
-        ImGui::PushID(t);
-        const ImVec2 a = ImGui::GetCursorScreenPos();
-        const float w = ImGui::GetContentRegionAvail().x;
-        const bool open = mark_open && t == g.tab;
-        if (flat_selectable("##section", ImVec2(w, h))) {
-            clicked = t;
-        }
-        const bool hot = ImGui::IsItemHovered() || (!mark_open && ImGui::IsItemFocused());
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (open || hot) {
-            dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(open || !mark_open ? k_row : k_row_hover));
-        }
-        text_fit(dl, ImVec2(a.x + roundf(12.0f * u), a.y + roundf((h - f) * 0.5f)),
-                 col(open || (hot && !mark_open) ? k_white : k_text), k_tab_label[t], w - roundf(16.0f * u));
-        if (!mark_open) {
-            draw_arrow(dl, a.x + w - roundf(16.0f * u), a.y + roundf(h * 0.5f), 1, col(k_text_muted), u);
-        }
-        ImGui::PopID();
-    }
-    return clicked;
-}
-
-void draw_panel(float top) {
+/* The dialog shown: a framed box centred over the dimmed area below the bar. */
+void draw_dialog(float top) {
     const ImGuiIO& io = ImGui::GetIO();
     const float area_h = io.DisplaySize.y - top;
     /* the font follows the window's height: 13 units, a unit being the area's height / 440
@@ -1756,11 +1736,10 @@ void draw_panel(float top) {
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, top), io.DisplaySize, k_dim);
 
     const float margin = roundf(8.0f * u);
-    float w = roundf(600.0f * u);
+    float w = roundf((g.dialog == DIALOG_CONTROLS ? 520.0f : 480.0f) * u);
     float h = roundf(31.0f * f);
     w = w > io.DisplaySize.x - margin * 2.0f ? io.DisplaySize.x - margin * 2.0f : w;
     h = h > area_h - margin * 2.0f ? area_h - margin * 2.0f : h;
-    const bool wide = w >= f * 30.0f;
     const float border = roundf(u) < 1.0f ? 1.0f : roundf(u);
     ImGui::SetNextWindowPos(ImVec2(roundf(io.DisplaySize.x * 0.5f), roundf(top + area_h * 0.5f)), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
@@ -1776,10 +1755,9 @@ void draw_panel(float top) {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, roundf(7.0f * u));
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
                                    | ImGuiWindowFlags_NoSavedSettings;
-    if (ImGui::Begin("##tg3000_panel", nullptr, flags)) {
+    if (ImGui::Begin("##tg3000_dialog", nullptr, flags)) {
         const ImGuiStyle& st = ImGui::GetStyle();
         ImDrawList* wdl = ImGui::GetWindowDrawList();
         const ImVec2 wp = ImGui::GetWindowPos();
@@ -1790,63 +1768,17 @@ void draw_panel(float top) {
             const float sw = ImGui::CalcTextSize(sub).x;
             const float right = wp.x + w - st.WindowPadding.x;
             wdl->AddText(ImVec2(right - sw, a.y), col(g.paused ? k_title : k_text_muted), sub);
-            text_fit(wdl, a, col(k_title), "Top Gear 3000 Recompiled", right - sw - roundf(16.0f * u) - a.x);
+            text_fit(wdl, a, col(k_title), dialog_title(g.dialog), right - sw - roundf(16.0f * u) - a.x);
             ImGui::Dummy(ImVec2(0.0f, f + roundf(5.0f * u)));
         }
-
-        /* L1 / R1 or Ctrl+PgUp / PgDn: the previous or next section */
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1) || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageUp))) {
-            g.tab = wrap_step(g.tab, -1, TAB_COUNT);
-            g.in_section = true;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1) || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageDown))) {
-            g.tab = wrap_step(g.tab, 1, TAB_COUNT);
-            g.in_section = true;
-        }
-        if (g.tab_request >= 0) {
-            g.tab = g.tab_request;
-            g.tab_request = -1;
-            g.in_section = true;
-        }
-
         const float footer_h = ImGui::GetFrameHeight() + roundf(8.0f * u);
         const float body_h = ImGui::GetContentRegionAvail().y - footer_h;
-        if (wide) {
-            const float rail_w = roundf(7.5f * f);
-            ImGui::BeginChild("##sections", ImVec2(rail_w, body_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs);
-            const int t = draw_sections(true);
-            if (t >= 0) {
-                g.tab = t;
-            }
-            ImGui::EndChild();
-            /* a thin line between the sections and the page */
-            const ImVec2 r = ImGui::GetItemRectMax();
-            const float lx = roundf(r.x + roundf(6.0f * u));
-            wdl->AddRectFilled(ImVec2(lx, ImGui::GetItemRectMin().y), ImVec2(lx + 1.0f, r.y), col(k_frame, 0.45f));
-            ImGui::SameLine(0.0f, roundf(13.0f * u));
-        }
-        /* flattened: the arrows and the d-pad go from row to row, not to the page as a whole */
+        /* flattened: the arrows and the d-pad go from cell to cell */
         ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_NavFlattened);
-        if (wide || g.in_section) {
-            if (!wide) {
-                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(8.0f * u), roundf(2.0f * u)));
-                if (choice("< Back", false)) {
-                    g.in_section = false;
-                }
-                ImGui::PopStyleVar();
-                ImGui::SameLine();
-            }
-            ImGui::PushFont(nullptr, roundf(f * 1.15f));
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + roundf(12.0f * u));
-            ImGui::TextUnformatted(k_tab_label[g.tab]);
-            ImGui::PopFont();
-            draw_page(g.tab);
-        } else {
-            const int t = draw_sections(false);
-            if (t >= 0) {
-                g.tab = t;
-                g.in_section = true;
-            }
+        switch (g.dialog) {
+            case DIALOG_CONTROLS: dialog_controls(); break;
+            case DIALOG_RECORDS: dialog_records(); break;
+            default: dialog_about(); break;
         }
         {
             /* a page that scrolls fades out at the edge that has more beyond it */
@@ -1867,13 +1799,12 @@ void draw_panel(float top) {
         }
         ImGui::EndChild();
 
-        /* the footer: the keys in grey (as many as fit), or the last save; Back to game in blue */
+        /* the footer: the keys in grey (as many as fit), or the last save; Close in blue */
         ImGui::Dummy(ImVec2(0.0f, roundf(5.0f * u)));
-        const char* close_label = "Back to game";
+        const char* close_label = "Close";
         const float cw = ImGui::CalcTextSize(close_label).x + st.FramePadding.x * 2.0f;
         const float room = ImGui::GetContentRegionAvail().x - cw - st.ItemSpacing.x;
-        static const char* const k_hints[] = {"Arrows / d-pad move   Left Right change   L1 R1 sections   Esc back",
-                                              "Arrows move   Left Right change   Esc back", "Esc back"};
+        static const char* const k_hints[] = {"Arrows / d-pad move   Enter / A choose   Esc close", "Esc close"};
         const char* text = g.status[0] != '\0' ? g.status : nullptr;
         ImGui::AlignTextToFramePadding();
         if (text != nullptr && ImGui::CalcTextSize(text).x <= room) {
@@ -1896,16 +1827,31 @@ void draw_panel(float top) {
         ImGui::SameLine();
         ImGui::SetCursorPosX(w - st.WindowPadding.x - cw);
         if (choice(close_label, true, ImVec2(cw, 0.0f))) {
-            g.panel = false;
+            g.dialog = DIALOG_NONE;
         }
     }
     ImGui::End();
-    ImGui::PopStyleVar(11);
+    ImGui::PopStyleVar(10);
     ImGui::PopStyleColor(2);
     ImGui::PopFont();
-    if (!g.panel) {
+    if (g.dialog == DIALOG_NONE) {
         end_capture();
     }
+}
+
+/* F1, the controller's Guide, or Back + Start: the bar's first dropdown opens with the keyboard
+   and the controller on it (the bar drawn over the picture for it while hidden); again, or with
+   a dropdown or a dialog open, everything closes. */
+void toggle_menus() {
+    if (g.popup_open || g.dialog != DIALOG_NONE || g_force_menu >= 0) {
+        g_close_menus = true;
+        g_force_menu = -1;
+        close_dialog();
+        return;
+    }
+    g_force_menu = 0;
+    g.peek = !g.bar;
+    g.peek_age = 0;
 }
 
 }  // namespace
@@ -1983,11 +1929,7 @@ extern "C" bool overlay_event(const SDL_Event* e) {
             g.edit.show_menu = !g.edit.show_menu;
             changed("show_menu=%s (F10)", g.edit.show_menu ? "true" : "false");
         } else if (e->key.key == SDLK_F1) {
-            if (g.panel) {
-                close_panel();
-            } else {
-                open_panel(-1);
-            }
+            toggle_menus();
         } else {
             g.edit.fullscreen = !g.edit.fullscreen;
             changed("fullscreen=%s (Alt+Enter)", g.edit.fullscreen ? "true" : "false");
@@ -1997,6 +1939,18 @@ extern "C" bool overlay_event(const SDL_Event* e) {
     }
     if (e->type == SDL_EVENT_GAMEPAD_BUTTON_UP && e->gbutton.button == g.pad_release_wait) {
         g.pad_release_wait = -1;
+    }
+    /* the controller opens the menus too: Guide alone, or Back (Select) and Start together */
+    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && g.capture == CAPTURE_NONE) {
+        const Uint8 b = e->gbutton.button;
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(e->gbutton.which);
+        const bool chord = pad != nullptr
+                           && ((b == SDL_GAMEPAD_BUTTON_BACK && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START))
+                               || (b == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)));
+        if (b == SDL_GAMEPAD_BUTTON_GUIDE || chord) {
+            toggle_menus();
+            return true;
+        }
     }
     if (e->type == SDL_EVENT_GAMEPAD_ADDED || e->type == SDL_EVENT_GAMEPAD_REMOVED) {
         ImGui_ImplSDL3_ProcessEvent(e);  /* the backend's own list of controllers */
@@ -2019,8 +1973,8 @@ extern "C" bool overlay_event(const SDL_Event* e) {
         if (!e->key.repeat) {
             if (g.popup_open) {
                 ImGui_ImplSDL3_ProcessEvent(e);  /* ImGui closes the dropdown */
-            } else if (g.panel) {
-                close_panel();
+            } else if (g.dialog != DIALOG_NONE) {
+                close_dialog();
             } else if (g.paused) {
                 set_pause(false);
             }
@@ -2041,6 +1995,10 @@ extern "C" void overlay_sync(void) {
     if (g.want_pause >= 0) {
         set_pause(g.want_pause == 1);
         g.want_pause = -1;
+    }
+    if (g.want_state != SAVESTATE_NONE) {
+        savestate_request(g.want_state);  /* taken at the next save point, as F5 / F9 */
+        g.want_state = SAVESTATE_NONE;
     }
     /* cheats: between two refreshes, the game waiting */
     cheats_apply(g.cheat_track_select, g.cheat_never_fail);
@@ -2094,7 +2052,7 @@ extern "C" void overlay_sync(void) {
         mixer_set_volumes((float)now->music_volume / 100.0f, (float)now->effects_volume / 100.0f);
         mixer_set_device_gain(now->mute_unfocused && !g.focused ? 0.0f : 1.0f);
     }
-    const bool engaged = g.popup_open || g.panel || g.paused || g.capture != CAPTURE_NONE;
+    const bool engaged = g.popup_open || g.dialog != DIALOG_NONE || g.paused || g.capture != CAPTURE_NONE;
     if (g.engaged && !engaged) {
         /* the game has the keyboard again: ImGui forgets what it saw held */
         ImGuiIO& io = ImGui::GetIO();
@@ -2155,6 +2113,41 @@ extern "C" void overlay_capture_start(const char* dir, unsigned long frame) {
     g_capture_start = frame;
 }
 
+/* The captures' steps after the bar: each dropdown, each of its sub-menus (opened by path), then
+   each dialog; `downs` moves the cursor down first (the row it stands on shows lit). */
+struct CaptureStep {
+    int menu;              /* the bar's menu, or -1 for a dialog */
+    const char* path[2];   /* the sub-menus to open in it */
+    int dialog;            /* DIALOG_* when menu is -1 */
+    int downs;
+    const char* name;
+};
+const CaptureStep k_capture_steps[] = {
+    {0, {}, 0, 0, "menu_game"},
+    {1, {}, 0, 0, "menu_video"},
+    {1, {"Window scale"}, 0, 0, "menu_video_scale"},
+    {1, {"Picture filter"}, 0, 0, "menu_video_filter"},
+    {1, {"Internal resolution"}, 0, 0, "menu_video_internal"},
+    {1, {"Renderer"}, 0, 0, "menu_video_renderer"},
+    {2, {}, 0, 0, "menu_sound"},
+    {2, {"Music"}, 0, 0, "menu_sound_music"},
+    {2, {"Sound effects"}, 0, 0, "menu_sound_effects"},
+    {3, {}, 0, 2, "menu_race"},
+    {3, {"Speed units"}, 0, 0, "menu_race_units"},
+    {3, {"Race pacing"}, 0, 0, "menu_race_pacing"},
+    {4, {}, 0, 0, "menu_extras"},
+    {4, {"Secret bonuses"}, 0, 0, "menu_extras_bonuses"},
+    {4, {"Codes"}, 0, 0, "menu_extras_codes"},
+    {4, {"Passwords"}, 0, 0, "menu_extras_passwords"},
+    {4, {"Cheats"}, 0, 0, "menu_extras_cheats"},
+    {5, {}, 0, 0, "menu_controls"},
+    {6, {}, 0, 0, "menu_help"},
+    {-1, {}, DIALOG_CONTROLS, 2, "dialog_controls"},
+    {-1, {}, DIALOG_RECORDS, 0, "dialog_records"},
+    {-1, {}, DIALOG_ABOUT, 0, "dialog_about"},
+};
+const int k_capture_step_count = (int)(sizeof k_capture_steps / sizeof k_capture_steps[0]);
+
 extern "C" void overlay_capture_tick(unsigned long frame) {
     if (!g.ready || g_capture_dir == nullptr || frame < g_capture_start) {
         return;
@@ -2165,52 +2158,41 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
     }
     if (k == 0) {
         capture_save("bar");
-        open_panel(0);
         return;
     }
-    /* every section, six refreshes apart; in odd ones the cursor is moved down twice first (the
-       row it stands on shows lit) */
-    const unsigned long t = (k - 1) / 6;
-    if (t >= (unsigned long)TAB_COUNT) {
-        /* then each dropdown of the bar, View's first sub-menu open too, four refreshes apart
-           (a dropdown measures itself the refresh it opens and shows the next); the cursor moved
-           down twice in the second one; and last the bar with the game paused */
-        const unsigned long m = k - 1 - 6 * (unsigned long)TAB_COUNT;
-        if (m == 0) {
-            close_panel();
-            g_force_menu = 0;
-            g_force_sub = true;
-        } else if (m % 4 == 0 && m / 4 <= (unsigned long)k_bar_menu_count) {
-            const int i = (int)(m / 4) - 1;
-            char name[48];
-            snprintf(name, sizeof name, "menu%d_%s", i, k_bar_menus[i].label);
-            capture_save(name);
-            if (i + 1 < k_bar_menu_count) {
-                g_force_menu = i + 1;
-                g_capture_downs = i + 1 == 1 ? 2 : 0;
-            } else {
-                g_close_menus = true;
-                g.want_pause = 1;
-                g_capture_paused = 3;  /* overlay_frame saves it: no refresh runs while paused */
-            }
-        }
-        return;
-    }
+    /* six refreshes a step: closed and opened at the first (a dropdown measures itself the
+       refresh it opens and shows the next, one more for each sub-menu), saved at the last */
+    const int i = (int)((k - 1) / 6);
     const unsigned long step = (k - 1) % 6;
-    if (step == 0 && (t % 2) == 1) {
-        g_capture_downs = 2;
-    } else if (step == 5) {  /* the section opened six refreshes ago is drawn now */
-        char name[48];
-        snprintf(name, sizeof name, "tab%d_%s", (int)t, k_tab_label[t]);
-        capture_save(name);
-        if (t + 1 < (unsigned long)TAB_COUNT) {
-            open_panel((int)t + 1);
+    if (i >= k_capture_step_count) {
+        if (i == k_capture_step_count && step == 0) {
+            g_close_menus = true;
+            close_dialog();
+            g.want_pause = 1;
+            g_capture_paused = 3;  /* overlay_frame saves it: no refresh runs while paused */
         }
+        return;
+    }
+    const CaptureStep& c = k_capture_steps[i];
+    if (step == 0) {
+        g_close_menus = true;
+        close_dialog();
+        if (c.menu >= 0) {
+            g_force_menu = c.menu;
+            g_force_path[0] = c.path[0];
+            g_force_path[1] = c.path[1];
+        } else {
+            open_dialog(c.dialog);
+        }
+    } else if (step == 1) {
+        g_capture_downs = c.downs;
+    } else if (step == 5) {
+        capture_save(c.name);
     }
 }
 
 extern "C" void overlay_frame(void) {
-    if (!g.ready || (!g.bar && !g.engaged && !g.panel)) {
+    if (!g.ready || (!g.bar && !g.engaged && !g.peek && g.dialog == DIALOG_NONE && g_force_menu < 0)) {
         g.popup_open = false;
         return;
     }
@@ -2241,17 +2223,24 @@ extern "C" void overlay_frame(void) {
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     if (g_close_menus) {
-        ImGui::ClosePopupToLevel(0, true);  /* the captures' last dropdown */
+        if (ImGui::GetCurrentContext()->OpenPopupStack.Size > 0) {
+            ImGui::ClosePopupToLevel(0, true);  /* F1 again, or the captures' next step */
+        }
         g_close_menus = false;
     }
     const float top = g.bar ? bar_height_for(k) : 0.0f;
-    if (g.bar) {
+    g_force_depth = 0;
+    if (g.bar || g.peek || g_force_menu >= 0) {
         draw_bar();
     }
-    if (g.panel) {
-        draw_panel(top);
+    if (g.dialog != DIALOG_NONE) {
+        draw_dialog(top);
     }
     g.popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    /* a bar shown only for a dropdown (F1 while hidden) goes again with the dropdown */
+    if (g.peek && ++g.peek_age > 3 && !g.popup_open && g_force_menu < 0) {
+        g.peek = false;
+    }
     ImGui::Render();
 
     float sx = 1.0f;
