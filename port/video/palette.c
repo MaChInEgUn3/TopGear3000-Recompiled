@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "port.h"
+#include "rom_release.h"
 #include "tg3000.h"
 
 /* The port keeps the screen's 256 colours as the game sets them; this is the one table the chip
@@ -65,14 +66,24 @@ void palette_load(uint8_t index, uint32_t src, uint32_t size) {
         return;
     }
 
+    /* The catalogue's USA places; on another release the source is the release's place (the
+       decomp's tg3000_rom), the colours are read from it (rom_release_key). */
+    enum { N = sizeof(g_palette_catalogue) / sizeof(g_palette_catalogue[0]) };
+    uint32_t keys[N];
+    for (size_t i = 0; i < N; ++i) keys[i] = g_palette_catalogue[i].rom_bus;
+    const uint32_t key = rom_release_key(src, keys, N);
     palette_source src_id = PAL_SRC_UNSET;
-    for (size_t i = 0; i < sizeof(g_palette_catalogue) / sizeof(g_palette_catalogue[0]); ++i) {
-        if (g_palette_catalogue[i].rom_bus == src && g_palette_catalogue[i].size == size) {
+    for (size_t i = 0; i < N; ++i) {
+        if (g_palette_catalogue[i].rom_bus == key && g_palette_catalogue[i].size == size) {
             src_id = g_palette_catalogue[i].id;
             break;
         }
     }
-    if (src_id == PAL_SRC_UNSET) {
+    if (src_id == PAL_SRC_UNSET && g_rom_pieces != NULL) {
+        /* another release's own colours (the European boot screen's $85:D4E1, eu-1): kept, with
+           no source the port's screens know (that screen is not drawn natively) */
+        rom_release_note("a colour block the USA ROM has not (the screen that loads it is not drawn)");
+    } else if (src_id == PAL_SRC_UNSET) {
         char msg[96];
         snprintf(msg, sizeof(msg), "unknown palette block $%02X:%04X at colour %u",
                  (unsigned)((src >> 16) & 0xFFu), (unsigned)(src & 0xFFFFu), (unsigned)index);

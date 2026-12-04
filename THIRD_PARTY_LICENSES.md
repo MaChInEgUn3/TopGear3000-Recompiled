@@ -12,6 +12,9 @@ font; their licences travel with every release package, in its `licenses/` folde
 
 The game's logic is the C of the tg3000-decomp project (GPL-3.0-or-later), built into the program.
 
+The program's icon (`port/res/`) is the project's own original art, made for it with an image
+model (no picture, logo or car from the game), under the program's licence.
+
 No game data is included: the program reads your own copy of the Top Gear 3000 cartridge (USA).
 Top Gear 3000 is (c) 1994 Kemco / Gremlin Graphics; this is an unofficial fan project, not
 affiliated with or endorsed by them or Nintendo.

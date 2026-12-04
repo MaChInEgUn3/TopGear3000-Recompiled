@@ -328,12 +328,12 @@ static void draw_objects(const uint8_t* oam, int y0, int y1,
 }
 
 bool ticker_screen_active(void) {
-    return rd16(0x0008u) == 0xB97Bu && port_split_active() && assets_ticker_loaded()
+    return port_nmi_hook() == 0xB97Bu && port_split_active() && assets_ticker_loaded()
         && g_has_view;
 }
 
 void ticker_screen_note_nmi(void) {
-    if (rd16(0x0008u) != 0xB97Bu || !assets_ticker_loaded()) {
+    if (port_nmi_hook() != 0xB97Bu || !assets_ticker_loaded()) {
         g_has_view = false;
         return;
     }

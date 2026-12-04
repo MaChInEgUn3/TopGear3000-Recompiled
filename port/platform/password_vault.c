@@ -137,7 +137,8 @@ static bool read_shown(char* out, size_t n) {
     }
     char alphabet[33];
     for (int i = 0; i < 32; ++i) {
-        alphabet[i] = (char)bus_rd8(0x8ABC5Fu + (uint32_t)i);
+        /* where the decomp's password code reads it (tg3000_rom($8A:BC5F), then indexed) */
+        alphabet[i] = (char)bus_rd8(tg3000_rom(0x8ABC5Fu) + (uint32_t)i);
     }
     alphabet[32] = '\0';
     char spaced[48];

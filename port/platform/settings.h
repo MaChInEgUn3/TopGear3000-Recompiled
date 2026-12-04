@@ -61,6 +61,7 @@ typedef struct {
     bool fullscreen;     /* [game] fullscreen */
     bool show_menu;      /* [game] show_menu: the in-game menu's bar above the picture (overlay.cpp) */
     bool bonus_helper;   /* [game] bonus_helper: the secret bonuses' state on the bar in a race */
+    bool bonus_b_mod;    /* [game] bonus_b_mod: a MOD, not the original game: bonus B paid for a jump or warp at the line (bonus_mod.h) */
     char rom_path[512];  /* [game] rom: the cartridge file the player chose at the first start */
     int internal_scale;  /* [game] internal_scale: 1 (the original) to 8, the race's road and the Mode 7 screens drawn at more lines */
     int picture_filter;  /* [game] picture_filter: present_filter.h's PICTURE_* (sharp, smooth, scanlines, crt) */

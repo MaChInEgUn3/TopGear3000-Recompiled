@@ -65,8 +65,9 @@ static float g_peak PORT_UNSAVED;          /* the loudest sample before the clam
 static uint32_t g_clipped PORT_UNSAVED;    /* samples the clamp cut */
 static uint64_t g_frame_hash;              /* the last frame's output (mixer_frame_hash) */
 static double g_frame_carry;
-static float g_music_gain = 1.0f;    /* the player's volumes (1: as the game plays it) */
-static float g_effects_gain = 1.0f;
+/* the player's volumes (1: as the game plays it): settings, a load leaves them (PORT_UNSAVED) */
+static float g_music_gain PORT_UNSAVED = 1.0f;
+static float g_effects_gain PORT_UNSAVED = 1.0f;
 
 /* The echo's delay line (stereo, interleaved), its length in output samples and gains. */
 static float g_echo_line[2 * ECHO_MAX_SAMPLES];

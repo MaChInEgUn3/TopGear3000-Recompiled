@@ -638,7 +638,7 @@ static void apply_half_brightness(uint32_t* fb, int y_start, int y_end, uint8_t 
 }
 
 bool champ_screen_active(void) {
-    return rd16(0x0008u) == 0xB97Bu && port_split_active() && assets_champ_loaded();
+    return port_nmi_hook() == 0xB97Bu && port_split_active() && assets_champ_loaded();
 }
 
 void champ_screen_draw(uint32_t* fb) {

@@ -42,6 +42,7 @@
 
 extern "C" {
 #include "bonus_helper.h"
+#include "bonus_mod.h"
 #include "cheats.h"
 #include "game_codes.h"
 #include "gpu_present.h"
@@ -51,6 +52,7 @@ extern "C" {
 #include "port.h"
 #include "savestate.h"
 #include "present_filter.h"
+#include "savestate.h"
 #include "settings.h"
 #include "speed_units.h"
 #include "track_records.h"
@@ -249,10 +251,14 @@ struct State {
     bool peek = false;        /* the bar drawn for a dropdown while it is hidden (F1, Guide) */
     int peek_age = 0;         /* refreshes since the peek began */
     int want_state = 0;       /* SAVESTATE_SAVE / _LOAD from the Game menu, given at overlay_sync */
+    int want_state_slot = -1; /* its slot (-1: the current one) */
     /* cheats (cheats.h): this session only, applied by overlay_sync */
     bool cheat_track_select = false;
     bool cheat_never_fail = false;
     uint32_t want_money = 0;
+    /* the notice on the picture (overlay_toast): its text and when it was given */
+    char toast[96] = {};
+    Uint64 toast_ms = 0;
     /* queued by overlay_frame, applied by overlay_sync */
     int want_pause = -1;  /* -1: no change; 0: resume; 1: pause */
     /* Alt+Enter's key: the SNES buttons it is bound to are hidden from the game until released */
@@ -772,11 +778,19 @@ const BonusTag k_tags[] = {
                                 "does not cost it)."},
     {BONUS_NO_OBJECT, "OBJECTS", "O", "Never hit an object beside the track."},
     {BONUS_ON_ROAD, "ROAD", "R", "Never leave the road."},
+    /* bonus B: a MOD, shown only while it is on (bonus_mod.h) */
+    {BONUS_UNUSED, "JUMP/WARP", "B", "Mod (not in the original game): cross the last lap's line with a JUMP or a "
+                                     "WARP active."},
 };
+
+/* Bonus B's tag only while the mod is on. */
+bool tag_shown(const BonusTag& t) {
+    return t.bit != BONUS_UNUSED || bonus_mod_on();
+}
 
 BonusState bonus_state(const BonusCar& c, int bit) {
     const bool set = (c.bits >> bit) & 1;
-    if (bit != BONUS_NITRO) {
+    if (bit != BONUS_NITRO && bit != BONUS_UNUSED) {
         return set ? BS_KEPT : BS_LOST;
     }
     if (set) {
@@ -785,7 +799,8 @@ BonusState bonus_state(const BonusCar& c, int bit) {
     if (c.finished || bonus_helper_laps_left(&c) == 0) {
         return BS_LOST;
     }
-    return c.nitro_timer != 0 && bonus_helper_laps_left(&c) == 1 ? BS_ARMED : BS_PENDING;
+    const bool armed = bit == BONUS_NITRO ? c.nitro_timer != 0 : (c.jump || c.warp);
+    return armed && bonus_helper_laps_left(&c) == 1 ? BS_ARMED : BS_PENDING;
 }
 
 ImVec4 bonus_colour(BonusState st) {
@@ -799,10 +814,14 @@ ImVec4 bonus_colour(BonusState st) {
 
 const char* bonus_state_text(BonusState st, int bit) {
     switch (st) {
-        case BS_KEPT: return bit == BONUS_NITRO ? "won" : "still yours";
+        case BS_KEPT: return bit == BONUS_NITRO || bit == BONUS_UNUSED ? "won" : "still yours";
         case BS_LOST: return "lost for this race";
-        case BS_ARMED: return "nitro burning on the last lap: cross the line now";
-        default: return "not yet: needs a nitro burning at the finish";
+        case BS_ARMED:
+            return bit == BONUS_UNUSED ? "a jump or a warp on the last lap: cross the line now"
+                                       : "nitro burning on the last lap: cross the line now";
+        default:
+            return bit == BONUS_UNUSED ? "not yet: needs a jump or a warp active at the finish"
+                                       : "not yet: needs a nitro burning at the finish";
     }
 }
 
@@ -810,7 +829,7 @@ const char* bonus_state_text(BonusState st, int bit) {
 uint32_t bonus_total(const BonusCar& c) {
     uint32_t v = 0;
     for (const BonusTag& t : k_tags) {
-        if (bonus_state(c, t.bit) == BS_KEPT) {
+        if (tag_shown(t) && bonus_state(c, t.bit) == BS_KEPT) {
             v += bonus_helper_value(t.bit);
         }
     }
@@ -854,6 +873,9 @@ float bonus_line(const BonusCar& c, const char* who, BonusLook look, bool draw) 
     }
     if (look != BONUS_TOTALS) {
         for (const BonusTag& t : k_tags) {
+            if (!tag_shown(t)) {
+                continue;
+            }
             piece(look == BONUS_LETTERS ? t.letter : t.name, bonus_colour(bonus_state(c, t.bit)));
             if (draw) {
                 bonus_tooltip(c, t);
@@ -914,18 +936,65 @@ void menu_game() {
         g.want_pause = g.paused ? 0 : 1;
     }
     drop_separator();
-    /* Save states (savestate.h). Phase 2 (branch worktree-agent-aa8c3fd9481f8ab28, ten slots)
-       replaces these two rows with "Save to slot" and "Load from slot" sub-menus of radio rows
-       (savestate_current_slot / savestate_describe / savestate_request(what, slot)), F5 / F9
-       kept as their hints. */
+    /* save states (savestate.h): ten slots in memory, this session only */
     const bool states = savestate_available();
-    if (drop_item("Save state", "F5", MARK_NONE, false, states,
-                  states ? "The game as it is now, in this session (one place)." : "Save states are not in this build.")) {
+    const int cur = states ? savestate_current_slot() : 0;
+    char hint[32];
+    char what[64];
+    snprintf(hint, sizeof hint, "slot %d   F5", cur + 1);
+    if (drop_item("Save state", hint, MARK_NONE, false, states,
+                  states ? "The game as it is now, to the current slot (this session only; closing the game loses it)."
+                         : "Save states are not in this build.")) {
         g.want_state = SAVESTATE_SAVE;
+        g.want_state_slot = -1;
     }
-    if (drop_item("Load state", "F9", MARK_NONE, false, states && savestate_have(),
-                  "Back to the state saved with F5.")) {
+    snprintf(hint, sizeof hint, "slot %d   F9", cur + 1);
+    if (states) {
+        savestate_describe(cur, what, sizeof what);
+    } else {
+        what[0] = '\0';
+    }
+    if (drop_item("Load state", hint, MARK_NONE, false, states && savestate_have(cur), what)) {
         g.want_state = SAVESTATE_LOAD;
+        g.want_state_slot = -1;
+    }
+    if (states) {
+        snprintf(hint, sizeof hint, "%d   F6 / F7", cur + 1);
+        if (drop_sub_begin("Current slot", hint, "F5 saves to it and F9 loads it; F6 / F7 also change it.")) {
+            for (int i = 0; i < savestate_slot_count(); ++i) {
+                char label[16];
+                snprintf(label, sizeof label, "Slot %d", i + 1);
+                savestate_describe(i, what, sizeof what);
+                if (drop_item(label, what, MARK_RADIO, i == cur)) {
+                    savestate_set_current_slot(i);
+                }
+            }
+            drop_sub_end();
+        }
+        if (drop_sub_begin("Save to slot")) {
+            for (int i = 0; i < savestate_slot_count(); ++i) {
+                char label[16];
+                snprintf(label, sizeof label, "Slot %d", i + 1);
+                savestate_describe(i, what, sizeof what);
+                if (drop_item(label, what)) {
+                    g.want_state = SAVESTATE_SAVE;
+                    g.want_state_slot = i;
+                }
+            }
+            drop_sub_end();
+        }
+        if (drop_sub_begin("Load from slot")) {
+            for (int i = 0; i < savestate_slot_count(); ++i) {
+                char label[16];
+                snprintf(label, sizeof label, "Slot %d", i + 1);
+                savestate_describe(i, what, sizeof what);
+                if (drop_item(label, what, MARK_NONE, false, savestate_have(i))) {
+                    g.want_state = SAVESTATE_LOAD;
+                    g.want_state_slot = i;
+                }
+            }
+            drop_sub_end();
+        }
     }
     drop_separator();
     if (drop_item("Quit", "Esc", MARK_NONE, false, true, "Esc quits when no menu is open and the game is not paused.")) {
@@ -1051,6 +1120,12 @@ void menu_race() {
         g.edit.bonus_helper = !g.edit.bonus_helper;
         changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
     }
+    if (drop_item("Bonus B mod", "jump or warp", MARK_CHECK, g.edit.bonus_b_mod, true,
+                  "A MOD, not in the original game: the unused bonus B paid when the last lap's line is crossed with "
+                  "a JUMP or a WARP active (as the nitro's). A replay of a session with it on will not match.")) {
+        g.edit.bonus_b_mod = !g.edit.bonus_b_mod;
+        changed("bonus_b_mod=%s", g.edit.bonus_b_mod ? "true" : "false");
+    }
     if (drop_sub_begin("Speed units", k_units_label[g.edit.speed_units],
                        "In the race, both players' speed in the same units. The game's choice: each player's own "
                        "SPEED (the split race's second view stays MPH). Set from the next race.")) {
@@ -1157,10 +1232,12 @@ void menu_extras() {
             drop_separator();
         }
         for (const BonusTag& t : k_tags) {
-            drop_note(t.name, credits(bonus_helper_value(t.bit)), t.rule);
+            if (t.bit != BONUS_UNUSED) {
+                drop_note(t.name, credits(bonus_helper_value(t.bit)), t.rule);
+            }
         }
-        drop_note("(unused)", credits(bonus_helper_value(BONUS_UNUSED)),
-                  "In the game's prize table, but nothing in the game ever awards it.");
+        drop_note("B (unused)", credits(bonus_helper_value(BONUS_UNUSED)),
+                  "In the game's prize table, but nothing in the game ever awards it (Race > Bonus B mod can).");
         drop_separator();
         char prizes[96];
         snprintf(prizes, sizeof prizes, "%s / %s / %s", credits(bonus_helper_place_prize(0)),
@@ -1273,6 +1350,7 @@ void menu_help() {
     drop_note("Show or hide the bar", "F10");
     drop_note("Fullscreen", "Alt+Enter");
     drop_note("Save / load a state", "F5 / F9");
+    drop_note("The state's slot", "F6 / F7");
     drop_note("Mark a moment (report)", "F12");
     drop_note("Close, resume, quit", "Esc");
     drop_separator();
@@ -1832,6 +1910,8 @@ bool capture_event(const SDL_Event* e) {
                 case SDL_SCANCODE_F10: reserved = "Reserved: shows and hides the menu bar"; break;
                 case SDL_SCANCODE_F5:
                 case SDL_SCANCODE_F9: reserved = "Reserved: saves and loads a state"; break;
+                case SDL_SCANCODE_F6:
+                case SDL_SCANCODE_F7: reserved = "Reserved: chooses the save state's slot"; break;
                 case SDL_SCANCODE_F12: reserved = "Reserved: marks a moment in a debug report"; break;
                 case SDL_SCANCODE_LCTRL:
                 case SDL_SCANCODE_RCTRL:
@@ -2301,7 +2381,7 @@ void ctl_table(float w) {
 
 /* The port's own keys, which no binding can take. */
 const char* const k_fixed_keys = "F1 menus   F10 menu bar   Alt+Enter fullscreen   F5 / F9 save and load a state   "
-                                 "F12 mark a moment   Esc close   Guide, or Back + Start: the menus";
+                                 "F6 / F7 its slot   F12 mark a moment   Esc close   Guide, or Back + Start: the menus";
 
 void ctl_fixed_keys() {
     ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
@@ -3113,7 +3193,11 @@ extern "C" void overlay_sync(void) {
         g.want_pause = -1;
     }
     if (g.want_state != SAVESTATE_NONE) {
-        savestate_request(g.want_state);  /* taken at the next save point, as F5 / F9 */
+        if (g.want_state == SAVESTATE_SAVE) {  /* taken at the next save point, as F5 / F9 */
+            savestate_ask_save(g.want_state_slot);
+        } else {
+            savestate_ask_load(g.want_state_slot);
+        }
         g.want_state = SAVESTATE_NONE;
     }
     /* cheats: between two refreshes, the game waiting */
@@ -3144,6 +3228,8 @@ extern "C" void overlay_sync(void) {
         now->fullscreen = g.edit.fullscreen;
         now->show_menu = g.edit.show_menu;
         now->bonus_helper = g.edit.bonus_helper;
+        now->bonus_b_mod = g.edit.bonus_b_mod;
+        bonus_mod_set(now->bonus_b_mod);  /* at once: the mod watches from the next refresh */
         now->picture_filter = g.edit.picture_filter;
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
@@ -3241,6 +3327,8 @@ struct CaptureStep {
 };
 const CaptureStep k_capture_steps[] = {
     {0, {}, 0, 0, -1, "menu_game"},
+    {0, {"Current slot"}, 0, 0, -1, "menu_game_slot"},
+    {0, {"Load from slot"}, 0, 0, -1, "menu_game_load"},
     {1, {}, 0, 0, -1, "menu_video"},
     {1, {"Window scale"}, 0, 0, -1, "menu_video_scale"},
     {1, {"Picture filter"}, 0, 0, -1, "menu_video_filter"},
@@ -3315,8 +3403,56 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
     }
 }
 
+/* The notice on the picture (overlay_toast): two seconds, then half a second fading, at the top of
+   the game's picture, over everything. */
+static const Uint64 k_toast_ms = 2000;
+static const Uint64 k_toast_fade_ms = 500;
+
+static bool toast_live() {
+    return g.toast[0] != '\0' && SDL_GetTicks() - g.toast_ms < k_toast_ms + k_toast_fade_ms;
+}
+
+static void draw_toast(float top) {
+    if (!toast_live()) {
+        return;
+    }
+    const Uint64 age = SDL_GetTicks() - g.toast_ms;
+    const float a = age <= k_toast_ms ? 1.0f : 1.0f - (float)(age - k_toast_ms) / (float)k_toast_fade_ms;
+    SDL_FRect game{};
+    if (!overlay_game_rect(&game)) {
+        return;
+    }
+    const float f = ImGui::GetFontSize();
+    const ImVec2 ts = ImGui::CalcTextSize(g.toast);
+    const float pad_x = f * 0.8f;
+    const float pad_y = f * 0.45f;
+    const float x = game.x + (game.w - ts.x) * 0.5f;
+    const float y = (game.y > top ? game.y : top) + f * 0.8f;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    /* the menu's look: the save menu's thin blue frame on navy, the text in gold */
+    ImVec4 bg = k_frame_bg;
+    bg.w = 0.93f * a;
+    ImVec4 line = k_frame;
+    line.w = a;
+    ImVec4 text = k_title;
+    text.w = a;
+    dl->AddRectFilled(ImVec2(x - pad_x, y - pad_y), ImVec2(x + ts.x + pad_x, y + ts.y + pad_y),
+                      ImGui::GetColorU32(bg));
+    dl->AddRect(ImVec2(x - pad_x, y - pad_y), ImVec2(x + ts.x + pad_x, y + ts.y + pad_y), ImGui::GetColorU32(line),
+                0.0f, 0, 1.0f);
+    dl->AddText(ImVec2(x, y), ImGui::GetColorU32(text), g.toast);
+}
+
+extern "C" void overlay_toast(const char* text) {
+    if (!g.ready || text == nullptr) {
+        return;
+    }
+    snprintf(g.toast, sizeof g.toast, "%s", text);
+    g.toast_ms = SDL_GetTicks();
+}
+
 extern "C" void overlay_frame(void) {
-    if (!g.ready || (!g.bar && !g.engaged && !g.peek && g.dialog == DIALOG_NONE && g_force_menu < 0)) {
+    if (!g.ready || (!g.bar && !g.engaged && !g.peek && g.dialog == DIALOG_NONE && g_force_menu < 0 && !toast_live())) {
         g.popup_open = false;
         return;
     }
@@ -3360,6 +3496,7 @@ extern "C" void overlay_frame(void) {
     if (g.dialog != DIALOG_NONE) {
         draw_dialog(top);
     }
+    draw_toast(top);
     g.popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     /* a bar shown only for a dropdown (F1 while hidden) goes again with the dropdown */
     if (g.peek && ++g.peek_age > 3 && !g.popup_open && g_force_menu < 0) {

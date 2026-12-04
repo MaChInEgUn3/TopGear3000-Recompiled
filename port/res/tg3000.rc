@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Windows program file's icon (tools/make_icon.py makes tg3000.ico).
+1 ICON "tg3000.ico"

@@ -10,6 +10,7 @@
 #include "decompress.h"
 #include "platform.h"
 #include "port.h"
+#include "rom_release.h"
 #include "savestate.h"
 #include "tg3000.h"
 
@@ -156,6 +157,8 @@ static void race_word_run_done(void);
    in that order: bits 0..3), and each half's pieces. */
 #define SHOP_STREAMS_ALL 0x0Fu
 static uint8_t g_shop_streams;
+/* false on a release whose list blocks do not hold the USA's measured slices (assets_init) */
+static bool g_shop_slices_ok = true;
 static shop_half_pieces g_shop_half[SHOP_HALF_COUNT];
 
 /* The item pictures measured (notes/probe/SHOP.md; the bench's upload queue in explore_shop,
@@ -273,6 +276,20 @@ static const intro_piece_desc g_intro_pieces[INTRO_PIECE_COUNT] = {
 static uint8_t g_word_run_buf[MAX_WORD_RUN_WORDS * 2u];
 static size_t g_word_run_words = 0;
 
+/* A ROM source the decomp names (an unpacked block's, a direct upload's) as the catalogue's USA
+   place: on the Japanese and European ROMs the decomp hands the release's place
+   (tg3000_rom; rom_release_key). The identity on the USA ROM. */
+static uint32_t assets_rom_key(uint32_t src) {
+    if (g_rom_pieces == NULL) {
+        return src;
+    }
+    uint32_t keys[ASSET_COUNT];
+    for (int i = 0; i < ASSET_COUNT; ++i) {
+        keys[i] = g_assets[i].rom_bus;
+    }
+    return rom_release_key(src, keys, ASSET_COUNT);
+}
+
 static uint32_t fnv1a_32(const uint8_t* data, size_t len) {
     uint32_t h = 0x811C9DC5u;
     for (size_t i = 0; i < len; ++i) {
@@ -282,8 +299,54 @@ static uint32_t fnv1a_32(const uint8_t* data, size_t len) {
     return h;
 }
 
+/* A fact assets_init measured on the USA ROM: on the USA ROM a miss stops the port (as always);
+   on the Japanese or European ROM it is noted once and the port goes on with what it has (the
+   screens of those releases are experimental: docs/releases-jp-eu.md). */
+static bool init_fact(bool holds, const char* what) {
+    if (holds) {
+        return true;
+    }
+    if (g_rom_pieces == NULL) {
+        port_fatal(what);
+    }
+    rom_release_note(what);
+    return false;
+}
+
+/* The place a block the game unpacks sits in the loaded release, as the decomp's loads name it
+   (tg3000_rom); on another release a block whose packed bytes are not the USA's is noted once
+   (the port then holds that release's block: the game's upload is recognised by those bytes). */
+static void init_note_same(uint32_t us, uint16_t start, uint16_t end, const char* name) {
+    if (g_rom_pieces == NULL) {
+        return;
+    }
+    const uint32_t packed = (uint32_t)(uint16_t)(end - start);
+    if (packed == 0u || !tg3000_rom_range_same(us, packed)) {
+        fprintf(stderr, "release %s: block %s ($%02X:%04X) is not the USA's bytes (the release's own used)\n",
+                rom_release_name(rom_release_current()), name, (unsigned)(us >> 16),
+                (unsigned)(us & 0xFFFFu));
+    }
+}
+
+/* Where a catalogue block is unpacked from: where the decomp's load reads it. Most loads name the
+   place through tg3000_rom; two still name the USA address on every release (decomp a974313:
+   race.c/mode1.c decompress_to_vram(DP, 0x9D, 0x9F2A, ...), vs.c (DP, 0x8D, 0xF696, ...)), so
+   the port holds what those loads unpack. ($88:8601 is named both ways: through tg3000_rom by the
+   password, ticker and ending loads, raw by results_screen_load; the port follows the first.) */
+static uint32_t asset_place(uint32_t us) {
+    static const uint32_t k_raw[] = {0x9D9F2Au, 0x8DF696u};
+    for (size_t i = 0; i < sizeof k_raw / sizeof k_raw[0]; ++i) {
+        if (us == k_raw[i]) {
+            return us;
+        }
+    }
+    return tg3000_rom(us);
+}
+
 static void race_obj_blocks_init(void) {
     g_race_obj_block_count = 0;
+    /* the table where the decomp's track_setup_load reads it (road.c: $86:AE36 and $86:0000 by
+       their USA addresses); the blocks' bank and address are the release's own */
     for (unsigned kind = 1; kind < 256u; ++kind) {
         uint16_t x = bus_rd16(0x86AE36u + 2u * kind);
         if (x == 0u) {
@@ -292,28 +355,29 @@ static void race_obj_blocks_init(void) {
         uint16_t slot = bus_rd16(0x860000u + x);
         uint8_t bank = (uint8_t)bus_rd16(0x860002u + (uint32_t)x);
         uint16_t addr = bus_rd16(0x860004u + (uint32_t)x);
-        if (slot >= 0x200u || (slot & 1u) != 0u || bank < 0x80u || bank > 0xBFu || addr < 0x8000u) {
+        /* (banks $A0-$BF would lie past the 1 MB ROM: none on the USA ROM) */
+        if (slot >= 0x200u || (slot & 1u) != 0u || bank < 0x80u || bank > 0x9Fu || addr < 0x8000u) {
             continue;
         }
         bool seen = false;
         for (int k = 0; k < g_race_obj_block_count; ++k) {
             if (g_race_obj_blocks[k].slot == slot) {
-                if (g_race_obj_blocks[k].bank != bank || g_race_obj_blocks[k].addr != addr) {
-                    port_fatal("assets_init: two object blocks share one slot");
-                }
+                init_fact(g_race_obj_blocks[k].bank == bank && g_race_obj_blocks[k].addr == addr,
+                          "assets_init: two object blocks share one slot");
                 seen = true;
             }
         }
         if (seen) {
             continue;
         }
-        if (g_race_obj_block_count >= RACE_OBJ_BLOCKS_MAX) {
-            port_fatal("assets_init: more object blocks than expected");
+        if (!init_fact(g_race_obj_block_count < RACE_OBJ_BLOCKS_MAX,
+                       "assets_init: more object blocks than expected")) {
+            break;
         }
         uint16_t end = 0;
         uint16_t len = decompress_near(DP, bank, addr, 0x7Fu, 0x0000u, &end);
-        if (len == 0u) {
-            port_fatal("assets_init: an object block unpacked empty");
+        if (!init_fact(len != 0u, "assets_init: an object block unpacked empty")) {
+            continue;
         }
         uint8_t* buf = (uint8_t*)malloc(len);
         if (buf == NULL) {
@@ -327,9 +391,7 @@ static void race_obj_blocks_init(void) {
         b->len = len;
         b->data = buf;
     }
-    if (g_race_obj_block_count != 77) {
-        port_fatal("assets_init: the object blocks are not the 77 measured");
-    }
+    init_fact(g_race_obj_block_count == 77, "assets_init: the object blocks are not the 77 measured");
 }
 
 void assets_init(void) {
@@ -351,9 +413,10 @@ void assets_init(void) {
         if (g_assets[i].kind == ASSET_KIND_RACESTART_SHUTTER) {
             if (!racestart_shutter_ready) {
                 uint16_t end = 0;
-                if (decompress_near(DP, 0x9Cu, 0x8FC3u, 0x7Fu, 0x0000u, &end) != 0x1000u) {
-                    port_fatal("assets_init: racestart shutter decompression failed");
-                }
+                const uint32_t at = tg3000_rom(0x9C8FC3u);
+                init_fact(decompress_near(DP, (uint8_t)(at >> 16), (uint16_t)at, 0x7Fu, 0x0000u, &end) == 0x1000u,
+                          "assets_init: racestart shutter decompression failed");
+                init_note_same(0x9C8FC3u, (uint16_t)at, end, "RACESTART_SHUTTER");
                 racestart_shutter_ready = true;
             }
             const uint8_t* src_ptr = (i == ASSET_RACESTART_SHUTTER_MAP_A)
@@ -375,9 +438,10 @@ void assets_init(void) {
         if (g_assets[i].kind == ASSET_KIND_RACESTART_PACK) {
             if (!racestart_pack_ready) {
                 uint16_t end = 0;
-                if (decompress_near(DP, 0x92u, 0x80B2u, 0x7Fu, 0x2700u, &end) != 0x9D10u) {
-                    port_fatal("assets_init: racestart pack decompression failed");
-                }
+                const uint32_t at = tg3000_rom(0x9280B2u);
+                init_fact(decompress_near(DP, (uint8_t)(at >> 16), (uint16_t)at, 0x7Fu, 0x2700u, &end) == 0x9D10u,
+                          "assets_init: racestart pack decompression failed");
+                init_note_same(0x9280B2u, (uint16_t)at, end, "RACESTART_PACK");
                 racestart_pack_ready = true;
             }
             const uint8_t* src_ptr = NULL;
@@ -413,9 +477,10 @@ void assets_init(void) {
         if (g_assets[i].kind == ASSET_KIND_TITLE_PACK) {
             if (!title_pack_ready) {
                 uint16_t end = 0;
-                if (decompress(DP, 0x9Au, 0xEB44u, 0x7Eu, 0x8000u, &end) == 0u) {
-                    port_fatal("assets_init: title pack decompression failed");
-                }
+                const uint32_t at = tg3000_rom(0x9AEB44u);
+                init_fact(decompress(DP, (uint8_t)(at >> 16), (uint16_t)at, 0x7Eu, 0x8000u, &end) != 0u,
+                          "assets_init: title pack decompression failed");
+                init_note_same(0x9AEB44u, (uint16_t)at, end, "TITLE_PACK");
                 title_pack_ready = true;
             }
             const uint8_t* src_ptr = NULL;
@@ -468,7 +533,7 @@ void assets_init(void) {
                 port_fatal("assets_init: out of memory");
             }
             for (size_t w = 0; w < g_assets[i].word_count; ++w) {
-                uint16_t val = bus_rd16(g_assets[i].rom_bus + (uint32_t)w * 2u);
+                uint16_t val = bus_rd16(tg3000_rom(g_assets[i].rom_bus) + (uint32_t)w * 2u);
                 buf[w * 2u] = (uint8_t)(val & 0xFFu);
                 buf[w * 2u + 1u] = (uint8_t)(val >> 8);
             }
@@ -478,12 +543,17 @@ void assets_init(void) {
             continue;
         }
 
-        uint8_t bank = (uint8_t)(g_assets[i].rom_bus >> 16);
-        uint16_t addr = (uint16_t)(g_assets[i].rom_bus & 0xFFFFu);
+        /* the place the decomp's load names (asset_place; the bank moves too on another release) */
+        const uint32_t at = asset_place(g_assets[i].rom_bus);
+        uint8_t bank = (uint8_t)(at >> 16);
+        uint16_t addr = (uint16_t)(at & 0xFFFFu);
         uint16_t src_end = 0;
         uint16_t len = decompress_near(DP, bank, addr, 0x7F, 0x0000, &src_end);
         if (len == 0) {
             port_fatal("assets_init: decompressed block has zero length");
+        }
+        if (at == tg3000_rom(g_assets[i].rom_bus)) {
+            init_note_same(g_assets[i].rom_bus, addr, src_end, g_assets[i].name);
         }
 
         uint8_t* buf = (uint8_t*)malloc(len);
@@ -498,11 +568,14 @@ void assets_init(void) {
         g_assets[i].generation++;
     }
 
+    g_shop_slices_ok = true;
     for (int k = 0; k < SHOP_SLICE_COUNT; ++k) {
         const asset_entry* b = &g_assets[g_shop_slices[k].block];
         if (b->data == NULL || (size_t)g_shop_slices[k].offset + g_shop_slices[k].size > b->size
             || (g_shop_slices[k].size & 0x1Fu) != 0u) {
-            port_fatal("assets_init: a shop picture slice lies outside its list block");
+            /* another release: the shop is not drawn (its pictures would be read past a block) */
+            g_shop_slices_ok = init_fact(false, "assets_init: a shop picture slice lies outside its list block");
+            break;
         }
     }
 
@@ -593,8 +666,8 @@ static void ticker_note_stream(uint32_t src, uint32_t size) {
             return;
         }
     } else if (!g_ticker.map_cleared) {
-        if (src == 0x81CBF8u && size == 0x4000u) {
-            if (bus_rd8(0x81CBF8u) != 0x00u) {
+        if (src == tg3000_rom(0x81CBF8u) && size == 0x4000u) {
+            if (bus_rd8(tg3000_rom(0x81CBF8u)) != 0x00u) {
                 port_fatal("ticker: the map's clearing byte at $81:CBF8 is not 0 (measured)");
             }
             g_ticker.map_cleared = true;
@@ -923,7 +996,7 @@ bool assets_note_ending_word(uint16_t vram_word, uint16_t value) {
     }
     /* the sprites' tiles: 81 words at 0 from $8A:DB47 (after the first picture's blocks) */
     if (g_ending.scene == 1 && g_ending.beam && g_ending.obj_words < 81u && vram_word == g_ending.obj_words) {
-        if (value != bus_rd16(0x8ADB47u + 2u * g_ending.obj_words)) {
+        if (value != bus_rd16(tg3000_rom(0x8ADB47u) + 2u * g_ending.obj_words)) {
             port_fatal("ending: the sprites' tiles not as measured ($8A:DB47)");
         }
         ++g_ending.obj_words;
@@ -1028,7 +1101,9 @@ bool assets_note_credits_word(uint16_t vram_word, uint16_t value) {
     return false;
 }
 
-void assets_note_source(uint32_t rom) {
+void assets_note_source(uint32_t src) {
+    /* the block's USA place (on another release the decomp names the release's) */
+    const uint32_t rom = assets_rom_key(src);
     /* The ending's blocks, in ending_run's and ending_scene1's order */
     if (rom == 0x8ADBFFu && g_ending.armed && g_ending.font_words == 240u && g_ending.scene == 0) {
         g_ending.scene = 1;
@@ -1282,8 +1357,8 @@ static bool shop_note_level_past_table(shop_half_pieces* hp, int half, uint16_t 
             continue;
         }
         {
-            const uint32_t ro = bus_rd16(0x810000u + tables[t] + 4u * row);
-            const uint32_t rs = bus_rd16(0x810000u + tables[t] + 2u + 4u * row);
+            const uint32_t ro = bus_rd16(tg3000_rom(0x810000u + tables[t]) + 4u * row);
+            const uint32_t rs = bus_rd16(tg3000_rom(0x810000u + tables[t] + 2u) + 4u * row);
             if (off < ro || off >= ro + rs || ((off - ro) % 0x0C00u) != 0u) {
                 continue;
             }
@@ -1367,7 +1442,7 @@ static bool shop_note_panel_picture(shop_half_pieces* hp, int half, uint16_t off
 /* The shop's pieces, by WRAM source and size (the half by the source's base, $7F:0000 or
    $7F:8000: both tasks' uploads are sent from task 1's frame code). */
 static bool capture_shop_piece(uint32_t src, uint32_t size) {
-    if (g_shop_streams != SHOP_STREAMS_ALL || (src >> 16) != 0x7Fu) {
+    if (!g_shop_slices_ok || g_shop_streams != SHOP_STREAMS_ALL || (src >> 16) != 0x7Fu) {
         return false;
     }
     uint16_t addr = (uint16_t)(src & 0xFFFFu);
@@ -1394,7 +1469,7 @@ static bool capture_shop_piece(uint32_t src, uint32_t size) {
         hp->noise_gen++;
         return true;
     }
-    if (rel >= 0x0900u && rel < 0x8000u && port_split_active() && rd16(0x0008u) == 0xB97Bu) {
+    if (rel >= 0x0900u && rel < 0x8000u && port_split_active() && port_nmi_hook() == 0xB97Bu) {
         /* An item picture, whole or the part the upload budget let through: the slice that
            holds these bytes at this offset, in the block they came from. */
         uint16_t off = (uint16_t)(rel - 0x0900u);
@@ -1428,7 +1503,7 @@ static bool capture_shop_piece(uint32_t src, uint32_t size) {
                  (unsigned)addr, (unsigned)size);
         port_fatal(msg);
     }
-    if (port_split_active() && rd16(0x0008u) == 0xB97Bu) {
+    if (port_split_active() && port_nmi_hook() == 0xB97Bu) {
         /* Nothing else was measured from $7F while the shop runs (a map or the static's tiles
            split by the upload budget would land here). */
         char msg[128];
@@ -1772,7 +1847,7 @@ static bool race2_note_upload(uint32_t src, uint32_t size) {
        pair $83:A5A4/$A5BE while that player's message flashes; each after its words. */
     const int step = g_race.hud_step;
     if (size == RACE_STRIP_BYTES && (step == 1 || step == 4)
-        && (src == (step == 1 ? 0x7E4E61u : 0x7E4E95u) || src == 0x83A5A4u)) {
+        && (src == (step == 1 ? 0x7E4E61u : 0x7E4E95u) || src == tg3000_rom(0x83A5A4u))) {
         uint8_t* dst = (step == 1) ? g_race.strip[0] : g_race.strip2[0];
         for (uint32_t k = 0; k < RACE_STRIP_BYTES; ++k) {
             dst[k] = wram ? g_ram[wi + k] : rom8(src + k);
@@ -1788,7 +1863,7 @@ static bool race2_note_upload(uint32_t src, uint32_t size) {
         return true;
     }
     if (size == RACE_STRIP_BYTES && (step == 2 || step == 5)
-        && (src == (step == 2 ? 0x7E4E7Bu : 0x7E4EAFu) || src == 0x83A5BEu)) {
+        && (src == (step == 2 ? 0x7E4E7Bu : 0x7E4EAFu) || src == tg3000_rom(0x83A5A4u) + 0x1Au)) {
         uint8_t* dst = (step == 2) ? g_race.strip[1] : g_race.strip2[1];
         for (uint32_t k = 0; k < RACE_STRIP_BYTES; ++k) {
             dst[k] = wram ? g_ram[wi + k] : rom8(src + k);
@@ -1874,7 +1949,7 @@ static bool race3_note_upload(uint16_t vram_word, uint32_t src, uint32_t size) {
                     continue;
                 }
                 const uint32_t own = 0x7E0000u + k_vs_row_src[p] + 0x1Au * k;
-                const uint32_t blank = 0x83A3DDu + 0x1Au * k;
+                const uint32_t blank = tg3000_rom(0x83A3DDu) + 0x1Au * k;
                 if (src != own && src != blank) {
                     race_fatal("a VS message row not from its player's rows or the blank pair: source", src);
                 }
@@ -1988,7 +2063,7 @@ static bool race_note_upload(uint32_t src, uint32_t size) {
     }
     /* The HUD's strips (race_hud_draw, after its 52 words): $7E:4E61/$4E7B, or $83:A5A4/$A5BE
        while the message flashes. */
-    if (size == RACE_STRIP_BYTES && (src == 0x7E4E61u || src == 0x83A5A4u)) {
+    if (size == RACE_STRIP_BYTES && (src == 0x7E4E61u || src == tg3000_rom(0x83A5A4u))) {
         if (!g_race.hud_pending) {
             race_fatal("a HUD strip without the HUD's 52 words before it", src);
         }
@@ -2001,7 +2076,7 @@ static bool race_note_upload(uint32_t src, uint32_t size) {
         g_race.strips_sent = 1;
         return true;
     }
-    if (size == RACE_STRIP_BYTES && (src == 0x7E4E7Bu || src == 0x83A5BEu)) {
+    if (size == RACE_STRIP_BYTES && (src == 0x7E4E7Bu || src == tg3000_rom(0x83A5A4u) + 0x1Au)) {
         if (g_race.strips_sent != 1) {
             race_fatal("the HUD's second strip out of order", src);
         }
@@ -2041,7 +2116,7 @@ void assets_note_hud_run(uint8_t run, uint16_t vram_word) {
     }
     g_race.badge = g_ram[0x03A7u] != 0u;
     for (unsigned k = 0; k < 4u; ++k) {
-        g_race.badge_words[k] = bus_rd16(0x83A4FCu + 2u * k);
+        g_race.badge_words[k] = bus_rd16(tg3000_rom(0x83A4FCu) + 2u * k);
     }
     due += g_race.badge ? 4 : 0;
     g_race.marker_words_due = due;
@@ -2080,7 +2155,7 @@ static void race2_word_run_done(size_t n, const uint16_t* w) {
                 g_race.badge2 = b;
             }
             for (unsigned k = 0; k < 4u && b; ++k) {
-                const uint16_t want = bus_rd16(0x83A4FCu + 2u * k);
+                const uint16_t want = bus_rd16(tg3000_rom(0x83A4FCu) + 2u * k);
                 if (p == 0u) {
                     g_race.badge_words[k] = want;
                 }
@@ -2343,7 +2418,7 @@ const title_horizon_pieces* assets_title_horizon(void) {
 
 static uint16_t title_horizon_base(uint16_t o[3], uint16_t* tile_bytes) {
     const uint16_t kk = bus_rd16(0x838410u + rd16(0x1536u)) & 0x00FFu;
-    const uint16_t handler = bus_rd16(0x8A8BEDu + ((uint32_t)rd16(0x0444u) << 1));
+    const uint16_t handler = code_us(0x8A, bus_rd16(tg3000_rom(0x8A8BEDu) + ((uint32_t)rd16(0x0444u) << 1)));
     static const uint16_t k_offsets[4][3] = {
         {0x0420u, 0x0000u, 0x0200u}, {0x0820u, 0x0000u, 0x0200u},
         {0x0440u, 0x0020u, 0x0220u}, {0x0840u, 0x0020u, 0x0220u},
@@ -2425,8 +2500,9 @@ void assets_note_upload(uint32_t src, uint32_t size) {
 
     uint32_t wram_idx = 0;
     if (!bus_wram(src, &wram_idx)) {
+        const uint32_t key = assets_rom_key(src);
         for (int i = 0; i < ASSET_COUNT; ++i) {
-            if (g_assets[i].role != ROLE_NONE && g_assets[i].rom_bus == src) {
+            if (g_assets[i].role != ROLE_NONE && g_assets[i].rom_bus == key) {
                 g_current[g_assets[i].role] = i;
             }
         }
@@ -2569,8 +2645,8 @@ void assets_note_cgram(uint8_t index, uint32_t src, uint32_t size) {
 
 bool assets_shop_loaded(void) {
     const shop_half_pieces* t = &g_shop_half[0];
-    return g_shop_streams == SHOP_STREAMS_ALL && t->bg2_map_sent && t->has_bg1_map && t->has_oam
-        && t->has_colours;
+    return g_shop_slices_ok && g_shop_streams == SHOP_STREAMS_ALL && t->bg2_map_sent && t->has_bg1_map
+        && t->has_oam && t->has_colours;
 }
 
 const shop_half_pieces* assets_shop_half(int half) {

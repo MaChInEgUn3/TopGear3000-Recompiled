@@ -3,7 +3,9 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include "res/window_icon.h"
 #include "mixer.h"
+#include "bonus_mod.h"
 #include "crash.h"
 #include "gpu_present.h"
 #include "overlay.h"
@@ -11,6 +13,7 @@
 #include "port.h"
 #include "present_filter.h"
 #include "rom.h"
+#include "rom_release.h"
 #include "savestate.h"
 #include "sequencer.h"
 #include "settings.h"
@@ -110,20 +113,27 @@ static bool rom_pick(void) {
     return g_pick_path[0] != '\0';
 }
 
+/* The release the last cartridge file read is (USA, Japan, Europe: docs/releases-jp-eu.md). */
+static TgRelease g_rom_release = TG3000_USA;
+
+static rom_status load_rom(const char* path, uint8_t** out_data, size_t* out_size) {
+    return rom_load_release(path, out_data, out_size, &g_rom_release);
+}
+
 static rom_status load_default_or_path(const char* explicit_path,
                                         uint8_t** out_data,
                                         size_t* out_size,
                                         const char** out_used_path) {
     if (explicit_path != NULL) {
         *out_used_path = explicit_path;
-        return rom_load(explicit_path, out_data, out_size);
+        return load_rom(explicit_path, out_data, out_size);
     }
 
     *out_used_path = "input/TG3000.sfc";
-    rom_status st = rom_load(*out_used_path, out_data, out_size);
+    rom_status st = load_rom(*out_used_path, out_data, out_size);
     if (st == ROM_NOT_FOUND) {
         *out_used_path = "TG3000.sfc";
-        st = rom_load(*out_used_path, out_data, out_size);
+        st = load_rom(*out_used_path, out_data, out_size);
     }
     return st;
 }
@@ -136,7 +146,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--password-trace] [--records-trace] [--speed-units game|kph|mph] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--records-trace] [--speed-units game|kph|mph] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--state-test SAVE_FRAME LOAD_FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
@@ -181,6 +191,7 @@ int main(int argc, char* argv[]) {
     unsigned long menu_capture_frame = 0;
     int menu_capture_w = 0, menu_capture_h = 0;
     int internal_scale_opt = 0;  /* --internal-scale K; 0: the settings file's */
+    bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
     bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
@@ -309,6 +320,8 @@ int main(int argc, char* argv[]) {
             present_timing_start(first, strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--hd-check") == 0 && i + 1 < argc) {
             port_set_hd_check(atoi(argv[++i]));  /* tests: the race's internal resolution */
+        } else if (strcmp(argv[i], "--bonus-b-mod") == 0) {
+            bonus_b_mod_opt = true;  /* tests: bonus B, a mod (bonus_mod.h); never on in tests otherwise */
         } else if (strcmp(argv[i], "--password-trace") == 0) {
             password_vault_set_trace(true);  /* tests: each password the game shows (password_vault.c) */
         } else if (strcmp(argv[i], "--records-trace") == 0) {
@@ -379,11 +392,11 @@ int main(int argc, char* argv[]) {
         settings_load_file(&file);
         if (file.rom_path[0] != '\0') {
             used_path = file.rom_path;
-            st = rom_load(used_path, &rom_data, &rom_size);
+            st = load_rom(used_path, &rom_data, &rom_size);
         }
         if (st == ROM_NOT_FOUND && rom_pick()) {
             used_path = g_pick_path;
-            st = rom_load(used_path, &rom_data, &rom_size);
+            st = load_rom(used_path, &rom_data, &rom_size);
             if (st == ROM_OK) {
                 SDL_strlcpy(file.rom_path, g_pick_path, sizeof file.rom_path);
                 settings_save_file(&file);
@@ -391,13 +404,24 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    /* The Japanese and European releases: the decomp's map of the ROM, checked against it
+       (rom_release.c). The USA ROM needs none. */
+    char release_err[256] = "";
+    if (st == ROM_OK && !rom_release_apply(rom_data, g_rom_release, release_err, sizeof release_err)) {
+        rom_free(rom_data);
+        rom_data = NULL;
+        st = ROM_BAD_MAP;
+    }
+
     if (check_rom) {
         if (st == ROM_OK) {
-            printf("OK: %s (%zu bytes, SHA-1 verified)\n", used_path, rom_size);
+            printf("OK: %s (%zu bytes, SHA-1 verified, %s)\n", used_path, rom_size,
+                   rom_release_name(g_rom_release));
             rom_free(rom_data);
             return 0;
         }
-        fprintf(stderr, "ERROR (%s): %s\n", used_path, rom_status_text(st));
+        fprintf(stderr, "ERROR (%s): %s%s%s\n", used_path, rom_status_text(st),
+                release_err[0] ? ": " : "", release_err);
         return 1;
     }
 
@@ -407,8 +431,8 @@ int main(int argc, char* argv[]) {
             return 77;
         }
         char msg[1536];
-        snprintf(msg, sizeof(msg), "Failed to load ROM (%s): %s",
-                 used_path, rom_status_text(st));
+        snprintf(msg, sizeof(msg), "Failed to load ROM (%s): %s%s%s",
+                 used_path, rom_status_text(st), release_err[0] ? ": " : "", release_err);
         fprintf(stderr, "%s\n", msg);
         if (getenv("TG3000_HEADLESS") == NULL) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear 3000", msg, NULL);
@@ -417,6 +441,17 @@ int main(int argc, char* argv[]) {
     }
 
     g_rom = rom_data;
+    if (g_rom_release == TG3000_USA && getenv("TG3000_TEST_IDENTITY_MAP") != NULL) {
+        rom_release_identity_for_tests();  /* tests: the other releases' branches, the USA's places */
+        printf("release: USA with an identity map (test)\n");
+        fflush(stdout);
+    }
+    if (g_rom_release != TG3000_USA) {
+        printf("release: %s (experimental: the decomp's map, %d ranges; some screens still drawn "
+               "as the USA version's, docs/releases-jp-eu.md)\n",
+               rom_release_name(g_rom_release), g_rom_piece_count);
+        fflush(stdout);
+    }
 
     /* Tests that start from saved game memory (--wram) are skipped where that local file is
        absent (it is game data and never in the repository). */
@@ -483,6 +518,11 @@ int main(int argc, char* argv[]) {
     if (race_refreshes != 0) {
         cfg->race_refreshes = race_refreshes;
     }
+    /* bonus B, a mod: the file's bonus_b_mod (a player's run), or --bonus-b-mod (tests) */
+    if (bonus_b_mod_opt) {
+        cfg->bonus_b_mod = true;
+    }
+    bonus_mod_set(cfg->bonus_b_mod);
     port_set_race_refreshes(cfg->race_refreshes);
     /* the split race's QoL: the file's split_smooth, or --split-smooth over it (the debug report's
        header records the value in effect) */
@@ -526,6 +566,14 @@ int main(int argc, char* argv[]) {
         SDL_Quit();
         rom_free(rom_data);
         return 1;
+    }
+    {   /* the port's own icon (port/res/, original art; the Windows program file has it too) */
+        SDL_Surface* icon = SDL_CreateSurfaceFrom(WINDOW_ICON_W, WINDOW_ICON_H, SDL_PIXELFORMAT_RGBA32,
+                                                  (void*)window_icon_rgba, WINDOW_ICON_W * 4);
+        if (icon != NULL) {
+            SDL_SetWindowIcon(window, icon);
+            SDL_DestroySurface(icon);
+        }
     }
 
     /* Tests and headless runs draw with SDL's software renderer: no graphics driver is loaded
