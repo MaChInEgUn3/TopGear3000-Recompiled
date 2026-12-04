@@ -131,6 +131,8 @@ fullscreen=false
 show_menu=true
 bonus_helper=true
 picture_filter=sharp
+crt_curvature=false
+renderer=auto
 internal_scale=1
 
 [keys]
@@ -169,6 +171,11 @@ select=back
   `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`),
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
+  `crt_curvature` (`true` or `false`) bends the CRT filter's glass like a tube (GPU renderer).
+  `renderer` (the same as `--renderer`, at the next start) is what draws the window: `auto` (the
+  default: SDL's GPU renderer, Vulkan or Direct3D 12, with the picture filters as shaders on the
+  graphics card; if it cannot start, the classic one), `gpu` (the same) or `classic` (SDL's default
+  renderer, the filters drawn as before). The game's picture is the same either way.
   `internal_scale` (1 to 8, the same as `--internal-scale`) draws every race's road (one player, the
   split screen, VS) and the Mode 7 pictures (the title and its launch, the intro's zoom, the ticker
   and its zoom-in) at that many times the lines and columns, up to the window's own scale: curves,
@@ -241,7 +248,9 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
 * The game keeps running behind the menu unless you pick **GAME > Pause game** (the bar then shows
   PAUSED and a Resume button; Esc resumes too).
 * **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also VIEW >
-  Picture filter); applied at once. Scanlines and CRT look best at 3x or more.
+  Picture filter) and the CRT's curvature; applied at once. Scanlines and CRT look best at 3x or
+  more. The renderer (Auto, GPU, Classic; the row also says which one draws now) applies at the
+  next start.
 * **Game:** pause; `split_smooth` and `race_refreshes` (see above). These two change the game's
   pacing, so they are saved and take effect the **next time the game starts**. The experimental
   `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it).
@@ -320,7 +329,7 @@ port/screens/           each screen drawn natively from the game's memory
 port/video/             the game's graphics recognised as it sends them, colours, conversion
 port/sound/             the native sound player
 tests/movies/           button recordings the tests replay (no game data)
-tools/                  helper scripts (fetch_deps.cmake, reference memory recorder)
+tools/                  helper scripts (fetch_deps.cmake, reference memory recorder, shaders.sh)
 docs/                   decisions (DECISIONS.md) and accepted design proposals (proposals/)
 deps/                   fetched dependencies (SDL3, git-ignored) and Dear ImGui (deps/imgui,
                         vendored: the in-game menu)

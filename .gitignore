@@ -24,6 +24,9 @@ race_tape*.txt
 # The player's settings file, written next to the program on its first run (settings.c)
 /tg3000.ini
 build*/tg3000.ini
+# Microsoft's shader compiler (DXC), downloaded by hand for tools/shaders.sh (BUILDING.md); the
+# compiled shaders are in git, so the build never needs it.
+/tools/dxc/
 # Build output
 /build*/
 /out/

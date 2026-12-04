@@ -133,6 +133,8 @@ fullscreen=false
 show_menu=true
 bonus_helper=true
 picture_filter=sharp
+crt_curvature=false
+renderer=auto
 internal_scale=1
 
 [keys]
@@ -170,7 +172,12 @@ select=back
   imagem (`true` ou `false`), `bonus_helper` mostra os bônus secretos nessa barra durante a
   corrida (`true` ou `false`), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
-  brilho leve); só muda a apresentação. `internal_scale` (de 1 a 8, o mesmo que
+  brilho leve); só muda a apresentação. `crt_curvature` (`true` ou `false`) curva o vidro do filtro
+  CRT como um tubo (renderizador GPU). `renderer` (o mesmo que `--renderer`, vale na próxima vez
+  que o jogo abrir) é quem desenha a janela: `auto` (o padrão: o renderizador GPU do SDL, Vulkan ou
+  Direct3D 12, com os filtros de imagem como shaders na placa de vídeo; se ele não abrir, o
+  clássico), `gpu` (o mesmo) ou `classic` (o renderizador padrão do SDL, os filtros como antes). A
+  imagem do jogo é a mesma nos dois. `internal_scale` (de 1 a 8, o mesmo que
   `--internal-scale`) desenha a estrada de toda corrida (um jogador, tela dividida, VS) e as imagens
   em Mode 7 (a tela de título e a largada, o zoom da abertura, o ticker e o seu zoom) com essa
   quantidade de vezes mais linhas e colunas, até o tamanho da janela: curvas, bordas e faixas da
@@ -241,7 +248,9 @@ seções; os itens "... settings" dos menus também abrem.
 * O jogo continua rodando atrás do menu, a não ser que você escolha **GAME > Pause game** (a barra
   mostra PAUSED e um botão Resume; Esc também tira a pausa).
 * **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem (também
-  em VIEW > Picture filter); vale na hora. Scanlines e CRT ficam melhores em 3x ou mais.
+  em VIEW > Picture filter) e a curvatura do CRT; vale na hora. Scanlines e CRT ficam melhores em 3x
+  ou mais. O renderizador (Auto, GPU, Classic; a linha mostra também qual desenha agora) vale na
+  próxima vez que o jogo abrir.
 * **Game:** pausa; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o ritmo do
   jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
   O `race_60` experimental não tem controle aqui: defina no `tg3000.ini` (o menu o mantém).
@@ -324,7 +333,7 @@ port/screens/           cada tela desenhada nativamente a partir da memória do 
 port/video/             os gráficos do jogo reconhecidos quando ele os envia, cores, conversão
 port/sound/             o reprodutor de som nativo
 tests/movies/           gravações de botões que os testes repetem (sem dados do jogo)
-tools/                  scripts auxiliares (fetch_deps.cmake, gravador de memória de referência)
+tools/                  scripts auxiliares (fetch_deps.cmake, gravador de memória de referência, shaders.sh)
 docs/                   decisões (DECISIONS.md) e propostas de desenho aceitas (proposals/)
 deps/                   dependências baixadas (SDL3, ignorado pelo git) e o Dear ImGui
                         (deps/imgui, copiado no repositório: o menu dentro do jogo)

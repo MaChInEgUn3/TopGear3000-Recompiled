@@ -32,6 +32,8 @@ typedef struct {
     char rom_path[512];  /* [game] rom: the cartridge file the player chose at the first start */
     int internal_scale;  /* [game] internal_scale: 1 (the original) to 8, the race's road and the Mode 7 screens drawn at more lines */
     int picture_filter;  /* [game] picture_filter: present_filter.h's PICTURE_* (sharp, smooth, scanlines, crt) */
+    bool crt_curvature;  /* [game] crt_curvature: the CRT filter's glass bent (the GPU renderer's shader only) */
+    int renderer;        /* [game] renderer: gpu_present.h's RENDERER_* (auto, gpu, classic), as --renderer; next start */
     SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order */
     SDL_GamepadButton pad[SETTINGS_BUTTONS]; /* [pad], by settings_buttons' order */
 } port_settings;
