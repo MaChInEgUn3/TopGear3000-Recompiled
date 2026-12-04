@@ -224,7 +224,7 @@ int main(int argc, char* argv[]) {
             menu_capture_w = atoi(argv[++i]);
             menu_capture_h = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--internal-scale") == 0 && i + 1 < argc) {
-            internal_scale_opt = atoi(argv[++i]);  /* QoL: the race's road at K times the lines */
+            internal_scale_opt = atoi(argv[++i]);  /* QoL: the race's road and the Mode 7 screens at K times the lines */
             if (internal_scale_opt < 1 || internal_scale_opt > 8) {
                 print_usage(argv[0]);
                 return 1;

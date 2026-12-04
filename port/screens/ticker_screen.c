@@ -87,6 +87,22 @@ static uint8_t g_m7_tiles[TICKER_M7_TILE_COUNT * 64u];
 static uint8_t g_m7_map[TICKER_M7_MAP_DIM * TICKER_M7_MAP_DIM];
 static uint8_t g_font[TICKER_FONT_TILES * 64u];
 
+/* The internal resolution (ticker_screen_draw_hd): each lit half's view, colours and brightness
+   as the last picture took them, and per pixel the colour under the picture (the backdrop or a
+   priority-0 object) and whether an object is in front of it. Kept beside the picture; the
+   picture itself is drawn as before. */
+typedef struct {
+    bool lit;
+    uint8_t b;
+    int y0, y1;
+    int ma, mb, mc, md, cx, cy, hx, vy;
+    uint32_t rgb[256];
+} ticker_hd_half;
+static bool g_hd_ok;
+static ticker_hd_half g_hd_half[TICKER_HALF_COUNT];
+static uint8_t g_hd_under[SCREEN_HEIGHT * SCREEN_WIDTH];
+static uint8_t g_hd_front[SCREEN_HEIGHT * SCREEN_WIDTH];
+
 static void ticker_fatal(const char* what, unsigned v) {
     char msg[160];
     snprintf(msg, sizeof(msg), "ticker: %s (0x%X)", what, v);
@@ -372,6 +388,8 @@ static void draw_half(uint32_t* fb, int half, int y0, int y1) {
             if (o->prio == 0) {
                 colour = o->colour;
             }
+            g_hd_under[y * SCREEN_WIDTH + x] = colour;
+            g_hd_front[y * SCREEN_WIDTH + x] = (uint8_t)(o->prio > 0);
             if (c != 0u) {
                 colour = c;
             }
@@ -381,9 +399,25 @@ static void draw_half(uint32_t* fb, int half, int y0, int y1) {
             fb[y * SCREEN_WIDTH + x] = rgb[colour];
         }
     }
+    ticker_hd_half* h = &g_hd_half[half];
+    h->lit = true;
+    h->y0 = y0;
+    h->y1 = y1;
+    h->ma = ma;
+    h->mb = mb;
+    h->mc = mc;
+    h->md = md;
+    h->cx = cx;
+    h->cy = cy;
+    h->hx = hx;
+    h->vy = vy;
+    memcpy(h->rgb, rgb, sizeof(h->rgb));
 }
 
 void ticker_screen_draw(uint32_t* fb) {
+    g_hd_ok = false;
+    g_hd_half[0].lit = false;
+    g_hd_half[1].lit = false;
     for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
         fb[i] = 0xFF000000u;
     }
@@ -396,9 +430,85 @@ void ticker_screen_draw(uint32_t* fb) {
     if (bt != 0u) {
         draw_half(fb, 0, 0, TICKER_TOP_END_LINE);
         screen_apply_brightness_lines(fb, 0, TICKER_TOP_END_LINE, bt);
+        g_hd_half[0].b = bt;
     }
     if (bb != 0u) {
         draw_half(fb, 1, TICKER_BOT_START_LINE, SCREEN_HEIGHT);
         screen_apply_brightness_lines(fb, TICKER_BOT_START_LINE, SCREEN_HEIGHT, bb);
+        g_hd_half[1].b = bb;
     }
+    g_hd_ok = true;
+}
+
+/* A half's line start as the picture takes it (draw_half): in 1/256 pixels, the products
+   rounded down to 1/4 pixel. */
+static int64_t ticker_hd_start(const ticker_hd_half* h, int which, int line) {
+    const int a = which == 0 ? h->ma : h->mc;
+    const int b = which == 0 ? h->mb : h->md;
+    const int c = which == 0 ? h->cx : h->cy;
+    return (int64_t)(((a * h->hx) & ~63) + ((b * h->vy) & ~63) + ((b * line) & ~63) + (c * 256));
+}
+
+/* The ticker at k (QoL, docs/DECISIONS.md, "Internal resolution"): each lit half's Mode 7
+   picture at screen position (X / k, Y / k), its line's start taken between lines y and y + 1
+   (one view per half and picture: the pass's identity, the zoom-in's turn), in 1/(256 k)
+   pixels; where it is see-through, what is under it on that pixel (the backdrop or a
+   priority-0 object). The objects in front, the black lines between the halves and an unlit
+   half are the picture's, repeated. */
+bool ticker_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k) {
+    if (!g_hd_ok || k < 2) {
+        return false;
+    }
+    const int W = SCREEN_WIDTH * k;
+    const int64_t D = 256 * (int64_t)k;
+    static uint32_t rgb[TICKER_HALF_COUNT][256];  /* each half's colours at its brightness */
+    for (int i = 0; i < TICKER_HALF_COUNT; ++i) {
+        for (int c = 0; c < 256 && g_hd_half[i].lit; ++c) {
+            rgb[i][c] = screen_brightness_px(g_hd_half[i].rgb[c], g_hd_half[i].b);
+        }
+    }
+    for (int Y = 0; Y < SCREEN_HEIGHT * k; ++Y) {
+        const int y = Y / k;
+        const int s = Y % k;
+        uint32_t* out = &hd[(size_t)Y * (size_t)W];
+        const uint32_t* src = &fb[y * SCREEN_WIDTH];
+        const ticker_hd_half* h = NULL;
+        for (int i = 0; i < TICKER_HALF_COUNT; ++i) {
+            if (g_hd_half[i].lit && y >= g_hd_half[i].y0 && y < g_hd_half[i].y1) {
+                h = &g_hd_half[i];
+            }
+        }
+        if (h == NULL) {
+            for (int X = 0; X < W; ++X) {
+                out[X] = src[X / k];
+            }
+            continue;
+        }
+        const int line = y + 1;
+        screen_hd_step px, py;
+        screen_hd_step_init(&px, ticker_hd_start(h, 0, line) * (k - s) + ticker_hd_start(h, 0, line + 1) * s, h->ma, D);
+        screen_hd_step_init(&py, ticker_hd_start(h, 1, line) * (k - s) + ticker_hd_start(h, 1, line + 1) * s, h->mc, D);
+        const uint8_t* front = &g_hd_front[y * SCREEN_WIDTH];
+        const uint8_t* under = &g_hd_under[y * SCREEN_WIDTH];
+        const uint32_t* hrgb = rgb[h - g_hd_half];
+        for (int x = 0; x < SCREEN_WIDTH; ++x) {
+            if (front[x]) {
+                for (int j = 0; j < k; ++j) {
+                    *out++ = src[x];
+                    screen_hd_step_next(&px);
+                    screen_hd_step_next(&py);
+                }
+                continue;
+            }
+            for (int j = 0; j < k; ++j) {
+                const int mx = (int)(px.q & 1023), my = (int)(py.q & 1023);
+                const uint8_t tile = g_m7_map[(size_t)(my >> 3) * TICKER_M7_MAP_DIM + (size_t)(mx >> 3)];
+                const uint8_t c = g_m7_tiles[(size_t)tile * 64u + (size_t)(my & 7) * 8u + (size_t)(mx & 7)];
+                *out++ = hrgb[c != 0u ? c : under[x]];
+                screen_hd_step_next(&px);
+                screen_hd_step_next(&py);
+            }
+        }
+    }
+    return true;
 }

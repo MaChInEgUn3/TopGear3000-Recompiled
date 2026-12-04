@@ -166,9 +166,10 @@ select=back
   corrida (`true` ou `false`), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
   brilho leve); só muda a apresentação. `internal_scale` (de 1 a 8, o mesmo que
-  `--internal-scale`) desenha a estrada da corrida de um jogador com essa quantidade de vezes mais
-  linhas e colunas, até o tamanho da janela: curvas, bordas e faixas da estrada ficam lisas (1, o
-  original, é o padrão).
+  `--internal-scale`) desenha a estrada da corrida de um jogador e as imagens em Mode 7 (a tela de
+  título e a largada, o zoom da abertura, o ticker e o seu zoom) com essa quantidade de vezes mais
+  linhas e colunas, até o tamanho da janela: curvas, bordas e faixas da estrada e imagens giradas ou
+  ampliadas ficam lisas (1, o original, é o padrão).
 * `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas.
 * `[pad]` usa os nomes de botão do SDL, que chamam os botões da frente pela posição num controle

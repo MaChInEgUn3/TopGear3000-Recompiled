@@ -483,15 +483,40 @@ static void poll_events(void) {
    scaled) when the menu runs; otherwise the renderer's 256x224 logical presentation (main.c), as
    in every test. */
 /* The internal resolution (QoL, [game] internal_scale; docs/DECISIONS.md, "Internal
-   resolution"): on a player's window, the one-player race's road is drawn again at k times the
-   game's lines and columns (race_screen_draw_hd), k the smaller of the setting and the window's
-   whole scale. Every other screen, and every test, shows the 256x224 picture as before. */
+   resolution"): on a player's window, the one-player race's road and the Mode 7 screens'
+   picture (title, intro, ticker) are drawn again at k times the game's lines and columns
+   (race_screen_draw_hd, title/intro/ticker_screen_draw_hd), k the smaller of the setting and
+   the window's whole scale. Every other screen, and every test, shows the 256x224 picture as
+   before. */
 static uint32_t* g_hd;
 static int g_hd_k;
 static SDL_Texture* g_hd_tex;
 static SDL_Texture* g_present_tex;  /* the texture the last picture was drawn from */
 static int g_hd_check;              /* --hd-check K (tests) */
-static unsigned long g_hd_checked;
+
+/* The screens that draw at k, by the name present_frame gives the picture drawn. */
+typedef struct {
+    const char* name;
+    bool (*draw)(const uint32_t* fb, uint32_t* hd, int k);
+    unsigned long pass;     /* --hd-check: the frames checked before the pass line */
+    unsigned long checked;
+    double ms;              /* --hd-check: the time drawing them took */
+} hd_screen;
+static hd_screen g_hd_screens[] = {
+    {"race", race_screen_draw_hd, 300u, 0u, 0.0},
+    {"title", title_screen_draw_hd, 2600u, 0u, 0.0},
+    {"intro", intro_screen_draw_hd, 1400u, 0u, 0.0},
+    {"ticker", ticker_screen_draw_hd, 600u, 0u, 0.0},
+};
+
+static hd_screen* hd_screen_for(const char* drawn_name) {
+    for (size_t i = 0; i < sizeof(g_hd_screens) / sizeof(g_hd_screens[0]); ++i) {
+        if (strcmp(g_hd_screens[i].name, drawn_name) == 0) {
+            return &g_hd_screens[i];
+        }
+    }
+    return NULL;
+}
 
 void port_set_hd_check(int k) {
     g_hd_check = k;
@@ -532,12 +557,17 @@ static int hd_scale_now(void) {
     return want < win ? want : win;
 }
 
-/* Tests (--hd-check K): the race drawn at K must give the 256x224 picture back at every
+/* Tests (--hd-check K): a screen drawn at K must give the 256x224 picture back at every
    (K x, K y) (sub-row and sub-column 0 are the game's own row and column). */
-static void hd_check_race(void) {
-    if (!hd_buffer_for(g_hd_check, false) || !race_screen_draw_hd(g_fb, g_hd, g_hd_check)) {
+static void hd_check_screen(hd_screen* sc) {
+    if (!hd_buffer_for(g_hd_check, false)) {
         return;
     }
+    const uint64_t t0 = SDL_GetPerformanceCounter();
+    if (!sc->draw(g_fb, g_hd, g_hd_check)) {
+        return;
+    }
+    sc->ms += (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
     const int k = g_hd_check;
     const size_t W = (size_t)SCREEN_WIDTH * (size_t)k;
     unsigned bad = 0;
@@ -551,8 +581,9 @@ static void hd_check_race(void) {
     if (bad != 0u) {
         printf("hd check mismatch: frame %lu, %u pixels\n", g_frame_count, bad);
     }
-    if (++g_hd_checked == 300u) {
-        printf("hd check: 300 race frames at %dx give the picture back\n", k);
+    if (++sc->checked == sc->pass) {
+        printf("hd check: %lu %s frames at %dx give the picture back\n", sc->pass, sc->name, k);
+        printf("hd check time: %s at %dx, %.2f ms a picture\n", sc->name, k, sc->ms / (double)sc->checked);
     }
     fflush(stdout);
 }
@@ -796,11 +827,12 @@ static void present_frame(bool before_nmi) {
         || active_ticker || active_racestart || active_race || active_menu >= 0) {
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
         g_present_tex = g_texture;
-        if (active_race && g_hd_check >= 2) {
-            hd_check_race();
+        hd_screen* hd_sc = hd_screen_for(drawn_name);
+        if (hd_sc != NULL && g_hd_check >= 2) {
+            hd_check_screen(hd_sc);
         }
-        const int hk = active_race ? hd_scale_now() : 1;
-        if (hk >= 2 && hd_buffer_for(hk, true) && race_screen_draw_hd(g_fb, g_hd, hk)) {
+        const int hk = hd_sc != NULL ? hd_scale_now() : 1;
+        if (hk >= 2 && hd_buffer_for(hk, true) && hd_sc->draw(g_fb, g_hd, hk)) {
             SDL_UpdateTexture(g_hd_tex, NULL, g_hd, SCREEN_WIDTH * hk * (int)sizeof(uint32_t));
             g_present_tex = g_hd_tex;
         }
