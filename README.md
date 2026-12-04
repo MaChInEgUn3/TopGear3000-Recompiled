@@ -232,22 +232,26 @@ Command-line options:
 
 ## In-game menu
 
-A menu bar sits above the game's picture: **VIEW**, **GAME**, **CONTROLS**, **HELP**. The window is
-taller by the bar's height, so the picture is never covered or squeezed by it. **F10** hides and
-shows the bar (also VIEW > Hide menu bar; remembered in `tg3000.ini` as `show_menu`). **F1** opens
-the settings panel over the dimmed game: its sections down the left (Video, Game, Controls, Bonus,
-Codes, Cheats, About) and the open one beside them, one setting per row with its value at the right as
-`< value >` (a click, Enter / A, or Left / Right changes it). Its text grows with the window, long
-lines wrap, and a narrow window shows the sections as a list first;
-the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscreen at any time.
+A menu bar sits above the game's picture: **View**, **Game**, **Controls**, **Help**. The window is
+taller by the bar's height, so the picture is never covered or squeezed by it. It looks like the
+menu of the owner's Yu-Gi-Oh! Forbidden Memories port: a flat dark bar, the open menu in blue,
+square dropdowns with check boxes, radio buttons, shortcuts in grey and sub-menus beside them, the
+row under the cursor in blue. **F10** hides and shows the bar (also View > Hide menu bar;
+remembered in `tg3000.ini` as `show_menu`). **F1** opens the settings panel, a framed box over the
+dimmed game: its sections down the left (Video, Game, Controls, Bonus, Codes, Cheats, About) and
+the open one beside them, one setting per row with its value at the right (a check box for on /
+off, else the value between two small arrows; a click, Enter / A, or Left / Right changes it). Its
+text grows with the window, long lines wrap, a long section scrolls, and a narrow window shows the
+sections as a list first; the dropdowns' "... settings" items open it too. **Alt+Enter** switches
+fullscreen at any time.
 
 * With only the bar shown, the keyboard and the controller play the game as usual; the bar only
   takes the mouse. While a dropdown or the panel is open (or the game is paused), the keyboard and
   the controller work the menu and the game sees no buttons. Keys still held when the menu lets go
   stay ignored by the game until you release them.
-* The game keeps running behind the menu unless you pick **GAME > Pause game** (the bar then shows
+* The game keeps running behind the menu unless you pick **Game > Pause game** (the bar then shows
   PAUSED and a Resume button; Esc resumes too).
-* **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also VIEW >
+* **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also View >
   Picture filter) and the CRT's curvature; applied at once. Scanlines and CRT look best at 3x or
   more. The renderer (Auto, GPU, Classic; the row also says which one draws now) applies at the
   next start.

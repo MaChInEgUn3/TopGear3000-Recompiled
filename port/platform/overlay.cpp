@@ -1573,17 +1573,18 @@ void draw_page(int t) {
     }
 }
 
-/* The sections' list: a row of 26 units each, the open one filled in blue. Returns the one
-   clicked, or -1. */
+/* The sections' list: a row of 26 units each (down to 20 when they would not all fit), the open
+   one filled in blue. Returns the one clicked, or -1. */
 int draw_sections(bool mark_open) {
     const float u = pu();
     const float f = g_pf;
     int clicked = -1;
+    float h = floorf((ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y * TAB_COUNT) / TAB_COUNT);
+    h = h > roundf(26.0f * u) ? roundf(26.0f * u) : (h < roundf(20.0f * u) ? roundf(20.0f * u) : h);
     for (int t = 0; t < TAB_COUNT; ++t) {
         ImGui::PushID(t);
         const ImVec2 a = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
-        const float h = roundf(26.0f * u);
         const bool open = mark_open && t == g.tab;
         if (flat_selectable("##section", ImVec2(w, h))) {
             clicked = t;
@@ -1685,7 +1686,8 @@ void draw_panel(float top) {
             wdl->AddRectFilled(ImVec2(lx, ImGui::GetItemRectMin().y), ImVec2(lx + 1.0f, r.y), col(k_frame, 0.45f));
             ImGui::SameLine(0.0f, roundf(13.0f * u));
         }
-        ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_None);
+        /* flattened: the arrows and the d-pad go from row to row, not to the page as a whole */
+        ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_NavFlattened);
         if (wide || g.in_section) {
             if (!wide) {
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(8.0f * u), roundf(2.0f * u)));
@@ -1705,6 +1707,23 @@ void draw_panel(float top) {
             if (t >= 0) {
                 g.tab = t;
                 g.in_section = true;
+            }
+        }
+        {
+            /* a page that scrolls fades out at the edge that has more beyond it */
+            ImDrawList* pdl = ImGui::GetWindowDrawList();
+            const ImVec2 cp = ImGui::GetWindowPos();
+            const ImVec2 cs = ImGui::GetWindowSize();
+            const float fade = roundf(14.0f * u);
+            const ImU32 solid = col(k_frame_bg);
+            const ImU32 none = col(k_frame_bg, 0.0f);
+            const float x1 = cp.x + cs.x - (ImGui::GetScrollMaxY() > 0.0f ? ImGui::GetStyle().ScrollbarSize : 0.0f);
+            if (ImGui::GetScrollY() < ImGui::GetScrollMaxY()) {
+                pdl->AddRectFilledMultiColor(ImVec2(cp.x, cp.y + cs.y - fade), ImVec2(x1, cp.y + cs.y), none, none, solid,
+                                             solid);
+            }
+            if (ImGui::GetScrollY() > 0.0f) {
+                pdl->AddRectFilledMultiColor(ImVec2(cp.x, cp.y), ImVec2(x1, cp.y + fade), solid, solid, none, none);
             }
         }
         ImGui::EndChild();
