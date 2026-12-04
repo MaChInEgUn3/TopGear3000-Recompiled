@@ -102,8 +102,9 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
 * Mais opções de conforto: 60 quadros por segundo nas corridas (experimental), resolução interna
   maior, estados salvos que sobrevivem ao fechar o jogo (as que já existem: a corrida dividida mais
-  suave, o ajudante de bônus secretos, os filtros de imagem e os estados salvos rápidos dentro de uma
-  sessão, todas opcionais, com a experiência original como padrão)
+  suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos dentro de uma
+  sessão, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
+  e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -140,7 +141,15 @@ fullscreen=false
 show_menu=true
 bonus_helper=true
 picture_filter=sharp
+crt_curvature=false
+renderer=auto
 internal_scale=1
+speed_units=game
+
+[sound]
+music=100
+effects=100
+mute_unfocused=false
 
 [keys]
 up=Up
@@ -177,11 +186,21 @@ select=back
   imagem (`true` ou `false`), `bonus_helper` mostra os bônus secretos nessa barra durante a
   corrida (`true` ou `false`), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
-  brilho leve); só muda a apresentação. `internal_scale` (de 1 a 8, o mesmo que
+  brilho leve); só muda a apresentação. `crt_curvature` (`true` ou `false`) curva o vidro do filtro
+  CRT como um tubo (renderizador GPU). `renderer` (o mesmo que `--renderer`, vale na próxima vez
+  que o jogo abrir) é quem desenha a janela: `auto` (o padrão: o renderizador GPU do SDL, Vulkan ou
+  Direct3D 12, com os filtros de imagem como shaders na placa de vídeo; se ele não abrir, o
+  clássico), `gpu` (o mesmo) ou `classic` (o renderizador padrão do SDL, os filtros como antes). A
+  imagem do jogo é a mesma nos dois. `internal_scale` (de 1 a 8, o mesmo que
   `--internal-scale`) desenha a estrada de toda corrida (um jogador, tela dividida, VS) e as imagens
   em Mode 7 (a tela de título e a largada, o zoom da abertura, o ticker e o seu zoom) com essa
   quantidade de vezes mais linhas e colunas, até o tamanho da janela: curvas, bordas e faixas da
-  estrada e imagens giradas ou ampliadas ficam lisas (1, o original, é o padrão).
+  estrada e imagens giradas ou ampliadas ficam lisas (1, o original, é o padrão). `speed_units` é
+  a velocidade na corrida para os dois jogadores: `game` (a escolha SPEED de cada jogador, o
+  original), `kph` ou `mph` (também `--speed-units`).
+* `[sound]`: `music` e `effects` são os volumes, de 0 a 100 (os efeitos incluem o motor na
+  corrida); `mute_unfocused` (`true` ou `false`) silencia o jogo enquanto a janela não está na
+  frente.
 * `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas.
 * `[pad]` usa os nomes de botão do SDL, que chamam os botões da frente pela posição num controle
@@ -235,7 +254,7 @@ Uma barra de menu fica acima da imagem do jogo: **VIEW**, **GAME**, **CONTROLS**
 fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. **F10**
 esconde e mostra a barra (também em VIEW > Hide menu bar; fica guardado no `tg3000.ini` como
 `show_menu`). **F1** abre o painel de configurações, por cima do jogo escurecido: as seções na
-lateral esquerda (Video, Game, Controls, Bonus, Codes, Cheats, About) e a seção aberta ao lado, uma
+lateral esquerda (Video, Game, Sound, Controls, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma
 opção por linha com o valor à direita como `< valor >` (clique, Enter / A ou ← / → mudam). O texto
 cresce com a janela, linhas longas quebram, e numa janela estreita aparece primeiro a lista de
 seções; os itens "... settings" dos menus também abrem.
@@ -248,15 +267,27 @@ seções; os itens "... settings" dos menus também abrem.
 * O jogo continua rodando atrás do menu, a não ser que você escolha **GAME > Pause game** (a barra
   mostra PAUSED e um botão Resume; Esc também tira a pausa).
 * **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem (também
-  em VIEW > Picture filter); vale na hora. Scanlines e CRT ficam melhores em 3x ou mais.
+  em VIEW > Picture filter) e a curvatura do CRT; vale na hora. Scanlines e CRT ficam melhores em 3x
+  ou mais. O renderizador (Auto, GPU, Classic; a linha mostra também qual desenha agora) vale na
+  próxima vez que o jogo abrir.
 * **Game:** pausa; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o ritmo do
   jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
   O `race_60` experimental não tem controle aqui: defina no `tg3000.ini` (o menu o mantém).
+  **Speed units:** a velocidade dos dois jogadores em KPH ou em MPH (no jogo a escolha é de cada
+  jogador, e a segunda vista da corrida dividida fica em MPH); vale a partir da próxima corrida.
+* **Sound:** o volume da música e o dos efeitos (0-100%), e silêncio enquanto a janela não está na
+  frente; vale na hora.
 * **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
   nova tecla ou o novo botão (Esc cancela; F1, F5, F9, F10 e F12 ficam reservados). Vale na hora. Uma
   tecla que já estava em uso passa para o botão de onde você a tirou. As seções do painel trocam com
   L1/R1 no controle ou Ctrl+PgUp/PgDn.
 * **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra.
+* **Records:** a melhor volta e a melhor corrida do jogador 1 em cada pista, pelo próprio relógio
+  de corrida do jogo (e as voltas da corrida atual); guardados em `records.txt` ao lado do
+  programa, uma tabela por ritmo de corrida.
+* **Passwords:** cada senha que o jogo mostra (no fim de cada sistema), da mais nova para a mais
+  antiga, com a data, onde continua, o dinheiro e a dificuldade; clique numa para copiá-la.
+  Guardadas em `passwords.txt` ao lado do programa, para nenhuma senha se perder.
 * **Cheats:** a seleção de pista do próprio jogo (Select na corrida) e nunca ser eliminado, as
   chaves que os códigos secretos ligam, e dinheiro; só valem na sessão e ficam anotados no
   relatório de depuração.
@@ -331,7 +362,7 @@ port/screens/           cada tela desenhada nativamente a partir da memória do 
 port/video/             os gráficos do jogo reconhecidos quando ele os envia, cores, conversão
 port/sound/             o reprodutor de som nativo
 tests/movies/           gravações de botões que os testes repetem (sem dados do jogo)
-tools/                  scripts auxiliares (fetch_deps.cmake, gravador de memória de referência)
+tools/                  scripts auxiliares (fetch_deps.cmake, gravador de memória de referência, shaders.sh)
 docs/                   decisões (DECISIONS.md) e propostas de desenho aceitas (proposals/)
 deps/                   dependências baixadas (SDL3, ignorado pelo git) e o Dear ImGui
                         (deps/imgui, copiado no repositório: o menu dentro do jogo)

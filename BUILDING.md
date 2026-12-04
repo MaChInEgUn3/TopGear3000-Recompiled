@@ -11,6 +11,7 @@ This guide covers building the port from source on Linux and Windows (x86-64).
 * [Using System SDL3](#using-system-sdl3)
 * [Updating the Submodule](#updating-the-submodule)
 * [Running Checks and CLI Options](#running-checks-and-cli-options)
+* [Shaders](#shaders)
 * [Reference Memories for the Picture Tests](#reference-memories-for-the-picture-tests)
 
 ## Linux
@@ -122,6 +123,31 @@ git submodule update --init --recursive
 * Controls: arrows = D-pad, Z = B, X = A, A = Y, S = X, Q = L, W = R, Enter = Start,
   Right Shift = Select, Esc = quit; or the first connected gamepad (SNES button positions).
 * `tg3000 --check-rom [path]` verifies ROM size (`1,048,576` bytes) and SHA-1 without opening a window. If `[path]` is omitted, it checks `input/TG3000.sfc` first and falls back to `TG3000.sfc` in the current directory.
+
+## Shaders
+
+The GPU renderer's picture filters are our own HLSL, `port/video/shaders/present_filters.hlsl`
+(one entry point per filter). Their compiled forms, SPIR-V (Vulkan) and DXIL (Direct3D 12), are
+in git as C arrays in `port/video/shaders/present_filters_blobs.h`, so **building needs no shader
+compiler**. Only after changing the HLSL, regenerate that header and commit both files:
+
+1. Download Microsoft's DirectXShaderCompiler release (`dxc_YYYY_MM_DD.zip` from
+   <https://github.com/microsoft/DirectXShaderCompiler/releases>; on Linux the
+   `linux_dxc_*.tar.gz`) and unpack it into `tools/dxc/` (git-ignored), so that
+   `tools/dxc/bin/x64/dxc.exe` (Windows) or `tools/dxc/bin/dxc` (Linux) exists. Or set
+   `DXC=/path/to/dxc`, or have `dxc` on `PATH`.
+2. Run `bash tools/shaders.sh` (Git Bash on Windows). It prints each filter's sizes and the
+   compiler's version, which goes into the header.
+
+The DXIL needs DXC's `dxil.dll` (Windows: next to `dxc.exe` in the release) to be signed; an
+unsigned blob is refused by Direct3D 12. The shaders read only the finished picture
+(docs/DECISIONS.md, "The GPU renderer and the filters as shaders").
+
+Developer options for checking them: `--renderer auto|gpu|classic`, `--picture-filter NAME`,
+`--crt-curvature` and `--menu-capture DIR FRAME W H` (a hidden window, sound off; it saves the
+window, menu bar included, from FRAME), with `SDL_GPU_DRIVER=vulkan` or `direct3d12` to pick
+the GPU renderer's backend; `--present-timing FIRST COUNT` prints the main thread's time for
+each part of putting a picture on the window.
 
 ## Reference Memories for the Picture Tests
 

@@ -18,9 +18,12 @@
 #include "mixer.h"
 #include "overlay.h"
 #include "password.h"
+#include "password_vault.h"
+#include "track_records.h"
 #include "race_frame.h"
 #include "platform.h"
 #include "port.h"
+#include "gpu_present.h"
 #include "present_filter.h"
 #include "savestate.h"
 #include "screens.h"
@@ -610,8 +613,12 @@ static void draw_game_texture(void) {
     SDL_Texture* tex = g_present_tex != NULL ? g_present_tex : g_texture;
     SDL_FRect dst;
     if (overlay_game_rect(&dst)) {
-        /* a player's window: the chosen picture filter (sharp is the plain draw) */
-        present_filter_draw(g_renderer, tex, &dst, settings_current()->picture_filter);
+        /* a player's window: the chosen picture filter, as a shader on the GPU renderer
+           (gpu_present.c), else present_filter.c's (sharp is the plain draw) */
+        const port_settings* s = settings_current();
+        if (!gpu_present_draw(g_renderer, tex, &dst, s->picture_filter, s->crt_curvature)) {
+            present_filter_draw(g_renderer, tex, &dst, s->picture_filter);
+        }
     } else {
         SDL_RenderTexture(g_renderer, tex, NULL, NULL);
     }
@@ -675,6 +682,8 @@ static void pump_events_and_input(void) {
     if (g_bonus_trace) {
         bonus_helper_trace(g_frame_count);
     }
+    password_vault_frame(g_frame_count);  /* read only (QoL): the passwords shown, */
+    track_records_frame(g_frame_count);   /* the race clock at each lap */
     if (g_wram_out_path != NULL && g_frame_count == g_wram_out_frame) {
         FILE* wf = fopen(g_wram_out_path, "wb");
         if (wf == NULL || fwrite(g_ram, 1, sizeof(g_ram), wf) != sizeof(g_ram)) {
@@ -843,7 +852,9 @@ static void present_frame(bool before_nmi) {
     }
     if (active_credits || active_intro || active_title || active_results || active_champ || active_shop
         || active_ticker || active_racestart || active_race || active_menu >= 0) {
+        uint64_t pt = present_timing_now();  /* developers' --present-timing only */
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
+        present_timing_add(PRESENT_PART_UPLOAD, pt);
         g_present_tex = g_texture;
         hd_screen* hd_sc = hd_screen_for(drawn_name);
         if (hd_sc != NULL && g_hd_check >= 2) {
@@ -851,12 +862,16 @@ static void present_frame(bool before_nmi) {
         }
         const int hk = hd_sc != NULL ? hd_scale_now() : 1;
         if (hk >= 2 && hd_buffer_for(hk, true) && hd_sc->draw(g_fb, g_hd, hk)) {
+            pt = present_timing_now();
             SDL_UpdateTexture(g_hd_tex, NULL, g_hd, SCREEN_WIDTH * hk * (int)sizeof(uint32_t));
+            present_timing_add(PRESENT_PART_UPLOAD, pt);
             g_present_tex = g_hd_tex;
         }
+        pt = present_timing_now();
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
         SDL_RenderClear(g_renderer);
         draw_game_texture();
+        present_timing_add(PRESENT_PART_DRAW, pt);
         g_texture_shown = true;
     } else {
         g_texture_shown = false;
@@ -965,9 +980,14 @@ static void present_frame(bool before_nmi) {
     }
 
     /* The in-game menu over the picture (after the tests' reads of it; never in tests). */
+    uint64_t pt = present_timing_now();
     overlay_frame();
+    present_timing_add(PRESENT_PART_MENU, pt);
     overlay_capture_tick(g_frame_count);  /* developers' --menu-capture only */
+    pt = present_timing_now();
     SDL_RenderPresent(g_renderer);
+    present_timing_add(PRESENT_PART_PRESENT, pt);
+    present_timing_frame(g_frame_count);
 }
 
 static void pace_frame(void) {

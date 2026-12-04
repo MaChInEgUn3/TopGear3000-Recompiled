@@ -99,6 +99,10 @@ Each is written to stderr once (`release Japan: ...`).
   map and read only if they are still `ADC #` (`$69`); else the helper says 0 and notes it. The
   decomp's `money_skip_bonus` adds the USA's `$5000`/`$0007` on every release, so on a release
   whose immediates differ the helper shows the cartridge's number, not what the C pays.
+- **The track and system names** (track records, the password vault: `$86:CEA7`/`$86:CEBF`, read
+  where the decomp's HUD reads them): EU the USA's bytes; JP's tables are its own text (anchors in
+  the map), so the names are empty there. The password alphabet (`$8A:BC5F`) is read through the
+  map, as the decomp's password code does (the USA's bytes in both).
 - **The intro's band offset** (`$81:D74C`, the text band's scroll): read through the map where its
   bytes are the USA's (EU); the JP map has no range there, so the USA ROM's `$FFFF` is used.
 

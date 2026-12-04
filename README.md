@@ -101,7 +101,8 @@ The items below are **goals, not promises** — none of them are implemented yet
 
 * More quality-of-life options: an experimental 60 pictures a second in races, a higher internal
   resolution, save states kept after the game quits (the ones already in: the smoother split race,
-  the secret-bonus helper, the picture filters and quick save states inside one session, all
+  the secret-bonus helper, the picture filters, quick save states inside one session, the password
+  vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
@@ -138,7 +139,15 @@ fullscreen=false
 show_menu=true
 bonus_helper=true
 picture_filter=sharp
+crt_curvature=false
+renderer=auto
 internal_scale=1
+speed_units=game
+
+[sound]
+music=100
+effects=100
+mute_unfocused=false
 
 [keys]
 up=Up
@@ -176,11 +185,19 @@ select=back
   `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`),
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
+  `crt_curvature` (`true` or `false`) bends the CRT filter's glass like a tube (GPU renderer).
+  `renderer` (the same as `--renderer`, at the next start) is what draws the window: `auto` (the
+  default: SDL's GPU renderer, Vulkan or Direct3D 12, with the picture filters as shaders on the
+  graphics card; if it cannot start, the classic one), `gpu` (the same) or `classic` (SDL's default
+  renderer, the filters drawn as before). The game's picture is the same either way.
   `internal_scale` (1 to 8, the same as `--internal-scale`) draws every race's road (one player, the
   split screen, VS) and the Mode 7 pictures (the title and its launch, the intro's zoom, the ticker
   and its zoom-in) at that many times the lines and columns, up to the window's own scale: curves,
   the road's edges and its stripes, turned and scaled pictures come out smooth (1, the original, is
-  the default).
+  the default). `speed_units` is the race's speed for both players: `game` (each player's own SPEED
+  choice, the original), `kph` or `mph` (also `--speed-units`).
+* `[sound]`: `music` and `effects` are the volumes, 0 to 100 (the effects include the race's
+  engine); `mute_unfocused` (`true` or `false`) silences the game while its window is not in front.
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), in any case.
 * `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
@@ -235,8 +252,8 @@ Command-line options:
 A menu bar sits above the game's picture: **VIEW**, **GAME**, **CONTROLS**, **HELP**. The window is
 taller by the bar's height, so the picture is never covered or squeezed by it. **F10** hides and
 shows the bar (also VIEW > Hide menu bar; remembered in `tg3000.ini` as `show_menu`). **F1** opens
-the settings panel over the dimmed game: its sections down the left (Video, Game, Controls, Bonus,
-Codes, Cheats, About) and the open one beside them, one setting per row with its value at the right as
+the settings panel over the dimmed game: its sections down the left (Video, Game, Sound, Controls,
+Bonus, Records, Passwords, Codes, Cheats, About) and the open one beside them, one setting per row with its value at the right as
 `< value >` (a click, Enter / A, or Left / Right changes it). Its text grows with the window, long
 lines wrap, and a narrow window shows the sections as a list first;
 the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscreen at any time.
@@ -248,15 +265,26 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
 * The game keeps running behind the menu unless you pick **GAME > Pause game** (the bar then shows
   PAUSED and a Resume button; Esc resumes too).
 * **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also VIEW >
-  Picture filter); applied at once. Scanlines and CRT look best at 3x or more.
+  Picture filter) and the CRT's curvature; applied at once. Scanlines and CRT look best at 3x or
+  more. The renderer (Auto, GPU, Classic; the row also says which one draws now) applies at the
+  next start.
 * **Game:** pause; `split_smooth` and `race_refreshes` (see above). These two change the game's
   pacing, so they are saved and take effect the **next time the game starts**. The experimental
-  `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it).
+  `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it). **Speed units:** both
+  players' speed in KPH or in MPH (the game's own choice is per player, and the split race's second
+  view stays MPH); set from the next race.
+* **Sound:** the music's and the effects' volume (0-100%), and mute while the window is not in
+  front; applied at once.
 * **Controls:** change the key and the controller button for each SNES button: click it, then
   press the new key or button (Esc cancels; F1, F5, F9, F10 and F12 are kept for the port). Applied at
   once. A key already in use moves to the button you took it from. The panel's sections change
   with L1/R1 on a controller or Ctrl+PgUp/PgDn.
 * **Bonus:** the secret bonuses (see below); show or hide them on the bar.
+* **Records:** player 1's best lap and best race on each track, timed by the game's own race clock
+  (this race's laps too); kept in `records.txt` next to the program, one table per race pacing.
+* **Passwords:** every password the game shows (at the end of each system), newest first, with the
+  date, where it continues, the money and the difficulty; click one to copy it. Kept in
+  `passwords.txt` next to the program, so a password is never lost.
 * **Cheats:** the game's own track select (Select in a race) and never failing to qualify, the
   switches its secret codes set, and money; for the session only, and noted in a debug report.
 * **About:** version, licence.
@@ -327,7 +355,7 @@ port/screens/           each screen drawn natively from the game's memory
 port/video/             the game's graphics recognised as it sends them, colours, conversion
 port/sound/             the native sound player
 tests/movies/           button recordings the tests replay (no game data)
-tools/                  helper scripts (fetch_deps.cmake, reference memory recorder)
+tools/                  helper scripts (fetch_deps.cmake, reference memory recorder, shaders.sh)
 docs/                   decisions (DECISIONS.md) and accepted design proposals (proposals/)
 deps/                   fetched dependencies (SDL3, git-ignored) and Dear ImGui (deps/imgui,
                         vendored: the in-game menu)
