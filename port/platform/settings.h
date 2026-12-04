@@ -24,6 +24,7 @@ extern const settings_button settings_buttons[SETTINGS_BUTTONS];
 typedef struct {
     bool split_smooth;   /* [game] split_smooth, as --split-smooth */
     int race_refreshes;  /* [game] race_refreshes, as --race-refreshes: 2 or 3 */
+    bool race_60;        /* [game] race_60, as --race-60: EXPERIMENTAL, one refresh a race step */
     int window_scale;    /* [game] window_scale: the window is 256x224 times this */
     bool fullscreen;     /* [game] fullscreen */
     bool show_menu;      /* [game] show_menu: the in-game menu's bar above the picture (overlay.cpp) */

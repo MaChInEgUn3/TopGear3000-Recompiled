@@ -96,7 +96,8 @@ static void print_usage(const char* prog) {
             "[--fast] [--shot F PATH] [--shots FIRST LAST EVERY DIR] "
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
-            "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--split-smooth] [--bonus-trace] [--menu-capture DIR F W H] "
+            "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
+            "[--bonus-trace] [--race-trace] [--menu-capture DIR F W H] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -139,6 +140,7 @@ int main(int argc, char* argv[]) {
     unsigned long menu_capture_frame = 0;
     int menu_capture_w = 0, menu_capture_h = 0;
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
+    bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
 
     crash_handler_install();  /* a fault prints its frame and place (crash.c) */
 
@@ -224,6 +226,12 @@ int main(int argc, char* argv[]) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
             split_smooth_opt = true;  /* QoL: the split race's views drawn more often (docs/DECISIONS.md) */
+        } else if (strcmp(argv[i], "--race-60") == 0) {
+            /* EXPERIMENTAL: one refresh a race step, 60 pictures a second (docs/DECISIONS.md,
+               "Experimental: 60 pictures a second in the race") */
+            race_60_opt = true;
+        } else if (strcmp(argv[i], "--race-trace") == 0) {
+            port_set_race_trace(true);  /* tests: the player's and the cars' state per game second */
         } else if (strcmp(argv[i], "--race-refreshes") == 0 && i + 1 < argc) {
             /* Screen refreshes per race step (docs/DECISIONS.md, "Race pacing"): 2 or 3. */
             const char* v = argv[++i];
@@ -355,6 +363,11 @@ int main(int argc, char* argv[]) {
         cfg->split_smooth = true;
     }
     port_set_split_smooth(cfg->split_smooth);
+    /* EXPERIMENTAL: the file's race_60, or --race-60 over it (recorded in the debug report too) */
+    if (race_60_opt) {
+        cfg->race_60 = true;
+    }
+    port_set_race_60(cfg->race_60);
 
     if (menu_capture_dir != NULL) {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");  /* a developer's capture never plays sound */

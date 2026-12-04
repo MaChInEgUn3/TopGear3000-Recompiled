@@ -599,6 +599,41 @@ set_tests_properties(game_race_after_pause PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# EXPERIMENTAL --race-60 (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"):
+# one refresh a race step. Local pause_hold.txt (race1.txt, X held, Start at steps 9000 and 9300):
+# mid-race (8730: the HUD drawn by the port's call after the frame-taking NMI) and after the pause
+# (9190: platform_frame_overrun's one refresh), pictures pinned, no stop. Local split_hold.txt: the
+# split race paced as --split-smooth, no stop.
+add_test(NAME game_race_60_picture
+  COMMAND tg3000 --movie notes/movies/pause_hold.txt --movie-offset 150 --fast --race-60 --frames 8731 --shot 8730 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_60_picture PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 8730 picture hash 8f96b3d3ea13ed6e .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_race_60_after_pause
+  COMMAND tg3000 --movie notes/movies/pause_hold.txt --movie-offset 150 --fast --race-60 --frames 9191 --shot 9190 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_60_after_pause PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9190 picture hash 2a42b995dfcd4618 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_race_60_split_runs
+  COMMAND tg3000 --movie notes/movies/split_hold.txt --movie-offset 150 --fast --race-60 --frames 8200 --shot 8199 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_60_split_runs PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 8199 picture hash f6681cab4bb23486 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # Testers' shop sessions (local, notes/movies/shop_<report>.txt): the level pictures of Gearbox,
 # Armor and Boost at level 4 (rows of the lists' tables at $81:BC16.., shop_item_icon_1-5), each
 # stopped once as "an item picture not measured"; each runs past its stop, the shop drawn.

@@ -250,6 +250,32 @@ void port_fatal(const char* what) {
 static void run_mode1_irqs(void);
 static void run_vs_irqs(void);
 
+/* EXPERIMENTAL (--race-60, [game] race_60; off by default): the race one refresh a step
+   (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"). */
+static bool g_race_60 = false;
+
+void port_set_race_60(bool on) {
+    g_race_60 = on;
+}
+
+/* The one-player race's HUD with one refresh a step. nmi_race_full draws the HUD only when its
+   transfer budget is still whole, i.e. on a refresh that took no frame; with one refresh a step
+   every refresh takes one, so the HUD would never be drawn again (and race_hud_digits, which the
+   body runs only once the last HUD was drawn, $00B8 bit 2, would stop too). Here, after a
+   frame-taking NMI, the part of the game's NMI that a refresh taking no frame would have run:
+   $00B8 bit 2 cleared and, if it was set, race_hud_draw (the game's own code; no transfer budget,
+   no hardware modelled). Once a step, as with 2 or 3 refreshes (the body sets bit 2 once a step). */
+static void race_60_hud(void) {
+    if (!g_race_60) {
+        return;
+    }
+    const uint16_t b8 = rd16(0x00B8);
+    if ((b8 & 0x0004u) != 0u) {
+        wr16(0x00B8, (uint16_t)(b8 & ~0x0004u));
+        race_hud_draw();
+    }
+}
+
 static void run_nmi_dispatch(void) {
     uint8_t op = rd8(0x0000);
     if (op != 0x5C) {
@@ -298,7 +324,14 @@ static void run_nmi_dispatch(void) {
         nmi_race_prologue();
         switch (sub) {
             case 0x838A: nmi_race_tail(); break;
-            case 0x83CE: nmi_race_full(); break;
+            case 0x83CE: {
+                const bool takes = (rd16(0x00B8) & 0x0001u) != 0u;
+                nmi_race_full();
+                if (takes) {
+                    race_60_hud();
+                }
+                break;
+            }
             default: {
                 char msg[128];
                 snprintf(msg, sizeof(msg), "unknown race NMI target 0x%04X", sub);
@@ -904,7 +937,7 @@ static int race_wait_refreshes(void) {
         }
         return n;
     }
-    return g_race_refreshes;
+    return g_race_60 ? 1 : g_race_refreshes;
 }
 
 static void refresh(void);
@@ -938,7 +971,9 @@ void platform_view_flagged(uint16_t bit) {
        pending). The game moves everything by the refreshes counted ($1E9E), so the cars' speed
        stays the same; only the pictures come more often. */
     int n = g_race_refreshes;
-    if (g_split_smooth) {
+    /* --race-60 (experimental): a split race cannot take less than one refresh a view, so it is
+       paced as --split-smooth (docs/DECISIONS.md). */
+    if (g_split_smooth || g_race_60) {
         n = (++g_split_flags % 4u) == 0u ? 2 : 1;
     }
     for (int i = 0; i < n; ++i) {
@@ -1009,6 +1044,58 @@ static void run_vs_irqs(void) {
     port_fatal("the VS race's raster IRQs: more than 128 in one frame");
 }
 
+/* Test only (--race-trace): the race's state at the end of every loop step (the rest, before its
+   way-out test), to measure the pacing settings against each other. "game" is the game time the
+   cars have moved by so far: 1 (race_track_start_tail's $1E9E for step 1) plus every count a rest
+   kept before this one (a step's head and body move by the count the last rest kept); "nmis" adds
+   this rest's count (the race clock runs in the NMI). Then the clock ($5A-$5C, BCD), the two
+   players' records ($0200, $02B3: speed +$12/+$14, track position +$25/+$27, sideways +$04/+$06,
+   side speed +$21) and
+   the 20 cars' progress ($FAB5/$FAB7/$FAD3 + n*$35). One line a step; the reader picks the game
+   times both runs reach. */
+static bool g_race_trace = false;
+static uint32_t g_trace_gen = 0xFFFFFFFFu;
+static unsigned long g_trace_game = 1;
+
+void port_set_race_trace(bool on) {
+    g_race_trace = on;
+}
+
+static void race_trace_step(void) {
+    if (!g_race_trace) {
+        return;
+    }
+    const uint32_t gen = assets_race()->generation;
+    if (gen != g_trace_gen) {
+        g_trace_gen = gen;
+        g_trace_game = 1;
+    }
+    const uint16_t kept = rd16(0x1E9Eu);
+    const uint16_t v = rd16(0x0001u);
+    printf("race-trace %s game %lu nmis %lu frame %lu count %u clock %02X:%02X.%02X",
+           v == 0x8377u ? "one" : v == 0x8AF2u ? "mode1" : v == 0x9721u ? "vs" : "other",
+           g_trace_game, g_trace_game - 1u + kept, g_frame_count, (unsigned)kept, rd8(0x005Cu),
+           rd8(0x005Bu), rd8(0x005Au));
+    static const uint16_t players[2] = {0x0200u, 0x02B3u};
+    for (int p = 0; p < 2; ++p) {
+        const uint16_t d = players[p];
+        printf(" p%d %u %u %d %d", p + 1,
+               (unsigned)(rd16(d + 0x12u) | ((uint32_t)rd16(d + 0x14u) << 16)),
+               (unsigned)(rd16(d + 0x25u) | ((uint32_t)rd16(d + 0x27u) << 16)),
+               (int)(int32_t)(rd16(d + 0x04u) | ((uint32_t)rd16(d + 0x06u) << 16)),
+               (int)(int16_t)rd16(d + 0x21u));
+    }
+    printf(" cars");
+    for (uint32_t n = 0; n < 20u; ++n) {
+        const uint32_t x = n * 0x35u;
+        const uint64_t prog = (uint64_t)rd16(0xFAB5u + x) | ((uint64_t)rd16(0xFAB7u + x) << 16)
+                              | ((uint64_t)rd16(0xFAD3u + x) << 32);
+        printf(" %llu", (unsigned long long)prog);
+    }
+    printf("\n");
+    g_trace_game += kept;
+}
+
 /* Port request AI (decomp 121b542): the race loops' way-out test ($0146 == 0, $014A's bits 8-11
    clear). On the console the step's non-taking NMIs run after the frame tail's write of $0146;
    this port runs a step's NMIs at its wait, before that write. The fade steps per loop step are
@@ -1018,6 +1105,7 @@ static void run_vs_irqs(void) {
    the brightness: $014A already at $0148 clears $0146 (docs/DECISIONS.md, "Race pacing"). A
    held-button demo ends at most one loop step later than on the console. */
 void platform_frame_overrun(void) {
+    race_trace_step();
     if (rd16(0x0146u) != 0u && rd16(0x014Au) == rd16(0x0148u)) {
         wr16(0x0146u, 0u);
     }
@@ -1034,7 +1122,8 @@ void platform_frame_overrun(void) {
     if (nmi_enabled && rd8(0x0000u) == 0x5Cu && rd8(0x0003u) == 0x85u && one
         && (rd16(0x00B8u) & 0x0001u) == 0u && rd16(0x00BAu) == 0u && (rd16(0x0026u) & 0x0010u) == 0u
         && rd16(0x0146u) == 0u) {
-        for (int i = 0; i < g_race_refreshes; ++i) {
+        const int n = g_race_60 ? 1 : g_race_refreshes;
+        for (int i = 0; i < n; ++i) {
             refresh();
         }
     }

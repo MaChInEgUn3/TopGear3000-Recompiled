@@ -984,12 +984,21 @@ void page_game() {
         g.edit.race_refreshes = g.edit.race_refreshes == 3 ? 2 : 3;
         changed("race_refreshes=%d (next start)", g.edit.race_refreshes);
     }
+    if (setting_row("r60", "60 pictures a second (experimental)",
+                    "One-player races at 60 instead of 30; split races as Smoother. Not exact: the start "
+                    "comes out about 0.6% slower than the console's pacing",
+                    g.edit.race_60 ? "On" : "Off")) {
+        g.edit.race_60 = !g.edit.race_60;
+        changed("race_60=%s (next start)", g.edit.race_60 ? "true" : "false");
+    }
     const port_settings* now = settings_current();
     char line[320];
     snprintf(line, sizeof line,
-             "These two change the game's pacing, so they wait for the next start (this session and its "
-             "replay stay as they began). In effect now: split race %s, %d refreshes per race step.",
-             now->split_smooth ? "smoother" : "original", now->race_refreshes);
+             "These change the game's pacing, so they wait for the next start (this session and its "
+             "replay stay as they began). In effect now: split race %s, %s.",
+             now->split_smooth ? "smoother" : "original",
+             now->race_60 ? "60 pictures a second" : (now->race_refreshes == 3 ? "3 refreshes per race step"
+                                                                               : "2 refreshes per race step"));
     para(line);
 }
 

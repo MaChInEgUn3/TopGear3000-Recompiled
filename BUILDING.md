@@ -110,6 +110,9 @@ git submodule update --init --recursive
   values refused). Test only: `--race-refresh-replay FILE` plays the refresh count of each step
   the original took, recorded on the bench (`notes/race/race_refreshes.txt`, see below);
   `--screen race_wait` runs the race loop's wait alone from `notes/race/wram_race_wait.bin`.
+* `--race-60`: experimental, one refresh a race step (README, Settings). Test only: `--race-trace`
+  prints the race's state at every loop step (docs/DECISIONS.md, "Experimental: 60 pictures a
+  second in the race").
 * Controls: arrows = D-pad, Z = B, X = A, A = Y, S = X, Q = L, W = R, Enter = Start,
   Right Shift = Select, Esc = quit; or the first connected gamepad (SNES button positions).
 * `tg3000 --check-rom [path]` verifies ROM size (`1,048,576` bytes) and SHA-1 without opening a window. If `[path]` is omitted, it checks `input/TG3000.sfc` first and falls back to `TG3000.sfc` in the current directory.

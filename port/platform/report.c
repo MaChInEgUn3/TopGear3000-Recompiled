@@ -91,10 +91,10 @@ bool port_report_start(int argc, char* argv[]) {
     /* The settings in effect (tg3000.ini and the command line). A replay (--movie) does not
        read tg3000.ini, so it needs them as options. */
     const port_settings* cfg = settings_current();
-    fprintf(g_rec, "# settings: split_smooth=%s race_refreshes=%d\n",
-            cfg->split_smooth ? "true" : "false", cfg->race_refreshes);
-    fprintf(g_rec, "# replay options: --race-refreshes %d%s\n", cfg->race_refreshes,
-            cfg->split_smooth ? " --split-smooth" : "");
+    fprintf(g_rec, "# settings: split_smooth=%s race_refreshes=%d race_60=%s\n",
+            cfg->split_smooth ? "true" : "false", cfg->race_refreshes, cfg->race_60 ? "true" : "false");
+    fprintf(g_rec, "# replay options: --race-refreshes %d%s%s\n", cfg->race_refreshes,
+            cfg->split_smooth ? " --split-smooth" : "", cfg->race_60 ? " --race-60" : "");
     fflush(g_rec);
     return true;
 }
