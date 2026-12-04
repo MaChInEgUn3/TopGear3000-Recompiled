@@ -39,7 +39,7 @@ static bool g_built;
 
 bool credits_screen_active(void) {
     const credits_pieces* c = assets_credits();
-    return c->map_ready && rd16(0x0008u) == CREDITS_SUB && rd8(0x0000u) == 0x5Cu
+    return c->map_ready && port_nmi_hook() == CREDITS_SUB && rd8(0x0000u) == 0x5Cu
         && rd8(0x0003u) == 0x80u && rd16(0x0001u) == 0x8807u;
 }
 

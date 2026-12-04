@@ -293,6 +293,10 @@ static void race_60_hud(void) {
     }
 }
 
+uint16_t port_nmi_hook(void) {
+    return code_us(0x80, rd16(0x0008));
+}
+
 static void run_nmi_dispatch(void) {
     uint8_t op = rd8(0x0000);
     if (op != 0x5C) {
@@ -306,7 +310,10 @@ static void run_nmi_dispatch(void) {
                     | ((uint32_t)rd8(0x0003) << 16);
 
     if (target == 0x808807u) {
-        uint16_t sub = rd16(0x0008);
+        /* the bank-$80 hook as the USA's address: on another release the decomp writes that
+           release's (tg3000_rom16); the race's, VS's and mode 1's below are written as the USA's
+           (the same places in the three ROMs) */
+        uint16_t sub = port_nmi_hook();
         race_start_screen_note_nmi(sub);
         nmi_prologue();
         switch (sub) {

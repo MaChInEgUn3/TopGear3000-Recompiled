@@ -13,6 +13,7 @@
 #include "port.h"
 #include "present_filter.h"
 #include "rom.h"
+#include "rom_release.h"
 #include "savestate.h"
 #include "sequencer.h"
 #include "settings.h"
@@ -112,20 +113,27 @@ static bool rom_pick(void) {
     return g_pick_path[0] != '\0';
 }
 
+/* The release the last cartridge file read is (USA, Japan, Europe: docs/releases-jp-eu.md). */
+static TgRelease g_rom_release = TG3000_USA;
+
+static rom_status load_rom(const char* path, uint8_t** out_data, size_t* out_size) {
+    return rom_load_release(path, out_data, out_size, &g_rom_release);
+}
+
 static rom_status load_default_or_path(const char* explicit_path,
                                         uint8_t** out_data,
                                         size_t* out_size,
                                         const char** out_used_path) {
     if (explicit_path != NULL) {
         *out_used_path = explicit_path;
-        return rom_load(explicit_path, out_data, out_size);
+        return load_rom(explicit_path, out_data, out_size);
     }
 
     *out_used_path = "input/TG3000.sfc";
-    rom_status st = rom_load(*out_used_path, out_data, out_size);
+    rom_status st = load_rom(*out_used_path, out_data, out_size);
     if (st == ROM_NOT_FOUND) {
         *out_used_path = "TG3000.sfc";
-        st = rom_load(*out_used_path, out_data, out_size);
+        st = load_rom(*out_used_path, out_data, out_size);
     }
     return st;
 }
@@ -384,11 +392,11 @@ int main(int argc, char* argv[]) {
         settings_load_file(&file);
         if (file.rom_path[0] != '\0') {
             used_path = file.rom_path;
-            st = rom_load(used_path, &rom_data, &rom_size);
+            st = load_rom(used_path, &rom_data, &rom_size);
         }
         if (st == ROM_NOT_FOUND && rom_pick()) {
             used_path = g_pick_path;
-            st = rom_load(used_path, &rom_data, &rom_size);
+            st = load_rom(used_path, &rom_data, &rom_size);
             if (st == ROM_OK) {
                 SDL_strlcpy(file.rom_path, g_pick_path, sizeof file.rom_path);
                 settings_save_file(&file);
@@ -396,13 +404,24 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    /* The Japanese and European releases: the decomp's map of the ROM, checked against it
+       (rom_release.c). The USA ROM needs none. */
+    char release_err[256] = "";
+    if (st == ROM_OK && !rom_release_apply(rom_data, g_rom_release, release_err, sizeof release_err)) {
+        rom_free(rom_data);
+        rom_data = NULL;
+        st = ROM_BAD_MAP;
+    }
+
     if (check_rom) {
         if (st == ROM_OK) {
-            printf("OK: %s (%zu bytes, SHA-1 verified)\n", used_path, rom_size);
+            printf("OK: %s (%zu bytes, SHA-1 verified, %s)\n", used_path, rom_size,
+                   rom_release_name(g_rom_release));
             rom_free(rom_data);
             return 0;
         }
-        fprintf(stderr, "ERROR (%s): %s\n", used_path, rom_status_text(st));
+        fprintf(stderr, "ERROR (%s): %s%s%s\n", used_path, rom_status_text(st),
+                release_err[0] ? ": " : "", release_err);
         return 1;
     }
 
@@ -412,8 +431,8 @@ int main(int argc, char* argv[]) {
             return 77;
         }
         char msg[1536];
-        snprintf(msg, sizeof(msg), "Failed to load ROM (%s): %s",
-                 used_path, rom_status_text(st));
+        snprintf(msg, sizeof(msg), "Failed to load ROM (%s): %s%s%s",
+                 used_path, rom_status_text(st), release_err[0] ? ": " : "", release_err);
         fprintf(stderr, "%s\n", msg);
         if (getenv("TG3000_HEADLESS") == NULL) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear 3000", msg, NULL);
@@ -422,6 +441,17 @@ int main(int argc, char* argv[]) {
     }
 
     g_rom = rom_data;
+    if (g_rom_release == TG3000_USA && getenv("TG3000_TEST_IDENTITY_MAP") != NULL) {
+        rom_release_identity_for_tests();  /* tests: the other releases' branches, the USA's places */
+        printf("release: USA with an identity map (test)\n");
+        fflush(stdout);
+    }
+    if (g_rom_release != TG3000_USA) {
+        printf("release: %s (experimental: the decomp's map, %d ranges; some screens still drawn "
+               "as the USA version's, docs/releases-jp-eu.md)\n",
+               rom_release_name(g_rom_release), g_rom_piece_count);
+        fflush(stdout);
+    }
 
     /* Tests that start from saved game memory (--wram) are skipped where that local file is
        absent (it is game data and never in the repository). */

@@ -219,7 +219,7 @@ static const uint8_t* obj_tile_pixels(uint16_t tile) {
 }
 
 bool title_screen_active(void) {
-    return rd16(0x0008u) == 0xFBD1u && assets_title_objs_loaded();
+    return port_nmi_hook() == 0xFBD1u && assets_title_objs_loaded();
 }
 
 static void draw_title_sprites(uint32_t* fb, const uint32_t pal_rgba[256],

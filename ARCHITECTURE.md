@@ -14,7 +14,13 @@
 
 ## Directory layout
 - `extern/tg3000-decomp/` — read-only submodule with verified readable C of the SNES game logic.
-- `port/` — native PC port code: `main.c` (command line, ROM check, window), `rom.c`, `sha1.c`.
+- `port/` — native PC port code: `main.c` (command line, ROM check, window), `rom.c` (the cartridge
+  file: three releases by SHA-1, a copier header dropped), `rom_release.c` (the decomp's JP/EU maps,
+  built in from `extern/tg3000-decomp/map/` at configure time, checked by FNV-1a; sets the decomp's
+  `g_rom_pieces`/`g_release`: docs/releases-jp-eu.md), `sha1.c`; these four form the `tg3000_rom`
+  library (also linked by `tests/release_test.c`, ctest `rom_release_units`). The port's own ROM
+  reads mirror the decomp's (`tg3000_rom(BASE)` then indexed; `code_us` for code words read back,
+  `port_nmi_hook()` for `$0008`).
 - `port/platform/` — the port's side of the decomp's `platform.h`: `frame.c` (the frame boundary,
   `g_ram`/`g_rom`, timing, sound message, DSP-4 stop), `input.c` (keyboard and gamepad, mapped
   by the settings), `settings.c` (`tg3000.ini` next to the program: a small INI reader, the
@@ -128,7 +134,7 @@ main() -> rom_load() [1048576 bytes + SHA-1] -> g_rom -> SDL window + renderer (
 The game owns the loop; the port lives at the frame boundary (docs/proposals/video-layer.md).
 CLI modes:
 - `--selftest`: runs SHA-1 test vectors without initializing SDL video (used by `ctest` target `rom_sha1_selftest`).
-- `--check-rom [path]`: verifies ROM size and SHA-1 without opening a window.
+- `--check-rom [path]`: verifies ROM size and SHA-1 (and, for JP/EU, the map) without opening a window.
 - `--screen NAME` (`game` by default; test scaffolds such as `title_card`, `password_show`, `vs`,
   `options`, `results`, `ticker`, `race`): which game code to run. `race` runs `race_wrapper()`
   (with `--wram notes/race/wram_before_race.bin`); the race NMI (`$85:8377`: `$838A` tail,

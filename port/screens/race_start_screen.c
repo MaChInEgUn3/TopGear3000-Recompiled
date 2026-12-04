@@ -746,7 +746,8 @@ static void draw_course_line(uint32_t* dst, int y, line_kind kind, const course_
 
 static void draw_course_view(uint32_t* fb) {
     const racestart_pieces* maps = assets_racestart();
-    uint16_t irq = rd16(0x0005u);
+    /* (the USA's address: the decomp writes the loaded release's, tg3000_rom16) */
+    uint16_t irq = code_us(0x80, rd16(0x0005u));
     if (irq != 0xE3F7u && irq != 0xE48Au) {
         rs_fatal_u("unexpected raster split target $0005", irq);
     }
@@ -831,13 +832,13 @@ bool race_start_screen_active(void) {
     }
     uint16_t sub = g_last_nmi;
     if (sub == 0xE175u) {
-        return rd16(0x0008u) == 0xE175u || rd16(0x0008u) == 0xD784u ? assets_champ_loaded() : false;
+        return port_nmi_hook() == 0xE175u || port_nmi_hook() == 0xD784u ? assets_champ_loaded() : false;
     }
     if (sub == 0xD784u || (sub == 0x8934u && rd8(0x019Bu) != 0u && closed_shutter_table())) {
         return assets_racestart_shutter_loaded();
     }
     if (sub == 0xE28Cu) {
-        return rd16(0x0008u) == 0xE28Cu && assets_racestart_loaded();
+        return port_nmi_hook() == 0xE28Cu && assets_racestart_loaded();
     }
     return false;
 }
