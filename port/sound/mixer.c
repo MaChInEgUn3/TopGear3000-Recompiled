@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "port.h"
+#include "savestate.h"
 
 #define OUT_RATE 48000
 #define FRAME_SECONDS (16639267.0 / 1e9)  /* one game frame, as the port paces it */
@@ -54,11 +55,14 @@ typedef struct {
 
 static mix_voice g_voice[MIXER_VOICES];
 static float g_master;
-static SDL_AudioStream* g_stream;
-static FILE* g_wav;
-static uint32_t g_wav_frames;
-static float g_peak;          /* the loudest sample before the clamp, full scale = 1 */
-static uint32_t g_clipped;    /* samples the clamp cut */
+/* The voices and the echo are saved with a save state (savestate.h); the device, the WAV file
+   and its statistics are not (PORT_UNSAVED). */
+static SDL_AudioStream* g_stream PORT_UNSAVED;
+static FILE* g_wav PORT_UNSAVED;
+static uint32_t g_wav_frames PORT_UNSAVED;
+static float g_peak PORT_UNSAVED;          /* the loudest sample before the clamp, full scale = 1 */
+static uint32_t g_clipped PORT_UNSAVED;    /* samples the clamp cut */
+static uint64_t g_frame_hash;              /* the last frame's output (mixer_frame_hash) */
 static double g_frame_carry;
 
 /* The echo's delay line (stereo, interleaved), its length in output samples and gains. */
@@ -294,6 +298,10 @@ void mixer_open_device(void) {
     SDL_ResumeAudioStreamDevice(g_stream);
 }
 
+uint64_t mixer_frame_hash(void) {
+    return g_frame_hash;
+}
+
 void mixer_output_frame(void) {
     if (g_stream == NULL && g_wav == NULL) return;
     g_frame_carry += FRAME_SECONDS * OUT_RATE;
@@ -302,6 +310,12 @@ void mixer_output_frame(void) {
     if (frames > MAX_FRAME_SAMPLES) frames = MAX_FRAME_SAMPLES;
     float buf[2 * MAX_FRAME_SAMPLES];
     render(buf, frames);
+    uint64_t h = 0xCBF29CE484222325ULL;
+    const unsigned char* bytes = (const unsigned char*)buf;
+    for (size_t i = 0; i < (size_t)frames * 2u * sizeof(float); ++i) {
+        h = (h ^ bytes[i]) * 0x100000001B3ULL;
+    }
+    g_frame_hash = h;
     if (g_stream != NULL) {
         int limit = (int)(DEVICE_QUEUE_LIMIT_FRAMES * FRAME_SECONDS * OUT_RATE) * 2 * (int)sizeof(float);
         /* Fast runs (and hitches) would queue without end: past the limit the frame is dropped. */

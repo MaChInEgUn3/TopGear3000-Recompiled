@@ -3564,3 +3564,125 @@ repeated one (nothing to gain); on a turned or scaled one it is the picture at m
   `race_state_reset` still starts the word at `$001C`; a byte scan of the JP ROM for stores to `$7C`,
   `$027C`, `$032F`, `$03AB`, `$03DA` finds only USA-identical code, data, and one STZ that clears.
   Bonus B is dead in both releases.
+
+(Later the same day: done for one session by copying that stack in place, at one known point, the
+top of a refresh; see "Save states (in-session)" below. Rewind is still not done.)
+
+## Save states (in-session) (2026-12-04)
+
+**The question:** can the port save and load states with no emulation, by snapshotting its own C
+program? **Yes, inside one session** (phase 1, built): F5 saves, F9 loads, one slot in memory.
+Nothing of the SNES is modelled: what is copied is the port's process memory that holds the game.
+
+**What a state is** (`port/platform/savestate.c`, `savestate.h`):
+- **The game-state modules' globals.** The linker gathers their `.data` and `.bss` in two sections
+  of their own, `.tgdata` and `.tgbss` (`port/platform/savestate_pe.ld` for Windows,
+  `savestate_elf.ld` for Linux; added to the default script with `INSERT`, chosen by object file:
+  `tools/savestate.cmake`). Saved: the decomp's library (the decomp unchanged: only where the
+  linker puts its data), `port/screens`, `port/sound`, `port/video` but `present_filter.c`, and in
+  `port/platform` `frame.c` (`g_ram`, the frame count, the movie's place, the NMI's state ...),
+  `sound_sets.c`, `video_events.c`, `bonus_helper.c`, `ignored.c`. Not saved: SDL, Dear ImGui, the
+  C library, the menu, the settings, the input (controller handles), the debug report, `main.c`,
+  `rom.c`, `cheats.c`, `crash.c`, `game_codes.c`, `present_filter.c`, `savestate.c`. Inside a saved
+  module, `PORT_UNSAVED` (a section of its own, outside the two) keeps what a load must not touch:
+  `frame.c`'s renderer and textures, the internal resolution's buffer, the pacing's deadline, the
+  pacing settings (`--race-refreshes`, `--race-60`, `--split-smooth`), `--fast`, `--hd-check`;
+  `mixer.c`'s audio device stream, `--sound-wav` file and its counters. Checked on the link map
+  (Windows): `.tgdata` 4.5 KB and `.tgbss` 3.0 MB, only the listed objects in them (the decomp's 25
+  KB, the screens' picture buffers, `g_ram`, the mixer's echo line ...), and of those objects
+  only the `PORT_UNSAVED` variables outside. At start `savestate_init` checks that `g_ram` is in
+  them, else save states stay off.
+- **The rule for new code:** `port/screens/*` and `port/sound/*` are saved by wildcard, so a new
+  file there is saved; anywhere else (`port/video`, `port/platform`) a new file is not saved unless
+  both scripts list it (so a GPU renderer's `port/video/gpu_present.c` stays out on its own; a new
+  game-state module there must be added). A new variable in a saved module (frame.c above all) that holds
+  an SDL or GPU handle (device, texture, shader, render state), a presentation buffer, a setting or
+  anything the pacing or the window owns must be `PORT_UNSAVED`, or a load brings back a stale handle.
+- **The state heap**: an 8 MB arena in `savestate.c` (first fit), for the blocks the saved modules
+  free and allocate again while playing: the sound sets' songs, instruments and samples
+  (`sound_sets.c`, `convert_audio.c`) and the VS panels' arrangement (`assets.c`). Saved up to its
+  last block, so a load brings back the blocks at the same addresses with the pointers to them.
+  The port's other heap blocks are allocated once at start and never freed while playing (the
+  assets `assets_init` unpacks, the ROM, a movie, the replays), so saved pointers to them stay good.
+- **The stack.** The game's code runs on the main thread, called from `port_run`; the save point is
+  the top of `refresh` (`state_point`, frame.c), where every frame wait of the game arrives
+  (`platform_wait_vblank`, the race pacing's extra refreshes, `platform_view_flagged`,
+  `platform_frame_overrun`). `savestate_save` does `__builtin_setjmp`, then copies the stack from
+  its callee's frame up to `port_run`'s frame (`__builtin_frame_address(0)`, recorded by
+  `savestate_init`). `savestate_load` moves the stack pointer 16 KB below the saved stack's lowest
+  address (`alloca`), writes the stack, the globals and the heap back and `__builtin_longjmp`s:
+  `savestate_save` returns a second time (1), in the saved refresh, which goes on. GCC saves every
+  callee-saved register (on Windows also xmm6-xmm15) in the frame of the function that holds
+  `__builtin_setjmp` (seen in its code), so they come back with the stack. The C library's
+  `setjmp`/`longjmp` (`g_quit_jmp`, which on MinGW unwinds through the frames) work through the
+  restored frames. Same process, same thread, same addresses: a state is good for that session
+  only.
+- **Taken where:** F5/F9 only set a request (`poll_events`); the next refresh's top takes it. The
+  window's title says "state saved (F5)" / "state loaded (F9)" for about two seconds; stdout
+  prints it with the state's size; a debug report gets a `# menu:` line.
+- **Size** (Windows, measured): 3,028,736 bytes of globals, 127-203 KB of the state heap (a sound
+  set's songs and samples), about 2 KB of stack: about 3.2 MB a state, copied each way with memcpy.
+
+**Proven first on its own** (a small program at -O0, -O2 without frame pointer and -O3: a save
+deep in recursive calls, a load from another depth, a C library `longjmp` across the restored
+frames afterwards), then in the port.
+
+**Two-task screens (the championship, the shop, the ticker after a race):** task 2 is its own SDL thread (another stack), not
+saved: F5 is refused there ("no save on this screen (two tasks)"); F9 there first ends task 2 (a
+saved state never has one) and loads. To save there later: run task 2 on a stack the port owns,
+saved with the state (a context made once).
+
+**Tests** (`--state-test SAVE LOAD`, test only): save at the top of refresh SAVE, load at the top
+of LOAD; the refreshes SAVE..LOAD-1 then run again with the movie's same buttons and each one's
+picture, game memory, sound message and mixer output (`--sound-wav` makes the mixer render) must be
+the first run's; `state test: PASS` or `FAIL` with the first frame that differs. The test's records
+live in `savestate.c`, which a load leaves alone. ctest (local movies, exit 77 without them or
+without save states): `game_state_test_race` (pause_hold, 8500 -> 8800, a race),
+`game_state_test_race_to_race` (shop_lvl5, 8000 -> 11800: the first race's end, the ticker, the
+results, the pre-race screen, the shop, the next race's start: the sound sets, the assets and the
+decomp's state change in between), `game_state_test_load_in_shop` (shop_lvl5, 1150 -> 1300: a load
+on the shop's screen, task 2 ended first). All pass. Also run once (temporary scripted requests,
+not kept): save, load, load again from the same slot, save again after the load, load: the picture
+at a later frame was the same on all four passes. **The test can fail** (temporary builds, not
+kept): without `port/sound` in the sections, 300 of 300 frames differ (sound); without the decomp's
+library, 4 of 1050 frames over a race's end differ (game memory); without the heap written back,
+FATAL "a song uses a command the game's songs never use" at the next sound set. Without
+`port/screens` the windows still pass: the screens' state is rebuilt from game memory and the
+NMI's notes every frame there (they stay saved all the same).
+
+**Limits of phase 1:** one slot, in memory, lost on quit; none on the two-task screens; the menu
+(overlay.cpp, not changed here) does not reserve F5/F9 in its key capture and has no entry or
+on-screen message for them (the window's title is not seen in fullscreen); a session with loads
+cannot be replayed from its debug report; the audio device keeps the few frames already queued.
+Linux: `savestate_elf.ld` is written the same way but was **not built or run** here;
+`tools/savestate.cmake` first links and runs a small program with the same kind of script and, if
+that fails, builds the port without save states (F5 then says so, the state tests skip).
+A system that enforces shadow stacks on the program (Intel CET; neither the MinGW nor the Linux
+build asks for it) would stop a load: the restored return addresses are not the shadow stack's.
+
+**Phase 2 (a save file kept across runs), not built: what it would need, and its risks.**
+- The **same binary**: a state is raw memory full of addresses (return addresses and saved frame
+  pointers on the stack, function pointers in the game's and the port's tables, pointers to the
+  ROM, the assets, the heap). The file must carry the build's identity (a hash of the executable)
+  and be refused by any other build: every rebuild makes every file useless.
+- The **same addresses**: no address randomisation for the image (Windows: link without
+  dynamic base, `--disable-dynamicbase`; Linux: `-no-pie`), and the stack at a fixed address: the
+  main thread's stack moves from run to run (randomised on both systems), so the game would have to
+  run on a stack the port owns at a fixed address (a context switch onto a buffer in `.bss`; on
+  Windows the thread's stack limits in the TEB must follow, for MinGW's unwinding `longjmp` and the
+  stack probes; Windows fibers cannot choose their stack's address). The two-task screens' task 2
+  likewise.
+- Everything saved memory points to must be at the same address in the new run: `g_rom` (the ROM
+  is read into `malloc`ed memory by main.c), the blocks `assets_init` unpacks, a movie's events:
+  move them to fixed storage (or into the state heap, filled the same way at start).
+- No format, no versioning: any change to a saved module's variables changes the layout; old files
+  cannot be read, only refused. A real format (each variable named and written) would need a list of
+  every variable of every module, which this design avoids.
+- Risks: a file from another build or edited by hand is not a game state but code addresses: it
+  crashes or, crafted, runs arbitrary code (save files would have to be trusted, never shared);
+  turning off address randomisation weakens the program's protection against exploits in general;
+  a check that misses one difference corrupts silently instead of stopping.
+- **The European release agrees too** (same session, 2026-12-04; headerless SHA-1 777d8732...): the
+  same prize table at `$84:A2DB`, start value `$001C`, the four writers byte-identical; no release's
+  text says how a bonus is earned (the results lines are "SECRET BONUS A-E"). Recorded in the
+  decomp's docs/DECISIONS.md (jp-1).

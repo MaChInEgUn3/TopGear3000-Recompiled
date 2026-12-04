@@ -27,6 +27,12 @@
   says (below the bar; the logical presentation when the menu is not running), calls
   `overlay_frame` just before the present, and holds the loop while it is paused; see
   `docs/DECISIONS.md`, "The in-game menu (F10)"),
+  `savestate.c` + `savestate.h` (in-session save states, F5/F9: the game-state modules' globals,
+  which `savestate_pe.ld` / `savestate_elf.ld` gather in two sections of their own, plus the state
+  heap, an arena for the blocks those modules free and allocate while playing, plus the main
+  thread's stack from `port_run` down to the save point, the top of `refresh` in frame.c;
+  `PORT_UNSAVED` marks the variables of saved modules a load leaves alone; `tools/savestate.cmake`
+  adds the script after checking the linker; docs/DECISIONS.md, "Save states (in-session)"),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
@@ -73,7 +79,8 @@
 main() -> rom_load() [1048576 bytes + SHA-1] -> g_rom -> SDL window + renderer (logical 256x224,
   integer scale) -> port_run(screen): zero g_ram, interrupt_vectors_init(), call the game's
   screen function (blocking) -> ... the game calls platform_wait_vblank() at every frame wait:
-    0. SDL events (quit/Escape -> longjmp back to port_run; input state)
+    (first, the save point: a save or load asked by F5/F9 or --state-test, savestate.c)
+    0. SDL events (quit/Escape -> longjmp back to port_run; input state; F5/F9 ask a save/load)
        (the pre-race screen alone is drawn here, before the NMI: its frame code's streamed
        pieces belong to the picture the last NMI started; docs/DECISIONS.md)
     1. the game's frame code (its NMI, in C): JML target at $0000, then nmi_prologue() and the
@@ -113,6 +120,11 @@ CLI modes:
   race as `--split-smooth`); `--race-trace` (test): one line per loop step (game time, clock, the
   players' records, the cars' progress) to measure the pacing settings against each other.
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).
+- `--state-test SAVE LOAD` (tests): save a state at the top of refresh SAVE, load it at the top of
+  refresh LOAD, then check that refreshes SAVE..LOAD-1 run again exactly as the first time
+  (picture, game memory, sound message, mixer output) and print `state test: PASS` or `FAIL`; exits
+  77 when the build has no save states (CMake option `TG3000_SAVE_STATES`, on by default, off where
+  the linker check fails).
 - `--expect-return` (tests): exit 2 if the screen function has not returned by then.
 - `--press F` (tests): hold A+B for 6 frames from frame F.
 - `--movie FILE --movie-offset N` (tests): replay a decomp bench input movie (lines

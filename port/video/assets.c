@@ -10,6 +10,7 @@
 #include "decompress.h"
 #include "platform.h"
 #include "port.h"
+#include "savestate.h"
 #include "tg3000.h"
 
 typedef enum {
@@ -786,8 +787,8 @@ void assets_note_vs_panels(uint32_t rows) {
     asset_entry* vs_arr = &g_assets[ASSET_VS_PANELS_ARRANGEMENT];
     size_t arr_bytes = (size_t)ARR_WORDS * 2u;
     if (vs_arr->data == NULL || vs_arr->size != arr_bytes) {
-        free(vs_arr->data);
-        vs_arr->data = (uint8_t*)malloc(arr_bytes);
+        state_heap_free(vs_arr->data);  /* the state heap: allocated while playing (savestate.h) */
+        vs_arr->data = (uint8_t*)state_heap_alloc(arr_bytes);
         if (vs_arr->data == NULL) {
             port_fatal("assets_note_vs_panels: out of memory");
         }

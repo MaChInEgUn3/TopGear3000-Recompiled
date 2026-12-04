@@ -63,7 +63,9 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
 
-Ainda não há saves, mods nem widescreen. Configurações e mapeamento de teclas: veja [Configurações](#configurações).
+Ainda não há arquivos de save, mods nem widescreen; já há estados salvos rápidos dentro de uma sessão
+(F5 / F9, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)). Configurações e mapeamento de
+teclas: veja [Configurações](#configurações).
 
 | Etapa | Marco | Estado |
 |---|---|---|
@@ -92,8 +94,9 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
 * Mais opções de conforto: 60 quadros por segundo nas corridas (experimental), resolução interna
-  maior, salvar o estado (as que já existem: a corrida dividida mais suave, o ajudante de bônus
-  secretos e os filtros de imagem, todas opcionais, com a experiência original como padrão)
+  maior, estados salvos que sobrevivem ao fechar o jogo (as que já existem: a corrida dividida mais
+  suave, o ajudante de bônus secretos, os filtros de imagem e os estados salvos rápidos dentro de uma
+  sessão, todas opcionais, com a experiência original como padrão)
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -243,7 +246,7 @@ seções; os itens "... settings" dos menus também abrem.
   jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
   O `race_60` experimental não tem controle aqui: defina no `tg3000.ini` (o menu o mantém).
 * **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
-  nova tecla ou o novo botão (Esc cancela; F1, F10 e F12 ficam reservados). Vale na hora. Uma
+  nova tecla ou o novo botão (Esc cancela; F1, F5, F9, F10 e F12 ficam reservados). Vale na hora. Uma
   tecla que já estava em uso passa para o botão de onde você a tirou. As seções do painel trocam com
   L1/R1 no controle ou Ctrl+PgUp/PgDn.
 * **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra.
@@ -252,6 +255,21 @@ seções; os itens "... settings" dos menus também abrem.
   relatório de depuração.
 * **About:** versão, licença.
 * **Esc:** fecha um menu ou o painel, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.
+
+### Estados salvos rápidos (F5 / F9)
+
+**F5** salva o jogo como ele está naquele momento, **F9** volta para ele (um espaço só). O que é
+salvo é o próprio programa do port rodando: a memória do jogo, as telas e o tocador de som do port, e
+o ponto em que o código C do jogo está nas suas próprias chamadas, copiados entre dois quadros. Nada
+é emulado (docs/DECISIONS.md, "Save states (in-session)"). Por enquanto:
+
+* o estado fica só na memória: some quando o jogo fecha (ainda não há arquivo de save);
+* não dá para salvar nas telas do campeonato, da loja e do ticker (lá o jogo roda duas tarefas); F9
+  funciona;
+* o título da janela mostra "state saved (F5)" ou "state loaded (F9)" por dois segundos (não
+  aparece em tela cheia); com `--debug-report` cada um vira uma linha em `inputs.txt` (uma sessão
+  com carregamentos não pode ser repetida);
+* F5 e F9 ainda não são reservadas no painel de Controles: não as use para um botão do jogo.
 
 ### Bônus secretos
 

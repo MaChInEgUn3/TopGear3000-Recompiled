@@ -317,7 +317,8 @@ bool capture_event(const SDL_Event* e) {
         if (g.capture != CAPTURE_KEY) {
             return true;  /* waiting for a controller button: only Esc counts */
         }
-        if (sc == SDL_SCANCODE_F10 || sc == SDL_SCANCODE_F12 || sc == SDL_SCANCODE_F1) {
+        if (sc == SDL_SCANCODE_F10 || sc == SDL_SCANCODE_F12 || sc == SDL_SCANCODE_F1 || sc == SDL_SCANCODE_F5
+            || sc == SDL_SCANCODE_F9) {  /* F5 / F9: save and load a state (savestate.c) */
             snprintf(g.capture_message, sizeof g.capture_message, "%s is the port's own key: choose another.",
                      key_name(sc));
             return true;

@@ -63,7 +63,8 @@ Drawn natively, and checked pixel for pixel against the original:
 
 Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
 
-No saves, mods or widescreen exist yet. Settings and key mapping: see [Settings](#settings).
+No save files, mods or widescreen exist yet; quick save states inside one session do (F5 / F9, see
+[Quick save states](#quick-save-states-f5--f9)). Settings and key mapping: see [Settings](#settings).
 
 | Step | Milestone | State |
 |---|---|---|
@@ -92,8 +93,9 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 The items below are **goals, not promises** — none of them are implemented yet:
 
 * More quality-of-life options: an experimental 60 pictures a second in races, a higher internal
-  resolution, save states (the ones already in: the smoother split race, the secret-bonus helper
-  and the picture filters, all optional, with the original experience the default)
+  resolution, save states kept after the game quits (the ones already in: the smoother split race,
+  the secret-bonus helper, the picture filters and quick save states inside one session, all
+  optional, with the original experience the default)
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
 
@@ -244,7 +246,7 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   pacing, so they are saved and take effect the **next time the game starts**. The experimental
   `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it).
 * **Controls:** change the key and the controller button for each SNES button: click it, then
-  press the new key or button (Esc cancels; F1, F10 and F12 are kept for the port). Applied at
+  press the new key or button (Esc cancels; F1, F5, F9, F10 and F12 are kept for the port). Applied at
   once. A key already in use moves to the button you took it from. The panel's sections change
   with L1/R1 on a controller or Ctrl+PgUp/PgDn.
 * **Bonus:** the secret bonuses (see below); show or hide them on the bar.
@@ -252,6 +254,20 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   switches its secret codes set, and money; for the session only, and noted in a debug report.
 * **About:** version, licence.
 * **Esc:** closes a dropdown or the panel, or ends a pause; with nothing open it quits, as before.
+
+### Quick save states (F5 / F9)
+
+**F5** saves the game as it is at that moment, **F9** goes back to it (one slot). What is saved is
+the port's own program as it runs: the game's memory, the port's screens and sound player, and where
+the game's C code is in its own calls, copied between two frames. Nothing is emulated
+(docs/DECISIONS.md, "Save states (in-session)"). For now:
+
+* the state lives in memory only: it is gone when the game quits (no save file yet);
+* no save on the championship, shop and ticker screens (the game runs two tasks there); F9 works there;
+* the window's title says "state saved (F5)" or "state loaded (F9)" for two seconds (not seen in
+  fullscreen); with `--debug-report` each one is a line in `inputs.txt` (a session with loads
+  cannot be replayed);
+* F5 and F9 are not reserved in the Controls panel yet: do not give them to a game button.
 
 ### Secret bonuses
 
