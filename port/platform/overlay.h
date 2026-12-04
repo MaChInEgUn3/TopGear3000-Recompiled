@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/* The in-game menu (overlay.cpp, Dear ImGui): F10 opens and closes it over the game's picture.
-   A tiny C API; the C++ stays in overlay.cpp. Never initialised in tests or replays (--frames,
+/* The in-game menu (overlay.cpp, Dear ImGui): a menu bar above the game's picture (F10 hides and
+   shows it; the window grows by its height, the picture is never covered by it), its dropdowns and
+   a centred settings panel (F1) over the dimmed picture. A tiny C API; the C++ stays in
+   overlay.cpp. Never initialised in tests or replays (--frames,
    --movie, TG3000_HEADLESS, SDL's dummy video driver): then every call here does nothing, so no
    test changes (docs/DECISIONS.md, "The in-game menu (F10)").
 
@@ -24,14 +26,20 @@ extern "C" {
 /* Start the menu for this window and renderer. False (and nothing else happens) on failure. */
 bool overlay_init(SDL_Window* window, SDL_Renderer* renderer);
 void overlay_shutdown(void);
-/* One event from the queue. True: the game must not see it (F10, Alt+Enter, Esc while the menu
-   is open, and the keyboard and mouse while the menu is open). The quit event is never taken. */
+/* One event from the queue. True: the game must not see it (F10, F1, Alt+Enter, and the keyboard
+   and the controllers while the menu has the input). The quit event is never taken. */
 bool overlay_event(const SDL_Event* event);
 /* Apply what the events and the last overlay_frame queued (see above). */
 void overlay_sync(void);
-/* Draw the menu over the current picture (nothing when closed). */
+/* Draw the menu over the current picture (nothing when the bar is hidden and nothing is open). */
 void overlay_frame(void);
-/* Whether the menu is open (as of the last overlay_sync). */
+/* Where the game's 256x224 picture goes in the window, in window pixels (below the bar, the
+   largest whole scale that fits, centred). False when the menu is not running: then the
+   renderer's logical presentation places it. */
+bool overlay_game_rect(SDL_FRect* dst);
+/* Whether the menu has the keyboard and the controllers (a dropdown or the panel open, a pause, a
+   "press a key"), as of the last overlay_sync: the game then sees no button. With only the bar
+   shown the game keeps them (the bar takes the mouse). */
 bool overlay_open(void);
 /* Whether the player paused the game from the menu (as of the last overlay_sync). */
 bool overlay_paused(void);

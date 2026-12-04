@@ -3153,3 +3153,41 @@ drawn from frame 253 to 2806.
   first line of a `VERSION` file at the top of the repository, else "unknown".
 - **Not checked by the agent that wrote it:** a real window (the menu's look, the mouse, a
   controller). The build, the tests named in the change and a headless run were checked.
+- **Revised the same day (the owner tried it in a real window: too plain; then: always visible).**
+  What changed, replacing the points above where they differ:
+  - **A menu bar, always shown by default:** VIEW, GAME, CONTROLS, HELP above the picture. F10
+    now hides and shows the bar (and VIEW > Hide menu bar); `[game] show_menu` (default `true`)
+    keeps the choice. The window is taller by the bar's height (256x224 times the scale, plus
+    the bar), and the picture is drawn below it: while the menu runs, it places the picture
+    itself (`overlay_game_rect`: the largest whole scale that fits under the bar, centred) and the
+    renderer's logical presentation is turned off. Without the menu (every test and replay) the
+    logical presentation and the window size are as before.
+  - **Who has the input:** with only the bar shown, the game keeps the keyboard and the
+    controllers and the bar takes the mouse alone (ImGui gets only mouse events; its keyboard and
+    controller navigation are off). A dropdown open, the panel open, a pause or a "press a key"
+    give the menu the keyboard and the controllers (the old "menu open" gate, latched at
+    `overlay_sync` as before: a dropdown opened by a click takes the input from the next refresh).
+    Esc closes a dropdown or the panel, or ends a pause; with nothing open it still quits. A pause
+    no longer ends when a dropdown closes: Resume (in the bar or GAME) or Esc ends it, and hiding
+    the bar ends it too (no pause the player cannot see).
+  - **The settings panel:** F1 (or the dropdowns' "... settings" items) opens a centred panel with
+    tabs, Video, Game, Controls, About, about three quarters of the window, over the game dimmed by
+    a translucent rectangle (drawn over its picture, which is not changed). The title line is
+    "Top Gear 3000 Recompiled" with the version at the right; a footer has the keys and Close. The
+    tabs change with L1/R1 or Ctrl+PgUp/PgDn.
+  - **The look:** the game's own colours (the shop and the HUD): deep navy panels, neon green
+    titles, lines and checks, the chosen option in yellow with dark text, a yellow navigation
+    cursor; rounded corners and generous padding. Visual ideas (a dimmed backdrop, an undecorated
+    centred panel, a title line with the version, a footer with the keys and the close button)
+    were taken from the owner's other project's menu; no code or assets from it (another licence).
+  - **The font:** Roboto Medium (Apache 2.0, from Dear ImGui's misc/fonts, with its licence in
+    `deps/imgui/fonts/LICENSE-Roboto.txt`), built into the program (CMake writes it as a byte
+    array at configure time). Its size follows the window: 10 + 3 x the game's whole scale pixels
+    (13 at 1x, 19 at 3x, 34 at 8x, at most 36), and every padding and rounding follows the font;
+    ImGui rasterises the font at the size used, so it is crisp at every scale and in fullscreen.
+    The bar's height is the font plus its padding, so a window of scale s is
+    256s x (224s + bar(s)) and the picture fills its part exactly.
+  - **Checked** (offscreen driver, temporary probe code removed before the commit): at scale 3
+    the window is 768x707 (a 35-pixel bar) and the picture 768x672 just below it; the menu has
+    no input with only the bar shown and takes it with the panel open. A real window, the mouse,
+    the dropdowns and a controller are not checked by the agent.

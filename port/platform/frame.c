@@ -441,6 +441,18 @@ static void poll_events(void) {
     port_input_set_blocked(overlay_open());  /* the menu open: the game sees no button */
 }
 
+/* The game's picture in the window: where the in-game menu puts it (below its bar, integer
+   scaled) when the menu runs; otherwise the renderer's 256x224 logical presentation (main.c), as
+   in every test. */
+static void draw_game_texture(void) {
+    SDL_FRect dst;
+    if (overlay_game_rect(&dst)) {
+        SDL_RenderTexture(g_renderer, g_texture, NULL, &dst);
+    } else {
+        SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
+    }
+}
+
 /* "Pause game" in the in-game menu: no refresh runs (no game frame, no sound, no frame counted
    or recorded); the last picture and the menu are shown until the player resumes or closes the
    menu. Before the refresh's own events, so a replay of the session stays exact. */
@@ -453,7 +465,7 @@ static void hold_while_paused(void) {
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
         SDL_RenderClear(g_renderer);
         if (g_texture_shown) {
-            SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
+            draw_game_texture();
         }
         overlay_frame();
         SDL_RenderPresent(g_renderer);
@@ -667,7 +679,7 @@ static void present_frame(bool before_nmi) {
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
         SDL_RenderClear(g_renderer);
-        SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
+        draw_game_texture();
         g_texture_shown = true;
     } else {
         g_texture_shown = false;

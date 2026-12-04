@@ -6,7 +6,8 @@
 - **Build:** CMake (>= 3.24) + Ninja.
 - **Platform / Window / Audio:** SDL3 (`release-3.4.16`, static in-tree from `deps/SDL3` or system via `-DTG3000_SYSTEM_SDL=ON`).
 - **In-game menu:** Dear ImGui v1.93.1 (MIT), vendored in `deps/imgui` (in git), with its SDL3
-  and SDL_Renderer3 backends; library target `tg3000_imgui`.
+  and SDL_Renderer3 backends and the Roboto font (Apache 2.0, `deps/imgui/fonts`, embedded at
+  configure time as `build*/generated/overlay_font.cpp`); library target `tg3000_imgui`.
 - **Game logic:** `extern/tg3000-decomp` (read-only git submodule, compiled as `tg3000_logic` static library; not yet linked into `tg3000`).
 
 ## Directory layout
@@ -18,11 +19,14 @@
   defaults, the key and button mapping; main.c reads it, then the command line over it; runs
   with `--frames` or `--movie` skip it; `settings_file()` is the file's own copy, which the
   menu edits and `settings_save_file` writes), `report.c` (`--debug-report`),
-  `overlay.cpp` + `overlay.h` (the in-game menu, F10: the port's only C++, Dear ImGui behind a
-  tiny C API; started by main.c only for a player, never with `--frames`, `--movie`,
+  `overlay.cpp` + `overlay.h` (the in-game menu: a menu bar above the picture, F10 hides it, and
+  a tabbed settings panel, F1; the port's only C++, Dear ImGui behind a tiny C API, with the
+  Roboto font built in; started by main.c only for a player, never with `--frames`, `--movie`,
   `TG3000_HEADLESS` or the dummy video driver; frame.c calls `overlay_event` per event and
-  `overlay_sync` once at each refresh's event poll, `overlay_frame` just before the present, and
-  holds the loop while it is paused; see `docs/DECISIONS.md`, "The in-game menu (F10)"),
+  `overlay_sync` once at each refresh's event poll, draws the picture where `overlay_game_rect`
+  says (below the bar; the logical presentation when the menu is not running), calls
+  `overlay_frame` just before the present, and holds the loop while it is paused; see
+  `docs/DECISIONS.md`, "The in-game menu (F10)"),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
