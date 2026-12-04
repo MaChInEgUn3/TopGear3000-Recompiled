@@ -99,6 +99,9 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
   suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos dentro de uma
   sessão, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
+* Um modo 3D experimental, depois do primeiro lançamento: a corrida desenhada como uma pista 3D de
+  verdade a partir da pista e das posições dos carros que o jogo já calcula (o jogo em si igual, os
+  carros como os próprios desenhos do jogo em pé na cena; um desenho só para o TG3000, sem emulação)
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
