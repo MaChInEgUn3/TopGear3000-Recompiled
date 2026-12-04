@@ -307,8 +307,8 @@ configurações: só o editor de controles, os recordes das pistas e o About abr
   jogo abrir; o submenu diz qual desenha agora). Vale na hora e fica salvo no `tg3000.ini`.
 * **Sound:** o volume da música e dos efeitos (0 a 100%, de dez em dez) e o mudo enquanto a janela
   não está na frente.
-* **Race:** os bônus secretos na barra; o mod do bônus B (fora do jogo original); as unidades de velocidade dos dois jogadores (a partir da
-  próxima corrida); e o ritmo, que espera a **próxima vez que o jogo abrir** (marcado assim): a
+* **Race:** os bônus secretos na barra; o mod do bônus B (fora do jogo original); as unidades de
+  velocidade dos dois jogadores (a partir da próxima corrida); e o ritmo, que espera a **próxima vez que o jogo abrir** (marcado assim): a
   corrida dividida mais fluida, o ritmo da corrida (2 ou 3 atualizações por passo) e os 60 quadros
   por segundo experimentais. A última linha diz o que vale agora.
 * **Extras:** as regras e os valores dos bônus secretos (e como estão nesta corrida), os códigos do

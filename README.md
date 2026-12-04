@@ -307,8 +307,8 @@ About open a box of their own.
   sub-menu says which one draws now). Applied at once and saved to `tg3000.ini`.
 * **Sound:** the music's and the effects' volume (0 to 100%, in tens), and mute while the window
   is not in front.
-* **Race:** the secret bonuses on the bar; the Bonus B mod (not in the original game); speed units for both players (from the next race); and
-  the pacing, which waits for the **next start** (marked so): the smoother split race, the race
+* **Race:** the secret bonuses on the bar; the Bonus B mod (not in the original game); speed units
+  for both players (from the next race); and the pacing, which waits for the **next start** (marked so): the smoother split race, the race
   pacing (2 or 3 refreshes a step) and the experimental 60 pictures a second. The last row says
   what is in effect now.
 * **Extras:** the secret bonuses' rules and amounts (and this race's state), the game's own codes
