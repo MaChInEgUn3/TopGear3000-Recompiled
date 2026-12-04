@@ -4,6 +4,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "mixer.h"
+#include "crash.h"
 #include "overlay.h"
 #include "port.h"
 #include "rom.h"
@@ -95,7 +96,7 @@ static void print_usage(const char* prog) {
             "[--fast] [--shot F PATH] [--shots FIRST LAST EVERY DIR] "
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
-            "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--split-smooth] [--bonus-trace] "
+            "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--split-smooth] [--bonus-trace] [--menu-capture DIR F W H] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -134,7 +135,12 @@ int main(int argc, char* argv[]) {
     const char* race_refresh_replay_path = NULL;
     bool debug_report = false;  /* testers: reports/<date_time> next to the program (report.c) */
     int race_refreshes = 0;
+    const char* menu_capture_dir = NULL;  /* developers: --menu-capture DIR FRAME W H */
+    unsigned long menu_capture_frame = 0;
+    int menu_capture_w = 0, menu_capture_h = 0;
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
+
+    crash_handler_install();  /* a fault prints its frame and place (crash.c) */
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--selftest") == 0) {
@@ -209,6 +215,11 @@ int main(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "--sound-effect") == 0 && i + 2 < argc) {
             unsigned long effect_frame = strtoul(argv[++i], NULL, 10);
             port_add_test_effect(effect_frame, (uint8_t)strtoul(argv[++i], NULL, 0));
+        } else if (strcmp(argv[i], "--menu-capture") == 0 && i + 4 < argc) {
+            menu_capture_dir = argv[++i];  /* developers: the menu's look at a window size, silent */
+            menu_capture_frame = strtoul(argv[++i], NULL, 10);
+            menu_capture_w = atoi(argv[++i]);
+            menu_capture_h = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
@@ -345,6 +356,9 @@ int main(int argc, char* argv[]) {
     }
     port_set_split_smooth(cfg->split_smooth);
 
+    if (menu_capture_dir != NULL) {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");  /* a developer's capture never plays sound */
+    }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         rom_free(rom_data);
@@ -361,7 +375,13 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, NULL);
+    /* Tests and headless runs draw with SDL's software renderer: no graphics driver is loaded
+       (several runs at once each starting the GPU's driver crashed inside it now and then:
+       docs/DECISIONS.md, "A crash's last words"). A player's window takes SDL's default. */
+    const char* early_driver = SDL_GetCurrentVideoDriver();
+    const bool no_gpu = getenv("TG3000_HEADLESS") != NULL
+                        || (early_driver != NULL && SDL_strcasecmp(early_driver, "dummy") == 0);
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, no_gpu ? "software" : NULL);
     if (renderer == NULL) {
         fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(window);
@@ -376,10 +396,16 @@ int main(int argc, char* argv[]) {
        (--frames, --movie) nor without a real window (TG3000_HEADLESS, the dummy video driver):
        there it is not even started. */
     const char* video_driver = SDL_GetCurrentVideoDriver();
-    if (!frames_given && movie_path == NULL && getenv("TG3000_HEADLESS") == NULL
+    if (((!frames_given && movie_path == NULL) || menu_capture_dir != NULL) && getenv("TG3000_HEADLESS") == NULL
         && (video_driver == NULL || SDL_strcasecmp(video_driver, "dummy") != 0)
         && !overlay_init(window, renderer)) {
         fprintf(stderr, "the in-game menu could not start; the game runs without it\n");
+    }
+    if (menu_capture_dir != NULL) {
+        if (menu_capture_w > 0 && menu_capture_h > 0) {
+            SDL_SetWindowSize(window, menu_capture_w, menu_capture_h);
+        }
+        overlay_capture_start(menu_capture_dir, menu_capture_frame);
     }
 
     /* Sound: the device only outside headless runs (tests); the test outputs on request. */

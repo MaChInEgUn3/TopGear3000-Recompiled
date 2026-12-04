@@ -35,6 +35,7 @@
 
 extern "C" {
 #include "bonus_helper.h"
+#include "game_codes.h"
 #include "port.h"
 #include "present_filter.h"
 #include "settings.h"
@@ -187,8 +188,8 @@ const char* const k_button_label[SETTINGS_BUTTONS] = {
 };
 
 enum Capture { CAPTURE_NONE, CAPTURE_KEY, CAPTURE_PAD };
-enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_BONUS, TAB_ABOUT, TAB_COUNT };
-const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Bonus", "About"};
+enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_BONUS, TAB_CODES, TAB_ABOUT, TAB_COUNT };
+const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Bonus", "Codes", "About"};
 
 /* Queued notes for the debug report (one line each). */
 const int k_notes_max = 32;
@@ -204,6 +205,7 @@ struct State {
     bool panel = false;       /* the settings panel */
     int tab = TAB_VIDEO;      /* the panel's tab shown at the last overlay_frame */
     int tab_request = -1;     /* a tab to show (from the dropdowns, L1/R1) */
+    bool in_section = false;  /* a narrow window: a section open (else the sections' list) */
     /* queued by overlay_frame, applied by overlay_sync */
     int want_pause = -1;  /* -1: no change; 0: resume; 1: pause */
     /* Alt+Enter's key: the SNES buttons it is bound to are hidden from the game until released */
@@ -420,26 +422,6 @@ void green_text(const char* text) {
     ImGui::PopStyleColor();
 }
 
-void section(const char* title) {
-    ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Text, k_green);
-    ImGui::SeparatorText(title);
-    ImGui::PopStyleColor();
-}
-
-/* A row's label in a fixed column, so the controls line up. */
-void row_label(const char* label, float column) {
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
-    ImGui::SameLine(column);
-}
-
-void muted_wrapped(const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, k_text_muted);
-    ImGui::TextWrapped("%s", text);
-    ImGui::PopStyleColor();
-}
-
 /* ---- the bar and its dropdowns ---- */
 
 const char* const k_filter_label[PICTURE_FILTER_COUNT] = {"Sharp", "Smooth", "Scanlines", "CRT"};
@@ -569,6 +551,12 @@ void menu_help() {
     if (ImGui::MenuItem("Controls")) {
         open_panel(TAB_CONTROLS);
     }
+    if (ImGui::MenuItem("Secret bonuses")) {
+        open_panel(TAB_BONUS);
+    }
+    if (ImGui::MenuItem("The game's secret codes")) {
+        open_panel(TAB_CODES);
+    }
     if (ImGui::MenuItem("About")) {
         open_panel(TAB_ABOUT);
     }
@@ -673,8 +661,12 @@ void bonus_tooltip(const BonusCar& c, const BonusTag& t) {
     ImGui::EndTooltip();
 }
 
+/* ---- the bar's right end in a race: the bonuses ---- */
+
+enum BonusLook { BONUS_NAMES, BONUS_LETTERS, BONUS_TOTALS };
+
 /* One car's tags and total, as text pieces; draw = false only measures. */
-float bonus_line(const BonusCar& c, const char* who, bool letters, bool draw) {
+float bonus_line(const BonusCar& c, const char* who, BonusLook look, bool draw) {
     const float sp = ImGui::GetStyle().ItemSpacing.x;
     float w = 0.0f;
     auto piece = [&](const char* text, ImVec4 colour) {
@@ -688,10 +680,12 @@ float bonus_line(const BonusCar& c, const char* who, bool letters, bool draw) {
     if (who != nullptr) {
         piece(who, k_text);
     }
-    for (const BonusTag& t : k_tags) {
-        piece(letters ? t.letter : t.name, bonus_colour(bonus_state(c, t.bit)));
-        if (draw) {
-            bonus_tooltip(c, t);
+    if (look != BONUS_TOTALS) {
+        for (const BonusTag& t : k_tags) {
+            piece(look == BONUS_LETTERS ? t.letter : t.name, bonus_colour(bonus_state(c, t.bit)));
+            if (draw) {
+                bonus_tooltip(c, t);
+            }
         }
     }
     char total[24];
@@ -700,22 +694,20 @@ float bonus_line(const BonusCar& c, const char* who, bool letters, bool draw) {
     return w;
 }
 
-/* The bar's right end in a race: the bonuses (both cars when the screen is split). */
-float bonus_bar(const BonusStatus& b, bool draw) {
-    const bool two = b.players == 2;
-    float w = 0.0f;
-    if (!two) {
-        w += bonus_line(b.car[0], "BONUS", false, draw);
-    } else {
-        w += bonus_line(b.car[0], "P1", true, draw);
-        w += ImGui::GetStyle().ItemSpacing.x;
-        if (draw) {
-            ImGui::Dummy(ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
-            ImGui::SameLine();
-        }
-        w += bonus_line(b.car[1], "P2", true, draw);
+/* Both cars when the screen is split. */
+float bonus_bar(const BonusStatus& b, BonusLook look, bool draw) {
+    if (b.players != 2) {
+        return bonus_line(b.car[0], "BONUS", look, draw);
     }
-    return w;
+    const BonusLook two = look == BONUS_NAMES ? BONUS_LETTERS : look;
+    float w = bonus_line(b.car[0], "P1", two, draw);
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    if (draw) {
+        ImGui::Dummy(ImVec2(gap, 0.0f));
+        ImGui::SameLine();
+    }
+    w += gap * 2.0f;
+    return w + bonus_line(b.car[1], "P2", two, draw);
 }
 
 void draw_bar() {
@@ -729,34 +721,51 @@ void draw_bar() {
     menu_controls();
     menu_help();
 
-    /* the right end: the pause, or the keys */
+    /* the right end: the pause, the race's bonuses or the keys; whatever does not fit the room
+       left is drawn shorter, or not at all (never cut by the window's edge) */
     const ImGuiStyle& st = ImGui::GetStyle();
-    const char* hint = "F1 settings    F10 hide bar";
+    const float room = ImGui::GetWindowWidth() - ImGui::GetCursorPosX() - st.WindowPadding.x - st.FramePadding.x;
     BonusStatus bonus;
     const bool show_bonus = !g.paused && settings_current()->bonus_helper && bonus_helper_read(&bonus);
-    float right_w;
-    if (show_bonus) {
-        right_w = bonus_bar(bonus, false);
-    } else if (g.paused) {
+    float right_w = 0.0f;
+    int what = 0;  /* 0 nothing, 1 the pause, 2 the bonuses, 3 the keys */
+    BonusLook look = BONUS_NAMES;
+    const char* hint = "F1 settings    F10 hide bar";
+    if (g.paused) {
         right_w = ImGui::CalcTextSize("PAUSED").x + st.ItemSpacing.x + ImGui::CalcTextSize("Resume").x
                   + st.FramePadding.x * 2.0f;
+        what = right_w <= room ? 1 : 0;
+    } else if (show_bonus) {
+        static const BonusLook k_looks[3] = {BONUS_NAMES, BONUS_LETTERS, BONUS_TOTALS};
+        for (BonusLook l : k_looks) {
+            right_w = bonus_bar(bonus, l, false);
+            if (right_w <= room) {
+                look = l;
+                what = 2;
+                break;
+            }
+        }
     } else {
         right_w = ImGui::CalcTextSize(hint).x;
+        if (right_w > room) {
+            hint = "F1  F10";
+            right_w = ImGui::CalcTextSize(hint).x;
+        }
+        what = right_w <= room ? 3 : 0;
     }
-    const float x = ImGui::GetWindowWidth() - right_w - st.WindowPadding.x - st.FramePadding.x;
-    if (x > ImGui::GetCursorPosX()) {
-        ImGui::SetCursorPosX(x);
+    if (what != 0) {
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + room - right_w);
     }
-    if (g.paused) {
+    if (what == 1) {
         ImGui::PushStyleColor(ImGuiCol_Text, k_yellow);
         ImGui::TextUnformatted("PAUSED");
         ImGui::PopStyleColor();
         if (choice("Resume", true)) {
             g.want_pause = 0;
         }
-    } else if (show_bonus) {
-        bonus_bar(bonus, true);
-    } else {
+    } else if (what == 2) {
+        bonus_bar(bonus, look, true);
+    } else if (what == 3) {
         ImGui::TextDisabled("%s", hint);
     }
     /* a neon line under the bar */
@@ -767,387 +776,568 @@ void draw_bar() {
     ImGui::EndMainMenuBar();
 }
 
-/* ---- the settings panel ---- */
+/* ---- the settings panel: the sections down the left, the open one's rows beside them ----
 
-void tab_video(float column) {
-    section("Window");
-    row_label("Window scale", column);
-    const float f = ImGui::GetFontSize();
-    /* the eight scales on one line: as wide as the line allows, within limits */
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    float bw = (ImGui::GetContentRegionAvail().x - gap * (SETTINGS_WINDOW_SCALE_MAX - 1)) / SETTINGS_WINDOW_SCALE_MAX;
-    bw = bw > f * 2.6f ? f * 2.6f : bw;
-    bw = bw < f * 1.6f ? f * 1.6f : bw;
-    for (int s = 1; s <= SETTINGS_WINDOW_SCALE_MAX; ++s) {
-        char label[8];
-        snprintf(label, sizeof label, "%dx", s);
-        if (s > 1) {
-            ImGui::SameLine();
-        }
-        if (choice(label, g.edit.window_scale == s, ImVec2(bw, 0.0f)) && g.edit.window_scale != s) {
-            g.edit.window_scale = s;
-            changed("window_scale=%d", s);
-        }
-    }
-    ImGui::Dummy(ImVec2(0.0f, 0.0f));
-    ImGui::SameLine(column);
-    ImGui::TextDisabled("%d x %d pixels, the game's picture %d times", 256 * g.edit.window_scale,
-                        224 * g.edit.window_scale, g.edit.window_scale);
+   Every setting is one full-width row: its name, a short line under it, its value at the right
+   as "<  value  >". A click or Enter / A steps the value forward, Left / Right step it either
+   way. The font follows the window's height; a line that does not fit ends in "..." (its whole
+   text on hover), so nothing runs past an edge. A narrow window shows the sections as a list
+   first and one section at a time (Back returns). */
 
-    row_label("Fullscreen", column);
-    if (choice("Off##fs", !g.edit.fullscreen, ImVec2(f * 4.0f, 0.0f)) && g.edit.fullscreen) {
-        g.edit.fullscreen = false;
-        changed("fullscreen=false");
-    }
-    ImGui::SameLine();
-    if (choice("On##fs", g.edit.fullscreen, ImVec2(f * 4.0f, 0.0f)) && !g.edit.fullscreen) {
-        g.edit.fullscreen = true;
-        changed("fullscreen=true");
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled("Alt+Enter");
+float g_pf = 16.0f;  /* the panel's font size, this frame */
 
-    row_label("Menu bar", column);
-    if (choice("Shown##bar", g.edit.show_menu, ImVec2(f * 4.0f, 0.0f)) && !g.edit.show_menu) {
-        g.edit.show_menu = true;
-        changed("show_menu=true");
+/* `text` at `pos`, cut to `max_w` with "..." when it is wider; true when cut. */
+bool text_fit(ImDrawList* dl, ImVec2 pos, ImU32 colour, const char* text, float max_w) {
+    if (max_w <= 0.0f) {
+        return true;
     }
-    ImGui::SameLine();
-    if (choice("Hidden##bar", !g.edit.show_menu, ImVec2(f * 4.0f, 0.0f)) && g.edit.show_menu) {
-        g.edit.show_menu = false;
-        changed("show_menu=false");
+    if (ImGui::CalcTextSize(text).x <= max_w) {
+        dl->AddText(pos, colour, text);
+        return false;
     }
-    ImGui::SameLine();
-    ImGui::TextDisabled("F10");
-
-    section("Picture");
-    row_label("Filter", column);
-    for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
-        char label[32];
-        snprintf(label, sizeof label, "%s##pf", k_filter_label[i]);
-        if (i > 0) {
-            ImGui::SameLine();
+    const float dots = ImGui::CalcTextSize("...").x;
+    char buf[256];
+    size_t n = strlen(text);
+    if (n > sizeof buf - 4) {
+        n = sizeof buf - 4;
+    }
+    while (n > 0) {
+        memcpy(buf, text, n);
+        buf[n] = '\0';
+        if (ImGui::CalcTextSize(buf).x + dots <= max_w) {
+            break;
         }
-        if (choice(label, g.edit.picture_filter == i, ImVec2(f * 5.0f, 0.0f)) && g.edit.picture_filter != i) {
-            g.edit.picture_filter = i;
-            changed("picture_filter=%s", present_filter_names[i]);
-        }
+        --n;
     }
-    ImGui::Dummy(ImVec2(0.0f, 0.0f));
-    ImGui::SameLine(column);
-    ImGui::TextDisabled("Sharp: the original. Scanlines and CRT look best at 3x or more.");
-    ImGui::Spacing();
-    muted_wrapped("Applied at once and saved to tg3000.ini.");
+    memcpy(buf + n, "...", 4);
+    dl->AddText(pos, colour, buf);
+    return true;
 }
 
-void tab_game(float column) {
-    section("Now");
-    const float f = ImGui::GetFontSize();
-    if (choice(g.paused ? "Resume game" : "Pause game", g.paused, ImVec2(f * 9.0f, 0.0f))) {
+/* The row's box: highlighted under the mouse or the keyboard / controller cursor. */
+bool row_box(const char* id, float h, bool* focused) {
+    const float w = ImGui::GetContentRegionAvail().x;
+    const bool clicked = ImGui::Selectable(id, false, ImGuiSelectableFlags_None, ImVec2(w, h));
+    *focused = ImGui::IsItemFocused() || ImGui::IsItemHovered();
+    if (ImGui::IsItemFocused()) {
+        ImGui::SetItemDefaultFocus();
+    }
+    return clicked;
+}
+
+bool key_left() {
+    return ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft);
+}
+bool key_right() {
+    return ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
+}
+
+/* A setting: returns -1 or +1 when the player steps it, 0 otherwise. */
+int setting_row(const char* id, const char* label, const char* desc, const char* value) {
+    const float f = g_pf;
+    const bool has_desc = desc != nullptr && desc[0] != '\0';
+    const float pad = f * 0.75f;
+    const float w = ImGui::GetContentRegionAvail().x;
+    /* the line under the name wraps: the row grows to hold it */
+    const float desc_w = w - pad * 2.0f;
+    const float desc_h = has_desc ? ImGui::CalcTextSize(desc, nullptr, false, desc_w).y : 0.0f;
+    const float h = has_desc ? f * 0.45f + f * 1.25f + desc_h + f * 0.5f : f * 2.1f;
+    ImGui::PushID(id);
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    bool focused = false;
+    int step = row_box("##row", h, &focused) ? 1 : 0;
+    const bool keyboard = ImGui::IsItemFocused();
+    if (keyboard && key_left()) {
+        step = -1;
+    } else if (keyboard && key_right()) {
+        step = 1;
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (focused) {
+        dl->AddRectFilled(ImVec2(a.x, a.y + f * 0.15f), ImVec2(a.x + f * 0.18f, a.y + h - f * 0.15f),
+                          ImGui::GetColorU32(k_yellow), f * 0.09f);
+    }
+    /* the value, at the right: "<  value  >" */
+    const float arrow_w = ImGui::CalcTextSize("<").x;
+    const float gap = f * 0.6f;
+    const float value_w = ImGui::CalcTextSize(value).x;
+    const float vx = a.x + w - pad - arrow_w - gap - value_w;
+    const float ty = has_desc ? a.y + f * 0.45f : a.y + (h - f) * 0.5f;
+    const ImU32 arrows = ImGui::GetColorU32(focused ? k_yellow : k_text_muted);
+    dl->AddText(ImVec2(vx - gap - arrow_w, ty), arrows, "<");
+    dl->AddText(ImVec2(vx, ty), ImGui::GetColorU32(focused ? k_yellow : k_text), value);
+    dl->AddText(ImVec2(vx + value_w + gap, ty), arrows, ">");
+    /* the name and its line, never under the value */
+    const float text_w = vx - gap * 2.0f - arrow_w - (a.x + pad);
+    const bool cut = text_fit(dl, ImVec2(a.x + pad, ty), ImGui::GetColorU32(k_text), label, text_w);
+    if (has_desc) {
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(a.x + pad, ty + f * 1.25f),
+                    ImGui::GetColorU32(k_text_muted), desc, nullptr, desc_w);
+    }
+    if (cut && ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", label);
+    }
+    ImGui::PopID();
+    return step;
+}
+
+/* A line to read (no value): its name at the left, a figure at the right, a line under it. */
+void info_row(const char* label, ImVec4 label_colour, const char* figure, const char* desc) {
+    const float f = g_pf;
+    const bool has_desc = desc != nullptr && desc[0] != '\0';
+    const float pad = f * 0.75f;
+    const float w = ImGui::GetContentRegionAvail().x;
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float fig_w = figure != nullptr ? ImGui::CalcTextSize(figure).x : 0.0f;
+    const float ty = a.y + f * 0.35f;
+    if (figure != nullptr) {
+        dl->AddText(ImVec2(a.x + w - pad - fig_w, ty), ImGui::GetColorU32(k_text), figure);
+    }
+    text_fit(dl, ImVec2(a.x + pad, ty), ImGui::GetColorU32(label_colour), label, w - pad * 3.0f - fig_w);
+    ImGui::Dummy(ImVec2(w, f * 1.5f));
+    if (has_desc) {
+        ImGui::SetCursorScreenPos(ImVec2(a.x + pad, ImGui::GetCursorScreenPos().y - f * 0.35f));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w - pad * 2.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, k_text_muted);
+        ImGui::TextWrapped("%s", desc);
+        ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::Dummy(ImVec2(w, f * 0.35f));
+}
+
+/* A paragraph, wrapped inside the page. */
+void para(const char* text, ImVec4 colour = k_text_muted) {
+    const float pad = g_pf * 0.75f;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + pad);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - pad);
+    ImGui::PushStyleColor(ImGuiCol_Text, colour);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy(ImVec2(0.0f, g_pf * 0.3f));
+}
+
+/* A group's heading inside a page. */
+void heading(const char* title) {
+    ImGui::Dummy(ImVec2(0.0f, g_pf * 0.35f));
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + g_pf * 0.75f);
+    green_text(title);
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, a.y), ImVec2(a.x + w, a.y), ImGui::GetColorU32(k_green_dim), 1.0f);
+    ImGui::Dummy(ImVec2(0.0f, g_pf * 0.25f));
+}
+
+/* Step `v` by `d` through 0 .. n-1, wrapping. */
+int wrap_step(int v, int d, int n) { return ((v + d) % n + n) % n; }
+
+void page_video() {
+    char value[64];
+    heading("Window");
+    snprintf(value, sizeof value, "%dx  (%d x %d)", g.edit.window_scale, 256 * g.edit.window_scale,
+             224 * g.edit.window_scale);
+    if (const int d = setting_row("scale", "Window size", "The game's picture, a whole number of times", value)) {
+        const int s = 1 + wrap_step(g.edit.window_scale - 1, d, SETTINGS_WINDOW_SCALE_MAX);
+        g.edit.window_scale = s;
+        changed("window_scale=%d", s);
+    }
+    if (setting_row("fs", "Fullscreen", "Also Alt+Enter", g.edit.fullscreen ? "On" : "Off")) {
+        g.edit.fullscreen = !g.edit.fullscreen;
+        changed("fullscreen=%s", g.edit.fullscreen ? "true" : "false");
+    }
+    if (setting_row("bar", "Menu bar", "Above the picture; F10 hides and shows it", g.edit.show_menu ? "Shown" : "Hidden")) {
+        g.edit.show_menu = !g.edit.show_menu;
+        changed("show_menu=%s", g.edit.show_menu ? "true" : "false");
+    }
+    heading("Picture");
+    static const char* const k_filter_desc[PICTURE_FILTER_COUNT] = {
+        "The original: every pixel sharp", "Soft, like a blurry screen", "Dark lines between the picture's lines",
+        "Lines, a phosphor mask and a faint glow"};
+    if (const int d = setting_row("filter", "Filter", k_filter_desc[g.edit.picture_filter],
+                                  k_filter_label[g.edit.picture_filter])) {
+        g.edit.picture_filter = wrap_step(g.edit.picture_filter, d, PICTURE_FILTER_COUNT);
+        changed("picture_filter=%s", present_filter_names[g.edit.picture_filter]);
+    }
+    para("Scanlines and CRT look best at 3x or more. Everything here applies at once and is saved to tg3000.ini.");
+}
+
+void page_game() {
+    heading("Now");
+    if (setting_row("pause", "Game", "Paused from the menu, or running behind it", g.paused ? "Paused" : "Running")) {
         g.want_pause = g.paused ? 0 : 1;
     }
-    ImGui::SameLine();
-    ImGui::TextDisabled(g.paused ? "The game is paused." : "The game keeps running behind this menu.");
-
-    section("Next start");
-    muted_wrapped("These change the game's pacing: they are saved to tg3000.ini now and take effect "
-                  "the next time the game starts, so this session (and its replay) stays as it began.");
-    ImGui::Spacing();
-    row_label("Split race", column);
-    if (choice("Original##ss", !g.edit.split_smooth, ImVec2(f * 6.0f, 0.0f)) && g.edit.split_smooth) {
-        g.edit.split_smooth = false;
-        changed("split_smooth=false (next start)");
+    if (setting_row("bonus", "Secret bonuses on the bar", "In a race, what the hidden prizes stand at",
+                    g.edit.bonus_helper ? "On" : "Off")) {
+        g.edit.bonus_helper = !g.edit.bonus_helper;
+        changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
     }
-    ImGui::SameLine();
-    if (choice("Smoother##ss", g.edit.split_smooth, ImVec2(f * 6.0f, 0.0f)) && !g.edit.split_smooth) {
-        g.edit.split_smooth = true;
-        changed("split_smooth=true (next start)");
+    heading("Next start");
+    if (setting_row("ss", "Split race", "Smoother: each half redrawn about twice as often",
+                    g.edit.split_smooth ? "Smoother" : "Original")) {
+        g.edit.split_smooth = !g.edit.split_smooth;
+        changed("split_smooth=%s (next start)", g.edit.split_smooth ? "true" : "false");
     }
-    ImGui::Dummy(ImVec2(0.0f, 0.0f));
-    ImGui::SameLine(column);
-    ImGui::TextDisabled("Smoother: each half of the split race redrawn about twice as often");
-
-    row_label("Race pacing", column);
-    if (choice("2 refreshes##rr", g.edit.race_refreshes == 2, ImVec2(f * 6.0f, 0.0f)) && g.edit.race_refreshes != 2) {
-        g.edit.race_refreshes = 2;
-        changed("race_refreshes=%d (next start)", 2);
+    if (setting_row("rr", "Race pacing", "2: no console slowdown; 3: the console's heavy scenes",
+                    g.edit.race_refreshes == 3 ? "3 refreshes" : "2 refreshes")) {
+        g.edit.race_refreshes = g.edit.race_refreshes == 3 ? 2 : 3;
+        changed("race_refreshes=%d (next start)", g.edit.race_refreshes);
     }
-    ImGui::SameLine();
-    if (choice("3 refreshes##rr", g.edit.race_refreshes == 3, ImVec2(f * 6.0f, 0.0f)) && g.edit.race_refreshes != 3) {
-        g.edit.race_refreshes = 3;
-        changed("race_refreshes=%d (next start)", 3);
-    }
-    ImGui::Dummy(ImVec2(0.0f, 0.0f));
-    ImGui::SameLine(column);
-    ImGui::TextDisabled("2: the game without the console's slowdown; 3: the console's heavy scenes");
-
-    ImGui::Spacing();
     const port_settings* now = settings_current();
-    ImGui::TextDisabled("In effect now: split race %s, %d refreshes per race step.",
-                        now->split_smooth ? "smoother" : "original", now->race_refreshes);
+    char line[320];
+    snprintf(line, sizeof line,
+             "These two change the game's pacing, so they wait for the next start (this session and its "
+             "replay stay as they began). In effect now: split race %s, %d refreshes per race step.",
+             now->split_smooth ? "smoother" : "original", now->race_refreshes);
+    para(line);
 }
 
-void tab_controls() {
-    section("SNES buttons");
-    muted_wrapped("Click a key or a button, then press the new one (Esc cancels). Applied at once and "
-                  "saved to tg3000.ini. The left stick is always the d-pad too.");
-    const float f = ImGui::GetFontSize();
-    if (ImGui::BeginTable("bindings", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg
-                                             | ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("SNES", ImGuiTableColumnFlags_WidthFixed, f * 5.0f);
-        ImGui::TableSetupColumn("Keyboard", ImGuiTableColumnFlags_WidthFixed, f * 10.0f);
-        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed, f * 10.0f);
-        ImGui::PushStyleColor(ImGuiCol_Text, k_green);
-        ImGui::TableHeadersRow();
-        ImGui::PopStyleColor();
-        const float w = f * 9.5f;
-        for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-            ImGui::PushID(i);
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(k_button_label[i]);
-            /* "###": the same ID whatever the label shows */
-            char label[96];
-            ImGui::TableSetColumnIndex(1);
-            const bool waiting_key = g.capture == CAPTURE_KEY && g.capture_button == i;
-            snprintf(label, sizeof label, "%s###key", waiting_key ? "press a key..." : key_name(g.edit.keys[i]));
-            if (choice(label, waiting_key, ImVec2(w, 0.0f))) {
-                g.capture = CAPTURE_KEY;
-                g.capture_button = i;
-                g.capture_message[0] = '\0';
-            }
-            ImGui::TableSetColumnIndex(2);
-            const bool waiting_pad = g.capture == CAPTURE_PAD && g.capture_button == i;
-            snprintf(label, sizeof label, "%s###pad", waiting_pad ? "press a button..." : pad_name(g.edit.pad[i]));
-            if (choice(label, waiting_pad, ImVec2(w, 0.0f))) {
-                g.capture = CAPTURE_PAD;
-                g.capture_button = i;
-                g.capture_message[0] = '\0';
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
+/* One cell of the controls' grid: a framed name, yellow while it waits for a press. */
+bool bind_cell(const char* id, const char* text, bool waiting, float w, float h) {
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    bool focused = false;
+    const bool clicked = ImGui::Selectable(id, false, ImGuiSelectableFlags_None, ImVec2(w, h));
+    focused = ImGui::IsItemFocused() || ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float r = g_pf * 0.3f;
+    dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h),
+                      ImGui::GetColorU32(waiting ? k_yellow : (focused ? k_navy_hover : k_navy_light)), r);
+    const ImU32 tc = ImGui::GetColorU32(waiting ? k_navy_deep : k_text);
+    const float tw = ImGui::CalcTextSize(text).x;
+    const float pad = g_pf * 0.5f;
+    if (tw <= w - pad * 2.0f) {
+        dl->AddText(ImVec2(a.x + (w - tw) * 0.5f, a.y + (h - g_pf) * 0.5f), tc, text);
+    } else {
+        text_fit(dl, ImVec2(a.x + pad, a.y + (h - g_pf) * 0.5f), tc, text, w - pad * 2.0f);
     }
+    return clicked;
+}
+
+void page_controls() {
+    const float f = g_pf;
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float pad = f * 0.75f;
+    const float name_w = f * 4.6f;
+    const float gap = f * 0.5f;
+    const float cell_w = (w - pad * 2.0f - name_w - gap * 2.0f) * 0.5f;
+    const float h = f * 1.8f;
     if (g.capture != CAPTURE_NONE) {
-        ImGui::PushStyleColor(ImGuiCol_Text, k_yellow);
-        ImGui::Text("SNES %s: press the new %s (Esc cancels).", k_button_label[g.capture_button],
-                    g.capture == CAPTURE_KEY ? "key" : "controller button");
-        ImGui::PopStyleColor();
+        char msg[128];
+        snprintf(msg, sizeof msg, "SNES %s: press the new %s (Esc cancels).", k_button_label[g.capture_button],
+                 g.capture == CAPTURE_KEY ? "key" : "controller button");
+        para(msg, k_yellow);
         if (g.capture_message[0] != '\0') {
-            ImGui::TextUnformatted(g.capture_message);
+            para(g.capture_message, k_text_muted);
         }
-        if (ImGui::Button("Cancel")) {
-            end_capture();
-        }
+    } else {
+        para("Click a key or a button (or Enter / A on it), then press the new one. Applied at once. The left "
+             "stick is always the d-pad too.");
     }
-    ImGui::Spacing();
-    if (ImGui::Button("Keyboard: defaults")) {
+    /* the grid's head */
+    {
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddText(ImVec2(a.x + pad, a.y), ImGui::GetColorU32(k_green), "SNES");
+        dl->AddText(ImVec2(a.x + pad + name_w + gap, a.y), ImGui::GetColorU32(k_green), "Keyboard");
+        dl->AddText(ImVec2(a.x + pad + name_w + gap * 2.0f + cell_w, a.y), ImGui::GetColorU32(k_green), "Controller");
+        ImGui::Dummy(ImVec2(w, f * 1.4f));
+    }
+    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+        ImGui::PushID(i);
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddText(ImVec2(a.x + pad, a.y + (h - f) * 0.5f), ImGui::GetColorU32(k_text),
+                                            k_button_label[i]);
+        ImGui::SetCursorScreenPos(ImVec2(a.x + pad + name_w + gap, a.y));
+        const bool waiting_key = g.capture == CAPTURE_KEY && g.capture_button == i;
+        if (bind_cell("##key", waiting_key ? "press a key..." : key_name(g.edit.keys[i]), waiting_key, cell_w, h)) {
+            g.capture = CAPTURE_KEY;
+            g.capture_button = i;
+            g.capture_message[0] = '\0';
+        }
+        ImGui::SameLine(0.0f, gap);
+        const bool waiting_pad = g.capture == CAPTURE_PAD && g.capture_button == i;
+        if (bind_cell("##pad", waiting_pad ? "press a button..." : pad_name(g.edit.pad[i]), waiting_pad, cell_w, h)) {
+            g.capture = CAPTURE_PAD;
+            g.capture_button = i;
+            g.capture_message[0] = '\0';
+        }
+        ImGui::Dummy(ImVec2(0.0f, f * 0.15f));
+        ImGui::PopID();
+    }
+    heading("Back to the defaults");
+    if (setting_row("rk", "Keyboard", "Every key as it was", "Reset")) {
         reset_keys();
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Controller: defaults")) {
+    if (setting_row("rp", "Controller", "Every button as it was", "Reset")) {
         reset_pad();
     }
-
-    section("The port's own keys");
-    if (ImGui::BeginTable("port_keys", 2, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit)) {
-        static const char* const rows[][2] = {
-            {"F10", "hide or show the menu bar"},
-            {"F1", "this settings panel"},
-            {"Alt+Enter", "fullscreen on or off"},
-            {"Esc", "close a dropdown or this panel; resume a pause; otherwise quit"},
-            {"F12", "with --debug-report: mark this moment in the report"},
-            {"L1 / R1, Ctrl+PgUp/PgDn", "the panel's tabs"},
-        };
-        for (const auto& row : rows) {
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::PushStyleColor(ImGuiCol_Text, k_yellow);
-            ImGui::TextUnformatted(row[0]);
-            ImGui::PopStyleColor();
-            ImGui::TableSetColumnIndex(1);
-            ImGui::TextUnformatted(row[1]);
-        }
-        ImGui::EndTable();
-    }
 }
 
-void bonus_rule_row(const char* name, uint32_t value, const char* rule) {
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
-    ImGui::PushStyleColor(ImGuiCol_Text, k_green);
-    ImGui::TextUnformatted(name);
-    ImGui::PopStyleColor();
-    ImGui::TableSetColumnIndex(1);
-    ImGui::TextUnformatted(credits(value));
-    ImGui::TableSetColumnIndex(2);
-    ImGui::TextWrapped("%s", rule);
-}
-
-void tab_bonus(float column) {
-    const float f = ImGui::GetFontSize();
-    section("On the bar");
-    row_label("In a race", column);
-    if (choice("Shown##bh", g.edit.bonus_helper, ImVec2(f * 4.0f, 0.0f)) && !g.edit.bonus_helper) {
-        g.edit.bonus_helper = true;
-        changed("bonus_helper=true");
+void page_bonus() {
+    if (setting_row("show", "Show them on the bar", "In a race: green kept, red lost, yellow cross the line now",
+                    g.edit.bonus_helper ? "On" : "Off")) {
+        g.edit.bonus_helper = !g.edit.bonus_helper;
+        changed("bonus_helper=%s", g.edit.bonus_helper ? "true" : "false");
     }
-    ImGui::SameLine();
-    if (choice("Hidden##bh", !g.edit.bonus_helper, ImVec2(f * 4.0f, 0.0f)) && g.edit.bonus_helper) {
-        g.edit.bonus_helper = false;
-        changed("bonus_helper=false");
-    }
-    muted_wrapped("Green: still yours. Red: lost for this race. Yellow: a nitro burning on the last lap "
-                  "(cross the line now). The number is what they pay as they stand. Point at a name for its rule.");
-
-    section("After every race");
-    muted_wrapped("The game pays the place prize, then each of these still held, whatever the place. "
-                  "Read from the game's code (the tg3000-decomp project); the amounts come from your cartridge.");
-    if (ImGui::BeginTable("##rules", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("bonus", ImGuiTableColumnFlags_WidthFixed, f * 5.5f);
-        ImGui::TableSetupColumn("credits", ImGuiTableColumnFlags_WidthFixed, f * 4.0f);
-        ImGui::TableSetupColumn("rule", ImGuiTableColumnFlags_WidthStretch);
-        for (const BonusTag& t : k_tags) {
-            bonus_rule_row(t.name, bonus_helper_value(t.bit), t.rule);
-        }
-        bonus_rule_row("(unused)", bonus_helper_value(BONUS_UNUSED),
-                       "In the game's prize table, but nothing in the game ever awards it.");
-        ImGui::EndTable();
-    }
-    ImGui::TextDisabled("Place prizes: 1st %s, 2nd %s, 3rd %s.", credits(bonus_helper_place_prize(0)),
-                        credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
-
-    section("Star codes");
-    ImGui::TextWrapped("On the password screen, a star's name takes you straight to that star's system. When "
-                       "the championship then starts, both players get %s credits for each system skipped: "
-                       "the farther the star, the more money.",
-                       credits(bonus_helper_skip_value()));
-
     BonusStatus b;
     if (bonus_helper_read(&b)) {
-        section("This race");
+        heading("This race");
         for (int p = 0; p < b.players; ++p) {
             const BonusCar& c = b.car[p];
-            ImGui::Text("Player %d: laps left %u, nitros left %u, bonuses so far %s credits", p + 1,
-                        (unsigned)bonus_helper_laps_left(&c), (unsigned)c.nitro_left, credits(bonus_total(c)));
+            char label[48];
+            char line[128];
+            snprintf(label, sizeof label, "Player %d", p + 1);
+            snprintf(line, sizeof line, "%u laps left, %u nitros left", (unsigned)bonus_helper_laps_left(&c),
+                     (unsigned)c.nitro_left);
+            info_row(label, k_text, credits(bonus_total(c)), line);
         }
+    }
+    heading("After every race");
+    para("The game pays the place prize, then each of these still held, whatever the place. Read from the "
+         "game's code; the amounts come from your cartridge.");
+    for (const BonusTag& t : k_tags) {
+        info_row(t.name, k_green, credits(bonus_helper_value(t.bit)), t.rule);
+    }
+    info_row("(unused)", k_text_muted, credits(bonus_helper_value(BONUS_UNUSED)),
+             "In the game's prize table, but nothing in the game ever awards it.");
+    char prizes[128];
+    snprintf(prizes, sizeof prizes, "1st %s, 2nd %s, 3rd %s", credits(bonus_helper_place_prize(0)),
+             credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
+    info_row("Place prizes", k_text, nullptr, prizes);
+    heading("Star codes");
+    char star[320];
+    snprintf(star, sizeof star,
+             "A star's name on the PASSWORD screen takes you straight to that star's system. When the "
+             "championship then starts, both players get %s credits for each race skipped (every track before "
+             "it on the difficulty's list): the farther the star, the more money. The Codes section lists them.",
+             credits(bonus_helper_skip_value()));
+    para(star);
+}
+
+void page_codes() {
+    static game_code codes[32];
+    static int count = -1;
+    if (count < 0) {
+        count = game_codes_read(codes, 32);  /* from the cartridge, once */
+    }
+    para("The game's own secret codes. Type one on its PASSWORD screen (in the game's main menu), as on the "
+         "console. The list is read from your cartridge; what each does, from the game's code.");
+    char what[256];
+    for (int i = 0; i < count; ++i) {
+        const game_code& c = codes[i];
+        switch (c.kind) {
+            case GAME_CODE_STAR:
+                if (c.system <= 1) {
+                    snprintf(what, sizeof what, "A star: the championship starts at system 1 (no race skipped).");
+                } else {
+                    snprintf(what, sizeof what,
+                             "A star: the championship starts at system %d; %s credits for each race skipped.",
+                             c.system, credits(bonus_helper_skip_value()));
+                }
+                break;
+            case GAME_CODE_CREDITS: snprintf(what, sizeof what, "Shows the ending's credits."); break;
+            case GAME_CODE_NO_FAIL:
+                snprintf(what, sizeof what, "Failing to qualify never ends the championship.");
+                break;
+            case GAME_CODE_PARTS:
+                snprintf(what, sizeof what, "A new championship starts with four more shop parts at level 1.");
+                break;
+            case GAME_CODE_TRACK_SELECT:
+                snprintf(what, sizeof what, "In a race, Select opens the game's own track select.");
+                break;
+            case GAME_CODE_RELAX: snprintf(what, sizeof what, "A mosaic on the screen, then the menu's music."); break;
+            default: snprintf(what, sizeof what, "(not known)"); break;
+        }
+        info_row(c.text, k_yellow, nullptr, what);
+    }
+    if (count == 0) {
+        para("No codes found in this cartridge.");
     }
 }
 
-void tab_about() {
-    section("What this is");
-    ImGui::TextWrapped("A native PC port of the SNES game Top Gear 3000. Not an emulator: the game's logic "
-                       "is the readable C of the tg3000-decomp project, and the picture and the sound are "
-                       "drawn and played natively. No SNES CPU, video chip, sound chip or DSP-4 is modelled.");
-    ImGui::TextWrapped("This program contains no game data: it reads your own copy of the cartridge.");
-    section("Licence");
-    ImGui::TextWrapped("GPL-3.0-or-later (see LICENSE). This menu is drawn with Dear ImGui (MIT) in the "
-                       "Roboto font (Apache 2.0); window, input and sound by SDL3 (zlib).");
-    muted_wrapped("Top Gear 3000 is (c) 1994 Kemco / Gremlin Graphics. This is an unofficial fan project, "
-                  "not affiliated with or endorsed by them or Nintendo.");
+void page_about() {
+    heading("Top Gear 3000 Recompiled");
+    para("A native PC port of the SNES game Top Gear 3000. Not an emulator: the game's logic is the readable C "
+         "of the tg3000-decomp project, and the picture and the sound are drawn and played natively. No SNES "
+         "CPU, video chip, sound chip or DSP-4 is modelled.",
+         k_text);
+    para("This program contains no game data: it reads your own copy of the cartridge.");
+    heading("Licence");
+    para("GPL-3.0-or-later (see LICENSE). This menu is drawn with Dear ImGui (MIT) in the Roboto font "
+         "(Apache 2.0); window, input and sound by SDL3 (zlib).");
+    para("Top Gear 3000 is (c) 1994 Kemco / Gremlin Graphics. This is an unofficial fan project, not affiliated "
+         "with or endorsed by them or Nintendo.");
+    char version[96];
+    snprintf(version, sizeof version, "Version %s", TG3000_VERSION);
+    info_row(version, k_text_muted, nullptr, nullptr);
+}
+
+void draw_page(int t) {
+    switch (t) {
+        case TAB_VIDEO: page_video(); break;
+        case TAB_GAME: page_game(); break;
+        case TAB_CONTROLS: page_controls(); break;
+        case TAB_BONUS: page_bonus(); break;
+        case TAB_CODES: page_codes(); break;
+        default: page_about(); break;
+    }
+}
+
+/* The sections' list: one tall row each, the open one marked. Returns the one clicked, or -1. */
+int draw_sections(bool mark_open) {
+    const float f = g_pf;
+    int clicked = -1;
+    for (int t = 0; t < TAB_COUNT; ++t) {
+        ImGui::PushID(t);
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        const float h = f * 2.2f;
+        const bool open = mark_open && t == g.tab;
+        if (ImGui::Selectable("##section", open, ImGuiSelectableFlags_None, ImVec2(w, h))) {
+            clicked = t;
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (open) {
+            dl->AddRectFilled(ImVec2(a.x, a.y + f * 0.2f), ImVec2(a.x + f * 0.18f, a.y + h - f * 0.2f),
+                              ImGui::GetColorU32(k_yellow), f * 0.09f);
+        }
+        dl->AddText(ImVec2(a.x + f * 0.7f, a.y + (h - f) * 0.5f), ImGui::GetColorU32(open ? k_yellow : k_text),
+                    k_tab_label[t]);
+        ImGui::PopID();
+    }
+    return clicked;
 }
 
 void draw_panel(float top) {
     const ImGuiIO& io = ImGui::GetIO();
-    const float f = ImGui::GetFontSize();
     const float area_h = io.DisplaySize.y - top;
-    /* the game behind the panel, dimmed (drawn over its picture, which is not changed) */
+    /* the font follows the window's height: about 28 lines of it fit the area */
+    float f = floorf(area_h / 28.0f);
+    f = f < 14.0f ? 14.0f : (f > 30.0f ? 30.0f : f);
+    g_pf = f;
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, top), io.DisplaySize, k_dim);
 
-    float w = io.DisplaySize.x * 0.76f;
-    float h = area_h * 0.80f;
-    const float min_w = f * 34.0f;
-    const float min_h = f * 24.0f;
-    w = w < min_w ? min_w : w;
-    h = h < min_h ? min_h : h;
-    w = w > io.DisplaySize.x - 8.0f ? io.DisplaySize.x - 8.0f : w;
-    h = h > area_h - 8.0f ? area_h - 8.0f : h;
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, top + area_h * 0.5f), ImGuiCond_Always,
-                            ImVec2(0.5f, 0.5f));
+    const float margin = f * 0.8f;
+    float w = f * 46.0f;
+    float h = f * 31.0f;
+    w = w > io.DisplaySize.x - margin * 2.0f ? io.DisplaySize.x - margin * 2.0f : w;
+    h = h > area_h - margin * 2.0f ? area_h - margin * 2.0f : h;
+    const bool wide = w >= f * 30.0f;
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, top + area_h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
+    ImGui::PushFont(nullptr, f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(f * 0.9f), roundf(f * 0.8f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(roundf(f * 0.5f), roundf(f * 0.2f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(f * 0.7f), roundf(f * 0.35f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, roundf(f * 0.6f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, roundf(f * 0.4f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, roundf(f * 0.3f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, roundf(f * 0.6f));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
                                    | ImGuiWindowFlags_NoSavedSettings;
     if (ImGui::Begin("##tg3000_panel", nullptr, flags)) {
-        /* the title line: the name in green, the version at the right */
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.30f);
+        const ImGuiStyle& st = ImGui::GetStyle();
+        /* the title line */
         green_text("Top Gear 3000 Recompiled");
-        ImGui::PopFont();
-        char version[96];
-        snprintf(version, sizeof version, "version %s", TG3000_VERSION);
-        ImGui::SameLine();
-        const float vw = ImGui::CalcTextSize(version).x;
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - vw);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("%s", version);
         {
-            const ImVec2 a = ImGui::GetCursorScreenPos();
-            const float x1 = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
-            ImGui::GetWindowDrawList()->AddLine(a, ImVec2(x1, a.y), ImGui::GetColorU32(k_green), 2.0f);
-            ImGui::Dummy(ImVec2(0.0f, ImGui::GetStyle().ItemSpacing.y));
-        }
-
-        /* the tabs (L1/R1 or Ctrl+PgUp/PgDn change them) */
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1)
-            || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageUp))) {
-            g.tab_request = (g.tab + TAB_COUNT - 1) % TAB_COUNT;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1)
-            || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageDown))) {
-            g.tab_request = (g.tab + 1) % TAB_COUNT;
-        }
-        const float footer_h = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
-        if (ImGui::BeginTabBar("##tabs", ImGuiTabBarFlags_NoTooltip)) {
-            const int request = g.tab_request;
-            g.tab_request = -1;
-            for (int t = 0; t < TAB_COUNT; ++t) {
-                const bool was = t == g.tab;
-                if (was) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, k_yellow);
-                }
-                char label[32];
-                snprintf(label, sizeof label, "  %s  ", k_tab_label[t]);
-                const bool open = ImGui::BeginTabItem(label, nullptr,
-                                                      t == request ? ImGuiTabItemFlags_SetSelected : 0);
-                if (was) {
-                    ImGui::PopStyleColor();
-                }
-                if (!open) {
-                    continue;
-                }
-                g.tab = t;
-                ImGui::BeginChild("##page", ImVec2(0.0f, -footer_h), ImGuiChildFlags_Borders);
-                const float column = f * 8.0f;
-                switch (t) {
-                    case TAB_VIDEO: tab_video(column); break;
-                    case TAB_GAME: tab_game(column); break;
-                    case TAB_CONTROLS: tab_controls(); break;
-                    case TAB_BONUS: tab_bonus(column); break;
-                    default: tab_about(); break;
-                }
-                ImGui::EndChild();
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
-        }
-
-        /* the footer: the keys, the last save, Close */
-        ImGui::TextDisabled("Arrows / d-pad move   Enter / A choose   L1 R1 tabs   Esc close");
-        if (g.status[0] != '\0') {
+            const char* sub = g.paused ? "Game paused" : "Game running";
             ImGui::SameLine();
-            ImGui::PushStyleColor(ImGuiCol_Text, k_green);
-            ImGui::Text("  %s", g.status);
+            const float sw = ImGui::CalcTextSize(sub).x;
+            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - st.WindowPadding.x - sw);
+            ImGui::PushStyleColor(ImGuiCol_Text, g.paused ? k_yellow : k_text_muted);
+            ImGui::TextUnformatted(sub);
             ImGui::PopStyleColor();
+            const ImVec2 a = ImGui::GetCursorScreenPos();
+            const float x1 = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - st.WindowPadding.x;
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, a.y + f * 0.2f), ImVec2(x1, a.y + f * 0.2f),
+                                                ImGui::GetColorU32(k_green), 2.0f);
+            ImGui::Dummy(ImVec2(0.0f, f * 0.5f));
+        }
+
+        /* L1 / R1 or Ctrl+PgUp / PgDn: the previous or next section */
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1) || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageUp))) {
+            g.tab = wrap_step(g.tab, -1, TAB_COUNT);
+            g.in_section = true;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1) || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageDown))) {
+            g.tab = wrap_step(g.tab, 1, TAB_COUNT);
+            g.in_section = true;
+        }
+        if (g.tab_request >= 0) {
+            g.tab = g.tab_request;
+            g.tab_request = -1;
+            g.in_section = true;
+        }
+
+        const float footer_h = ImGui::GetFrameHeight() + f * 0.6f;
+        const float body_h = ImGui::GetContentRegionAvail().y - footer_h;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, k_navy_deep);
+        if (wide) {
+            const float rail_w = f * 7.0f;
+            ImGui::BeginChild("##sections", ImVec2(rail_w, body_h), ImGuiChildFlags_Borders,
+                              ImGuiWindowFlags_NoNavInputs);
+            const int t = draw_sections(true);
+            if (t >= 0) {
+                g.tab = t;
+            }
+            ImGui::EndChild();
+            ImGui::SameLine();
+        }
+        ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_Borders);
+        if (wide || g.in_section) {
+            if (!wide) {
+                if (ImGui::SmallButton("< Back")) {
+                    g.in_section = false;
+                }
+                ImGui::SameLine();
+            }
+            ImGui::PushFont(nullptr, f * 1.15f);
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + f * 0.75f);
+            green_text(k_tab_label[g.tab]);
+            ImGui::PopFont();
+            draw_page(g.tab);
+        } else {
+            const int t = draw_sections(false);
+            if (t >= 0) {
+                g.tab = t;
+                g.in_section = true;
+            }
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+
+        /* the footer: the keys (as many as fit), the last save, Back to game */
+        ImGui::Dummy(ImVec2(0.0f, f * 0.15f));
+        const char* close_label = "Back to game";
+        const float cw = ImGui::CalcTextSize(close_label).x + st.FramePadding.x * 2.0f;
+        const float room = ImGui::GetContentRegionAvail().x - cw - st.ItemSpacing.x;
+        static const char* const k_hints[] = {"Arrows / d-pad move   Left Right change   L1 R1 sections   Esc back",
+                                              "Arrows move   Left Right change   Esc back", "Esc back"};
+        const char* text = g.status[0] != '\0' ? g.status : nullptr;
+        ImGui::AlignTextToFramePadding();
+        if (text != nullptr && ImGui::CalcTextSize(text).x <= room) {
+            ImGui::PushStyleColor(ImGuiCol_Text, k_green);
+            ImGui::TextUnformatted(text);
+            ImGui::PopStyleColor();
+        } else {
+            for (const char* hint : k_hints) {
+                if (ImGui::CalcTextSize(hint).x <= room) {
+                    ImGui::TextDisabled("%s", hint);
+                    break;
+                }
+            }
         }
         ImGui::SameLine();
-        const char* close_label = "Close";
-        const float cw = ImGui::CalcTextSize(close_label).x + ImGui::GetStyle().FramePadding.x * 4.0f;
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - cw);
-        if (ImGui::Button(close_label, ImVec2(cw, 0.0f))) {
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - st.WindowPadding.x - cw);
+        if (choice(close_label, true, ImVec2(cw, 0.0f))) {
             g.panel = false;
         }
     }
     ImGui::End();
+    ImGui::PopStyleVar(8);
+    ImGui::PopFont();
     if (!g.panel) {
         end_capture();
     }
@@ -1342,6 +1532,61 @@ extern "C" bool overlay_game_rect(SDL_FRect* dst) {
     dst->x = (float)((w - 256 * k) / 2);
     dst->y = (float)(top + (area_h - 224 * k) / 2);
     return true;
+}
+
+/* ---- developer captures (--menu-capture) ---- */
+
+const char* g_capture_dir = nullptr;
+unsigned long g_capture_start = 0;
+
+void capture_save(const char* name) {
+    SDL_Surface* sf = SDL_RenderReadPixels(g.renderer, nullptr);
+    if (sf == nullptr) {
+        return;
+    }
+    int w = 0;
+    int h = 0;
+    SDL_GetRenderOutputSize(g.renderer, &w, &h);
+    char path[1024];
+    snprintf(path, sizeof path, "%s/menu_%dx%d_%s.bmp", g_capture_dir, w, h, name);
+    if (SDL_SaveBMP(sf, path)) {
+        printf("menu capture: %s\n", path);
+    }
+    SDL_DestroySurface(sf);
+}
+
+extern "C" void overlay_capture_start(const char* dir, unsigned long frame) {
+    g_capture_dir = dir;
+    g_capture_start = frame;
+}
+
+extern "C" void overlay_capture_tick(unsigned long frame) {
+    if (!g.ready || g_capture_dir == nullptr || frame < g_capture_start) {
+        return;
+    }
+    const unsigned long k = frame - g_capture_start;
+    if (k == 0) {
+        capture_save("bar");
+        open_panel(0);
+        return;
+    }
+    const unsigned long t = (k - 1) / 2;
+    if (t >= (unsigned long)TAB_COUNT) {
+        if (t == (unsigned long)TAB_COUNT && (k - 1) % 2 == 0) {
+            close_panel();
+            g_capture_dir = nullptr;
+            fflush(stdout);
+        }
+        return;
+    }
+    if ((k - 1) % 2 == 1) {  /* the tab opened two frames ago is drawn now */
+        char name[48];
+        snprintf(name, sizeof name, "tab%d_%s", (int)t, k_tab_label[t]);
+        capture_save(name);
+        if (t + 1 < (unsigned long)TAB_COUNT) {
+            open_panel((int)t + 1);
+        }
+    }
 }
 
 extern "C" void overlay_frame(void) {

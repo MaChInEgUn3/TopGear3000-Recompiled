@@ -206,8 +206,11 @@ Opções de linha de comando:
 Uma barra de menu fica acima da imagem do jogo: **VIEW**, **GAME**, **CONTROLS**, **HELP**. A janela
 fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. **F10**
 esconde e mostra a barra (também em VIEW > Hide menu bar; fica guardado no `tg3000.ini` como
-`show_menu`). **F1** abre o painel de configurações, uma janela no centro com abas (Video, Game,
-Controls, About) por cima do jogo escurecido; os itens "... settings" dos menus também abrem.
+`show_menu`). **F1** abre o painel de configurações, por cima do jogo escurecido: as seções na
+lateral esquerda (Video, Game, Controls, Bonus, Codes, About) e a seção aberta ao lado, uma
+opção por linha com o valor à direita como `< valor >` (clique, Enter / A ou ← / → mudam). O texto
+cresce com a janela, linhas longas quebram, e numa janela estreita aparece primeiro a lista de
+seções; os itens "... settings" dos menus também abrem.
 **Alt+Enter** liga e desliga a tela cheia a qualquer momento.
 
 * Com só a barra na tela, o teclado e o controle jogam normalmente; a barra só usa o mouse.
@@ -222,7 +225,7 @@ Controls, About) por cima do jogo escurecido; os itens "... settings" dos menus 
   jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
 * **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
   nova tecla ou o novo botão (Esc cancela; F1, F10 e F12 ficam reservados). Vale na hora. Uma
-  tecla que já estava em uso passa para o botão de onde você a tirou. As abas do painel trocam com
+  tecla que já estava em uso passa para o botão de onde você a tirou. As seções do painel trocam com
   L1/R1 no controle ou Ctrl+PgUp/PgDn.
 * **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra.
 * **About:** versão, licença.
@@ -245,8 +248,10 @@ do jogo (os valores vêm do seu cartucho):
 
 Eles são pagos em qualquer colocação. Uma quinta linha da tabela de prêmios (50.000) nunca é dada
 por nada no jogo. **Códigos de estrela:** o nome de uma estrela na tela de senha leva direto ao
-sistema dela, e quando o campeonato começa os dois jogadores ganham 75.000 créditos por sistema
-pulado. O ajudante só lê a memória do jogo: nunca muda o que o jogo faz.
+sistema dela, e quando o campeonato começa os dois jogadores ganham 75.000 créditos por corrida
+pulada (cada pista antes daquele sistema na lista da dificuldade: 31 para a última estrela no
+normal, menos no fácil). A seção **Codes** do menu lista os códigos secretos do próprio jogo, lidos
+do seu cartucho, com o que cada um faz. O ajudante só lê a memória do jogo: nunca muda o que o jogo faz.
 
 Cada mudança é salva no `tg3000.ini` na hora (o menu reescreve o arquivo inteiro, então
 comentários que você escreveu à mão não ficam). Com `--debug-report`, cada mudança também fica

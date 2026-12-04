@@ -3210,7 +3210,7 @@ drawn from frame 253 to 2806.
   than $60) the car is pushed aside and keeps it; the car run into keeps it.
 - **Bit 3 (40000): lost** in `track_object_hit` ($83:FD8A): a solid object beside the track.
 - **Bit 4 (20000): lost** in the race step at $83:F05B when off the road's width (`$1F28`).
-- **Star codes (75000 per system):** `password_code_track` sets `$0444` and D+$52; the options set
+- **Star codes (75000 per race skipped, not per system: corrected below):** `password_code_track` sets `$0444` and D+$52; the options set
   `$03DC` bit 12; `championship` → `track_snap` calls `money_skip_bonus` ($8A:C355: ADC #$5000,
   ADC #$0007, decimal, both players) for each entry of the difficulty's list below `$0444`. Checked
   in the port: KRAZ on normal (31 entries below 42) gave 2,325,000 credits.
@@ -3250,3 +3250,63 @@ the commit).
 **Open (2026-12-03):** `game_tester_vs_race` crashed once (SegFault) in a full Windows run with 6
 tests at once; it passed 3 times alone, 16 times as 8 copies at once on Windows, and 96 times as 8
 at once on Linux. Its log was overwritten by the reruns; not reproduced yet.
+
+## The game's codes (QoL: the Codes tab, 2026-12-03)
+
+`port/platform/game_codes.c` reads the password screen's code table from the player's ROM at run
+time (`$8A:CDAB`: a handler's address, the code's letters each XOR `$9A`, a 0; a handler of 0 ends
+it: `password_code_find`); no code's text is in the port. 17 entries in the USA ROM:
+- 12 star names: handlers `LDA #track` then `password_code_track` (tracks 0, 3, 7, ... 42: each
+  system's first track), so the tab names the system by its order among them;
+- `$8A:C004` the ending's credits (`$03DC` bit 15); `$8A:C01D` `$03E2` bit 0 (`top_after_title`
+  skips the "not in the first five" end, `top_after_ticker` its reset); `$8A:C018` `$03E2` bit 1
+  (`top_after_ticker` sets the shop's list 6-9 level bytes `$0398-$039A`, `$039C` and player 2's to
+  1); `$8A:C013` `$03E2` bit 2 (Select in a race: `race_debug_select`); `$8A:BD9D` RELAX (a mosaic,
+  the menu's music).
+The tab only lists them and says what each handler does; the codes are typed on the game's own
+PASSWORD screen. **Correction:** a star code pays 75000 for each entry of the difficulty's track
+list before the star's track (`track_snap`: one `money_skip_bonus` per entry), i.e. per race
+skipped, not per system: KRAZ (`$0444` = 42) on normal skips 31 races (2,325,000). The easy list
+(`$8A:CAC4`) is shorter, so the same code pays less there.
+
+## The settings panel redone: sections and rows (2026-12-04)
+
+The owner found the panel still "super ugly", with text cut and little use. Seen at 512x471,
+768x707 and 1920x1080 (`--menu-capture`, below): the bar's bonuses ran past the window at 2x, the
+tabs were cut ("Contro...", "Abo"), the page showed four rows of Controls, and at 1080p the text
+was small in a mostly empty panel. Redone after the layout of recomp-ui's in-game menu (MIT; the
+library under the owner's other project's menu; ideas only, no code taken):
+- **Sections down the left** (Video, Game, Controls, Bonus, Codes, About: tall rows, the open one
+  marked in yellow), the open section's page beside them; L1/R1 or Ctrl+PgUp/PgDn step through
+  them. A narrow panel (under 30 font heights) shows the sections as a list, then one section
+  with "< Back".
+- **One setting per row:** its name, a line under it (wrapped: the row grows), its value at the
+  right as `< value >`; a click or Enter / A steps it forward, Left / Right either way. Lines to
+  read (bonuses, codes) are the same rows without a value. A name too long for its room ends in
+  "..." with the whole name on hover; nothing is drawn past an edge.
+- **Sizes:** the panel's font is the area's height / 28 (14 to 30 px), its paddings follow it;
+  at most 46 x 31 font sizes, centred. The footer shows as many of the keys as fit and a yellow
+  **Back to game**.
+- **The bar:** its right end (the pause, the bonuses or the keys) is drawn only as wide as the room
+  left after the menus: the bonuses' names, else their letters, else the totals alone; the keys'
+  hint shortened or dropped.
+- **`--menu-capture DIR FRAME W H`** (developers): with a movie, starts the menu in a W x H window
+  (sound off), and from FRAME saves the bar and every section as BMPs in DIR. The tests never use it.
+
+## A crash's last words (2026-12-04)
+
+Two Windows full runs (6 tests at once) each had one test end in a SegFault, a different test each
+time (`game_tester_vs_race`, then `game_ending_runs_to_credits`); neither repeated alone, 12-16
+times under load, nor 96 times on Linux. `port/platform/crash.c` (installed first thing in
+`main`) now prints, on a fault, `FATAL (frame N): crash CODE at program+OFFSET (thread T)`, the
+address read or written, and the program offsets found on the faulting thread's stack (Windows:
+`SetUnhandledExceptionFilter`; Linux: `sigaction` with glibc's `backtrace`). The tests' FAIL
+pattern already matches FATAL, so the next such run leaves the place in its log
+(`addr2line -e tg3000.exe OFFSET` names the line). It changes nothing else.
+- **Found (the same day):** the next full run's fault printed `crash C0000005 at
+  ...\nvwgf2umx.dll+0x80e926` at frame 0: inside NVIDIA's Direct3D driver, while starting, not in
+  the port. With the dummy video driver SDL still created its default (GPU) renderer; six runs
+  starting the driver at once crashed in it now and then. Tests and headless runs
+  (`TG3000_HEADLESS`, the dummy driver) now ask for SDL's `software` renderer: no GPU driver is
+  loaded. Every test reads the game's own picture, which is drawn by the port before SDL, so no
+  hash changes; a player's window still gets SDL's default renderer.

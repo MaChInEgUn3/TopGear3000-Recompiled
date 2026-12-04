@@ -206,7 +206,10 @@ Command-line options:
 A menu bar sits above the game's picture: **VIEW**, **GAME**, **CONTROLS**, **HELP**. The window is
 taller by the bar's height, so the picture is never covered or squeezed by it. **F10** hides and
 shows the bar (also VIEW > Hide menu bar; remembered in `tg3000.ini` as `show_menu`). **F1** opens
-the settings panel, a centred window with tabs (Video, Game, Controls, About) over the dimmed game;
+the settings panel over the dimmed game: its sections down the left (Video, Game, Controls, Bonus,
+Codes, About) and the open one beside them, one setting per row with its value at the right as
+`< value >` (a click, Enter / A, or Left / Right changes it). Its text grows with the window, long
+lines wrap, and a narrow window shows the sections as a list first;
 the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscreen at any time.
 
 * With only the bar shown, the keyboard and the controller play the game as usual; the bar only
@@ -221,8 +224,8 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   pacing, so they are saved and take effect the **next time the game starts**.
 * **Controls:** change the key and the controller button for each SNES button: click it, then
   press the new key or button (Esc cancels; F1, F10 and F12 are kept for the port). Applied at
-  once. A key already in use moves to the button you took it from. The panel's tabs change with
-  L1/R1 on a controller or Ctrl+PgUp/PgDn.
+  once. A key already in use moves to the button you took it from. The panel's sections change
+  with L1/R1 on a controller or Ctrl+PgUp/PgDn.
 * **Bonus:** the secret bonuses (see below); show or hide them on the bar.
 * **About:** version, licence.
 * **Esc:** closes a dropdown or the panel, or ends a pause; with nothing open it quits, as before.
@@ -244,7 +247,9 @@ name for its rule. The rules, read from the game's code (the amounts come from y
 They are paid whatever your place. A fifth entry of the prize table (50,000) is never awarded by
 anything in the game. **Star codes:** a star's name on the password screen takes you straight to
 that star's system, and when the championship starts both players get 75,000 credits for each
-system skipped. The helper only reads the game's memory: it never changes what the game does.
+race skipped (every track before that system on the difficulty's list: 31 for the last star on
+normal, fewer on easy). The in-game menu's **Codes** section lists the game's own secret codes, read
+from your cartridge, with what each does. The helper only reads the game's memory: it never changes what the game does.
 
 Every change is saved to `tg3000.ini` at once (the menu rewrites the whole file, so comments you
 added by hand are not kept). With `--debug-report`, each change is also noted in `inputs.txt`

@@ -43,6 +43,11 @@ bool overlay_game_rect(SDL_FRect* dst);
 bool overlay_open(void);
 /* Whether the player paused the game from the menu (as of the last overlay_sync). */
 bool overlay_paused(void);
+/* Developers (--menu-capture): from game frame `frame`, the bar alone and then each panel tab,
+   one every two frames, saved as BMPs in `dir` (window pixels; never in a player's run). */
+void overlay_capture_start(const char* dir, unsigned long frame);
+/* Once a frame, after overlay_frame and before the present. */
+void overlay_capture_tick(unsigned long frame);
 
 #ifdef __cplusplus
 }

@@ -798,6 +798,7 @@ static void present_frame(bool before_nmi) {
 
     /* The in-game menu over the picture (after the tests' reads of it; never in tests). */
     overlay_frame();
+    overlay_capture_tick(g_frame_count);  /* developers' --menu-capture only */
     SDL_RenderPresent(g_renderer);
 }
 

@@ -14,7 +14,8 @@
        bit 2  lost when this car runs into another one from behind (car_pair_contact);
        bit 3  lost on hitting a track object (track_object_hit);
        bit 4  lost when off the road (the race's step, F05B);
-   - a star-name code pays 75000 to both players for each system skipped, when the championship
+   - a star-name code pays 75000 to both players for each race skipped (each track of the
+     difficulty's list before the star's: KRAZ on normal, 31), when the championship
      starts (track_snap / money_skip_bonus); shown as a fixed rule, it is not a race state.
 
    Values are read from the player's ROM, never written in this code. VS races (4 cars) clear
@@ -56,7 +57,7 @@ bool bonus_helper_read(BonusStatus* s);
 uint32_t bonus_helper_value(int bit);
 /* The place prize for place index p (0 = 1st), in credits. */
 uint32_t bonus_helper_place_prize(uint16_t p);
-/* The star-name code's prize per system skipped, in credits. */
+/* The star-name code's prize per race skipped, in credits. */
 uint32_t bonus_helper_skip_value(void);
 /* Laps still to run (0 once the last one is counted). */
 uint16_t bonus_helper_laps_left(const BonusCar* c);
