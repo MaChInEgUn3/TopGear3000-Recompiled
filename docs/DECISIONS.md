@@ -3790,3 +3790,112 @@ road drawn by a shader (phase 3) is not done.
   renderer, the scanlines filter at k >= 4 against the classic one (seen at 3x only), a player's
   session by hand (input, sound, vsync-paced play) on the GPU renderer, why Direct3D 12's present
   path waits so long in some runs.
+
+## The password vault (QoL, 2026-12-04)
+
+The game has no save: at the end of each system it shows a password. The port keeps each one
+(`port/platform/password_vault.c`), read from the game's memory; it never writes it.
+- **Where the password is, from the decomp** (pinned 7fe5708): `password_show` ($8A:BE2E) opens
+  with `$0008` = `$8934`; its text step (`password_show_text`) sets the menus' NMI (`$0008` =
+  `$FC5F`), packs the progress (`password_pack`: the fields of `$8A:CF61`, which are `$03DC` bits
+  0, 5 and 8-9, the parts `$0393-$039C` and their player-2 copies, 13 bits of the money, `$0444`),
+  writes the letters at `$0D40` (`password_encode`, the 32-letter alphabet at `$8A:BC5F`) and a copy
+  with a space after every fourth letter at `$0D60` (`string_space_fours`), which it prints. No
+  frame passes between these writes.
+- **When it counts:** `$0D40` is also the password entry's typed text and a race's line table
+  (`LINES_B`), so a password is taken only while the port recognises the password display
+  (`menu_screen_active` names it `password_show`, which needs `$0008` = `$FC5F`: after the text
+  step) and only when `$0D60` is `$0D40` spaced, every letter from the alphabet read from the
+  cartridge. Once per display.
+- **Kept with it:** the date and time; where it continues: `$0444` (the top loop's `track_next` has
+  run, so it is the next system's first track) and that track's system (`$84:A240` + track), both
+  named from the cartridge (`port/platform/game_names.c`: `$86:CEA7` and `$86:CEBF`, the race's
+  pre-start names); player 1's money as the display left it (`$038E/$0390`, decimal); the difficulty
+  (`$03DC` bits 8-9: the OPTIONS screen's EASY, MEDIUM, HARD).
+- **The file:** `passwords.txt` next to the program (UTF-8, `fopen_utf8`), one line per password
+  appended (`date | password | where | money | difficulty`), read back at the start. Only a
+  player's session (no `--frames`, no `--movie`) reads or writes it; git-ignored.
+- **The menu:** a Passwords section, newest first; a click (Enter / A) copies the password, as
+  shown, to the clipboard (`SDL_SetClipboardText`). The port does not type it for the player.
+- **Tests:** `--password-trace` prints each password (no date, no file). `game_password_vault_session`
+  (local `shop_2ae0.txt`, a tester's session on the hard level: MERAK's three races, then the
+  password `CSY9 LFR1 ZH19 B6RZ L26` at port frame 33979 for ZOSMAR's HAAHE, the letters on the
+  picture of frame 34060) and `game_password_vault_wram` (the original's memory before the
+  display, as `game_picture_password_show`: `CSY9 LFR1 MH?J B6R1 V16`, MEDIUM, 380,000 credits).
+- **The files checked** (a temporary probe turning the files on in a replay, removed): shop_2ae0
+  to 34000 twice: the first run wrote passwords.txt and records.txt, the second read them back (no
+  lap or race printed as a new best) and appended the password again (a line per display).
+- **Not checked:** typing a kept password back on the PASSWORD screen; the clipboard.
+
+## Track records (QoL, 2026-12-04)
+
+Player 1's best lap and best race per track (`port/platform/track_records.c`), timed by the game's
+own race clock, read only.
+- **The clock** (race_frame.c, `nmi_race_full`; mode 1 and VS the same on `$5A`): `$5A` hundredths
+  and `$5B` seconds in decimal, `$5C` minutes (a plain byte, read alone: its word overlaps player 2's
+  clock at `$5D`). The NMI adds 2, 2, 1 hundredths over three refreshes while the car's `$0244` bit 3
+  is set and the race is not paused (`$0026` bit 4); `race_track_build` clears it; `car_lap_check`
+  clears bit 3 at the finish, so the clock stops on the race's time. The HUD prints it.
+- **The laps:** the game keeps no lap times. The car's `+$35` (`$0235`) is `$FFFF` before the start
+  line and goes up by one at each line (`car_lap_check`); `$1F06` is the race's laps (`$83:9515` by
+  track); `+$44` bit 0 is the finish. A lap's time is the clock when `+$35` reaches n less the clock
+  when it reached n - 1, the first from the start line (`+$35` = 0), taken at the refresh the count
+  changes; the race's time is the stopped clock, so it also holds the run from the grid to the start
+  line (player 1 starts at the back: 3-5 seconds). Measured: shop_lvl5's first race, start line at
+  0:05.14, laps 26.16 + 25.64 + 22.56 + 20.34, race 1:39.84, the HUD's 1'39"84 on the pictures.
+  A count that does not step by one (the track select cheat) stops the timing of that race.
+- **The track:** `$047B` (`top_race_prep`: the race's track). Only championship races (one view or
+  the split screen); not VS (`assets_race_vs`), not the title's demo (`$03DC` bit 13).
+- **Per pacing:** the clock is the game's, scaled by its own step time (`$1E9E`), but the drive is
+  not exactly the same at every pacing ("Experimental: 60 pictures a second": 0.5-1% apart), so the
+  records are kept per pacing: 2 or 3 refreshes a step, 60 pictures a second, the split race plain
+  or smoother. The Records section shows the table of the pacing in effect.
+- **The file:** `records.txt` next to the program, rewritten at each new record (`[track N]`,
+  `lap.<pacing>=M:SS.hh date`, `race.<pacing>=...`); a player's session only; git-ignored.
+- **The menu:** a Records section: this race's laps (a best in yellow) and the best times.
+- **Tests:** `--records-trace` prints the start line, each lap and the finish. `game_track_records_race`
+  (shop_lvl5.txt to 8200, the lines above).
+- **Not done:** player 2's times (the split race's second car is the computer in 1 PLAYER SPLIT);
+  a display on the bar (its right end is the bonuses' in a race).
+
+## Speed units for both players (QoL, 2026-12-04)
+
+The owner's question (player 2 in MPH beside player 1's KPH): the unit is one byte per player,
+`$03A7` and `$03D6` (`$03A7` + the player's `$2F`, D+`$94`), non-zero for KPH. The championship
+menu's SPEED panel writes it (menus.c, `menu_gears_frame`: down 1, up 0); the race reads it for the
+speedometer's scale (`race_hud_digits`, `mode1_hud_digits`: `$4D3B` for KPH against `$3000`) and for
+the KPH badge drawn with the HUD's markers at the race's start (`hud_markers_put`,
+`mode1_hud_markers`). It is not in the password (`$8A:CF61`). VS does not read it. In 1 PLAYER SPLIT
+the second view is player 2's record, whose byte nobody sets, so it stays MPH.
+- `[game] speed_units` (`game`, the default: nothing written; `kph`; `mph`; also `--speed-units`),
+  the Game section's "Speed units". `port/platform/speed_units.c` writes the two bytes (`wr8`: `$03A8`
+  is the place word) only from `overlay_sync`, as the cheats, never in tests or replays; only
+  outside a race (`race_screen_active`: the badge is drawn at the start, the digits every frame, so
+  a change half way would mismatch them) and outside the championship menu (`champ_screen_active`:
+  its SPEED panel shows the player's own choice); again at each sync while chosen (a new game or a
+  reset rewrites them).
+- **Checked** (`--menu-capture`, offscreen driver, silent; pictures: the captures' bar):
+  kph_split.txt with `--speed-units kph`: in the split race both views read KPH, player 2's badge
+  included (the decomp notes that badge as never run on the console; the port draws it with no
+  stop); with `--speed-units mph`: both views MPH although player 1 chose KPH in the championship
+  menu (a sync falls between that menu and the race's markers); shop_lvl5.txt with
+  `--speed-units kph`: the one-view race in KPH with its badge.
+- **Debug report:** the header has `# menu settings: speed_units=...`; a replay (`--movie`) runs no
+  menu, so it shows the game's own units (the race itself is the same: only the HUD's digits and
+  badge differ).
+
+## Separate volumes (QoL, 2026-12-04)
+
+`[sound] music` and `effects` (0 to 100, default 100) and `mute_unfocused` (default false), the
+Sound section; applied at once.
+- **The mixer** (`port/sound/mixer.c`): each voice is music or an effect, and each kind has its own
+  gain, applied to the voice's output before the mix and the echo's send (so the echo follows the
+  music). The sequencer says which at each step (`mixer_set_voice_effect`, after the step's starts):
+  an effect's voice (`effect_start`), and the race's engine voice (the message's engine byte) as an
+  effect too. At 100% (and in every test) the gain is not applied at all, and no sequencer event is
+  added: the event fingerprints and the WAVs are unchanged.
+- **Mute in the background:** SDL's window focus events (`overlay_event`), applied to the audio
+  device's stream only (`SDL_SetAudioStreamGain`), never to a `--sound-wav` file.
+- **Checked** (a temporary probe, removed): race_win.txt to 8500 into WAVs, RMS over the race
+  (port 7000-8500): all 4004, music off 3041 (engine and effects), effects off 2587 (the music);
+  the menus' clicks stay with the effects.

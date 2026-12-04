@@ -26,6 +26,7 @@
 #include "port.h"
 #include "present_filter.h"
 #include "settings.h"
+#include "speed_units.h"
 #include "tg3000.h"
 
 static FILE* g_rec = NULL;
@@ -101,6 +102,9 @@ bool port_report_start(int argc, char* argv[]) {
             gpu_present_renderer_names[cfg->renderer], gpu_present_in_use(),
             present_filter_names[cfg->picture_filter], cfg->crt_curvature ? "true" : "false",
             cfg->internal_scale);
+    /* the menu's own settings that touch the game (a replay has no menu: it shows the game's own
+       units, the race itself unchanged) */
+    fprintf(g_rec, "# menu settings: speed_units=%s\n", speed_units_names[cfg->speed_units]);
     fprintf(g_rec, "# replay options: --race-refreshes %d%s%s\n", cfg->race_refreshes,
             cfg->split_smooth ? " --split-smooth" : "", cfg->race_60 ? " --race-60" : "");
     fflush(g_rec);
