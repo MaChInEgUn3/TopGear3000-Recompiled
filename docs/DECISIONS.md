@@ -3686,3 +3686,31 @@ build asks for it) would stop a load: the restored return addresses are not the 
   same prize table at `$84:A2DB`, start value `$001C`, the four writers byte-identical; no release's
   text says how a bonus is earned (the results lines are "SECRET BONUS A-E"). Recorded in the
   decomp's docs/DECISIONS.md (jp-1).
+
+## The Japanese and European releases, experimental (2026-12-04)
+
+**Decided:** the port accepts the three cartridges (USA, Japan, Europe) with one binary, through
+the decomp's run-time map (jp-2..jp-4/eu-1, pin a974313: `src/release.c`, `map/jp_map.txt`,
+`map/eu_map.txt`). Details and the list of what is off: docs/releases-jp-eu.md.
+- **Loading** (`port/rom.c`, `port/rom_release.c`): the release by SHA-1; a 512-byte copier header
+  dropped (size % 1024 == 512); the map built into the program at configure time (the decomp's
+  text, so a packaged build needs no `extern/`), read strictly (order, overlap, bounds, the exact
+  kind word), its `# fnv1a` checked against the ROM, the header's region byte as a cross-check;
+  then `g_rom_pieces` / `g_release` set. The USA ROM sets nothing: every map function is the
+  identity, so the USA game cannot change (the whole suite, 205 tests, before and after).
+- **One rule for the port's own ROM reads: mirror the decomp's routine that reads the same
+  place.** A place the code names goes through `tg3000_rom(BASE)` and is then indexed; a pointer
+  out of ROM or work RAM is used raw; a code word read back is compared through `code_us`. Where
+  the decomp still uses a USA address (the same place in both maps), the port does too, so a
+  helper never shows another number than the game uses.
+- **Sources the decomp hands the platform** are the release's places; the catalogues stay keyed by
+  USA places and match the key whose `tg3000_rom()` the source is, then a raw key, never the
+  reverse map (`tg3000_rom_us` cannot undo the map's "nearest range below" guesses, and on JP the
+  intro's `$8D:8000` lands on `$9E:8000`, the USA's armor list: a raw-first match would be wrong).
+- **Where a source is not the USA's bytes**: read the release's own if the decomp does (blocks),
+  else turn the feature off for that release and say so once on stderr (the Codes tab on JP, the
+  skip bonus if its `ADC #` is gone, the intro band value on JP: the USA's `$FFFF`). USA-measured
+  facts at start stop the port only on the USA ROM; on JP/EU they are noted and the port goes on
+  where that stays memory-safe (the shop is then not drawn natively).
+- **Experimental**, by the owner's word: neither cartridge was run here; the four release tests
+  run where `input/TG3000_JP.sfc` / `input/TG3000_EU.sfc` exist and are skipped otherwise.

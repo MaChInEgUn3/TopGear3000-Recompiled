@@ -16,8 +16,15 @@ Top Gear 3000: Recompiled is an early-stage native PC port (Linux and Windows x8
 ### **This repository and its releases do not contain game assets. The original game is required to run this project.**
 
 You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
-* Exact size: `1,048,576` bytes (no copier header)
+* Exact size: `1,048,576` bytes (a 512-byte copier header in front is accepted and dropped)
 * SHA-1: `058aadf1ee719cb9e0c7333e665797f990a6381d`
+* **JP/EU: experimental.** The Japanese (header title `PLANETS CHAMP TG3000`, SHA-1
+  `3e7f10e13065424a28c93871b4a1e458817d754c`) and European (header title `TOP GEAR 3000`, SHA-1
+  `777d8732023a300a2c566f2d48bc354e0aa1da7e`, without its copier header) cartridges are accepted
+  too, through the decomp's maps of those ROMs. The screens those releases changed (the Japanese
+  menus' text, the European title card, and others) still run the USA's logic, and a few helpers
+  are off there: see [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Not yet tested on either
+  cartridge.
 * Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line. Or just
   start the game: when it finds no cartridge it asks for the file once (an open-file window),
   checks it, and remembers it in `tg3000.ini` (`[game] rom`).

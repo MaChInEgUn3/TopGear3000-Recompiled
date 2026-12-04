@@ -39,6 +39,7 @@ typedef struct {
     uint16_t obj_used_word;     /* expected non-zero used word at $0500+x */
     bool obj_require_small;     /* true = 8x8 (bit 15 of $0500+x set), false = 16x16 (bit 15 clear) */
     bool obj_flips_allowed;     /* whether object h/v flips are allowed */
+    bool europe_only;           /* matched only on the European release (docs/releases-jp-eu.md) */
 } menu_screen_desc;
 
 /* Per-screen table of measured game facts (docs/DECISIONS.md, "The title card drawn natively",
@@ -77,6 +78,31 @@ static const menu_screen_desc menu_screen_table[] = {
         .obj_used_word = 0x0001u,
         .obj_require_small = false,
         .obj_flips_allowed = false,
+    },
+    {
+        /* The European title card (decomp eu-1, title_card_show): the same screen without the
+           card's graphic ($87:F5BC) and its sprites, its own lines of text. Not measured on the
+           European cartridge (experimental: docs/releases-jp-eu.md); the USA entry's facts. */
+        .name = "title_card",
+        .roles = {
+            [ROLE_BG_DRAWINGS] = ASSET_MENU_BG_DRAWINGS,
+            [ROLE_BG_ARRANGEMENT] = ASSET_MENU_BG_ARRANGEMENT,
+            [ROLE_TEXT_DRAWINGS_128] = ASSET_TITLE_TEXT_DRAWINGS,
+            [ROLE_TEXT_DRAWINGS_256] = -1,
+            [ROLE_OBJ_DRAWINGS] = -1,
+            [ROLE_OBJ_DRAWINGS_HI] = -1,
+        },
+        .bg_shift_x = 4,
+        .bg_shift_y = 64,
+        .text_first_tile = 128u,
+        .text_tile_count = 39u,
+        .text_blank_entry = 0x003Du,
+        .text_pal_mask = (uint8_t)((1u << 6) | (1u << 7)),
+        .text_require_in_front = true,
+        .text_flips_allowed = false,
+        .text_per_line_effects = false,
+        .has_objects = false,
+        .europe_only = true,
     },
     {
         .name = "password_show",
@@ -737,10 +763,13 @@ int menu_screen_active(void) {
     /* All menu screens (title_card, password_show, options, password_entry, vs)
        run with NMI target $FC5F at $0008; other screens (championship $B97B,
        race start $E175/$D784/$E28C) do not clear the menu asset roles. */
-    if (rd16(0x0008u) != 0xFC5Fu) {
+    if (port_nmi_hook() != 0xFC5Fu) {
         return -1;
     }
     for (size_t i = 0; i < MENU_SCREEN_COUNT; ++i) {
+        if (menu_screen_table[i].europe_only && g_release != TG3000_EUROPE) {
+            continue;
+        }
         bool match = true;
         for (int r = 0; r < ROLE_COUNT; ++r) {
             if (asset_current((asset_role)r) != menu_screen_table[i].roles[r]) {

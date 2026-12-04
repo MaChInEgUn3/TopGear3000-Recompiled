@@ -20,7 +20,11 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
 - A smoother split race, and an experimental 60-pictures-a-second race mode.
 - The secret bonuses shown in a race, with their rules; the game's own secret codes listed.
 - Cheats: the game's own track select and never failing to qualify, and money.
-- The cartridge file asked for once at the first start and remembered.
+- The cartridge file asked for once at the first start and remembered; a 512-byte copier header
+  is accepted.
+- **Experimental:** the Japanese and European cartridges, through the decomp's maps of those ROMs
+  (docs/releases-jp-eu.md). Not yet tested on either; some of their screens still follow the USA
+  version's pictures, and a few helpers are off there.
 
 **Known limits**
 - Secret bonus B (50,000) is never awarded: the original game has no code that gives it.
