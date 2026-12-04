@@ -4,10 +4,25 @@
 
 #include "game_names.h"
 
+#include "rom_release.h"
 #include "tg3000.h"
+
+/* The two name tables where the decomp's HUD reads them (hud.c: tg3000_rom($86:CEA7) and
+   tg3000_rom($86:CEBF), then indexed); the strings they point to are the release's own. On a
+   release whose tables are not the USA's bytes (Japan: its own text) the names are off, said
+   once (docs/releases-jp-eu.md); Europe's are the USA's. */
+static bool names_ok(void) {
+    static const char what[] = "the track and system names";
+    return rom_release_same_or_off(0x86CEA7u, 2u * GAME_SYSTEMS, what)
+        && rom_release_same_or_off(0x86CEBFu, 2u * GAME_TRACKS, what);
+}
 
 static void rom_string(uint32_t pointer_at, char* buf, size_t n) {
     if (n == 0) {
+        return;
+    }
+    if (!names_ok()) {
+        buf[0] = '\0';
         return;
     }
     const uint32_t str = 0x860000u | bus_rd16(pointer_at);
@@ -26,7 +41,7 @@ int game_track_system(unsigned track) {
     if (track >= GAME_TRACKS) {
         return -1;
     }
-    const unsigned s = bus_rd8(0x84A240u + track);
+    const unsigned s = bus_rd8(0x84A240u + track);  /* (as race.c and boot.c: the same place in all three) */
     return s < GAME_SYSTEMS ? (int)s : -1;
 }
 
@@ -37,7 +52,7 @@ void game_track_name(unsigned track, char* buf, size_t n) {
         }
         return;
     }
-    rom_string(0x86CEBFu + 2u * track, buf, n);
+    rom_string(tg3000_rom(0x86CEBFu) + 2u * track, buf, n);
 }
 
 void game_system_name(unsigned system, char* buf, size_t n) {
@@ -47,7 +62,7 @@ void game_system_name(unsigned system, char* buf, size_t n) {
         }
         return;
     }
-    rom_string(0x86CEA7u + 2u * system, buf, n);
+    rom_string(tg3000_rom(0x86CEA7u) + 2u * system, buf, n);
 }
 
 const char* game_difficulty_name(unsigned difficulty) {

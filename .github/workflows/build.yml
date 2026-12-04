@@ -17,8 +17,8 @@ jobs:
 
       - name: Check no game data in git
         run: |
-          # the README's screenshots (docs/img/screens/) are the one allowed exception
-          if git ls-files | grep -v '^docs/img/screens/' | grep -iE '\.(sfc|smc|rom|bin|spc|png|jpg|jpeg|bmp|wav|ogg)$'; then
+          # allowed: the README's screenshots (docs/img/screens/) and the port's own icon art (port/res/)
+          if git ls-files | grep -v '^docs/img/screens/' | grep -v '^port/res/' | grep -iE '\.(sfc|smc|rom|bin|spc|png|jpg|jpeg|bmp|wav|ogg)$'; then
             echo "ERROR: game data or binary asset found in git!"
             exit 1
           fi

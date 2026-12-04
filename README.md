@@ -16,8 +16,17 @@ Top Gear 3000: Recompiled is an early-stage native PC port (Linux and Windows x8
 ### **This repository and its releases do not contain game assets. The original game is required to run this project.**
 
 You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
-* Exact size: `1,048,576` bytes (no copier header)
+* Exact size: `1,048,576` bytes (a 512-byte copier header in front is accepted and dropped)
 * SHA-1: `058aadf1ee719cb9e0c7333e665797f990a6381d`
+* **JP/EU: experimental.** The Japanese (header title `PLANETS CHAMP TG3000`, SHA-1
+  `3e7f10e13065424a28c93871b4a1e458817d754c`) and European (header title `TOP GEAR 3000`, SHA-1
+  `777d8732023a300a2c566f2d48bc354e0aa1da7e`, without its copier header) cartridges are accepted
+  too, through the decomp's maps of those ROMs and its first per-release code. Some screens those
+  releases changed are still drawn as the USA version's (the Japanese text screens and menus,
+  among others), and a few helpers are off there: see
+  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). First runs on both cartridges (2026-12-04): the
+  Japanese one does not open yet (it stops on its first menu screen); the European one plays the
+  intro, the title and the demos, then stops in the first race.
 * Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line. Or just
   start the game: when it finds no cartridge it asks for the file once (an open-file window),
   checks it, and remembers it in `tg3000.ini` (`[game] rom`).
@@ -63,8 +72,9 @@ Drawn natively, and checked pixel for pixel against the original:
 
 Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
 
-No save files, mods or widescreen exist yet; quick save states inside one session do (F5 / F9, see
-[Quick save states](#quick-save-states-f5--f9)). Settings and key mapping: see [Settings](#settings).
+No save files or widescreen exist yet; quick save states inside one session do (F5 / F9, ten
+slots, see [Quick save states](#quick-save-states-f5--f9)), and one optional mod (off by default:
+[Bonus B](#secret-bonuses)). Settings and key mapping: see [Settings](#settings).
 
 | Step | Milestone | State |
 |---|---|---|
@@ -134,6 +144,7 @@ window_scale=3
 fullscreen=false
 show_menu=true
 bonus_helper=true
+bonus_b_mod=false
 picture_filter=sharp
 crt_curvature=false
 renderer=auto
@@ -179,6 +190,8 @@ select=back
   window 256x224 times that (1 to 8), `fullscreen` is `true` or `false`, `show_menu` shows the
   in-game menu's bar above the picture (`true` or `false`),
   `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`),
+  `bonus_b_mod` turns on a **mod, not in the original game** (`false` by default; see
+  [Secret bonuses](#secret-bonuses)),
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
   `crt_curvature` (`true` or `false`) bends the CRT filter's glass like a tube (GPU renderer).
@@ -245,22 +258,26 @@ Command-line options:
 
 ## In-game menu
 
-A menu bar sits above the game's picture: **VIEW**, **GAME**, **CONTROLS**, **HELP**. The window is
-taller by the bar's height, so the picture is never covered or squeezed by it. **F10** hides and
-shows the bar (also VIEW > Hide menu bar; remembered in `tg3000.ini` as `show_menu`). **F1** opens
-the settings panel over the dimmed game: its sections down the left (Video, Game, Sound, Controls,
-Bonus, Records, Passwords, Codes, Cheats, About) and the open one beside them, one setting per row with its value at the right as
-`< value >` (a click, Enter / A, or Left / Right changes it). Its text grows with the window, long
-lines wrap, and a narrow window shows the sections as a list first;
-the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscreen at any time.
+A menu bar sits above the game's picture: **View**, **Game**, **Controls**, **Help**. The window is
+taller by the bar's height, so the picture is never covered or squeezed by it. It looks like the
+menu of the owner's Yu-Gi-Oh! Forbidden Memories port: a flat dark bar, the open menu in blue,
+square dropdowns with check boxes, radio buttons, shortcuts in grey and sub-menus beside them, the
+row under the cursor in blue. **F10** hides and shows the bar (also View > Hide menu bar;
+remembered in `tg3000.ini` as `show_menu`). **F1** opens the settings panel, a framed box over the
+dimmed game: its sections down the left (Video, Game, Sound, Controls, Save states, Bonus, Records, Passwords,
+Codes, Cheats, About) and the open one beside them, one setting per row with its value at the
+right (a check box for on / off, else the value between two small arrows; a click, Enter / A, or
+Left / Right changes it). Its text grows with the window, long lines wrap, a long section scrolls,
+and a narrow window shows the sections as a list first; the dropdowns' "... settings" items open
+it too. **Alt+Enter** switches fullscreen at any time.
 
 * With only the bar shown, the keyboard and the controller play the game as usual; the bar only
   takes the mouse. While a dropdown or the panel is open (or the game is paused), the keyboard and
   the controller work the menu and the game sees no buttons. Keys still held when the menu lets go
   stay ignored by the game until you release them.
-* The game keeps running behind the menu unless you pick **GAME > Pause game** (the bar then shows
+* The game keeps running behind the menu unless you pick **Game > Pause game** (the bar then shows
   PAUSED and a Resume button; Esc resumes too).
-* **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also VIEW >
+* **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also View >
   Picture filter) and the CRT's curvature; applied at once. Scanlines and CRT look best at 3x or
   more. The renderer (Auto, GPU, Classic; the row also says which one draws now) applies at the
   next start.
@@ -272,17 +289,20 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
 * **Sound:** the music's and the effects' volume (0-100%), and mute while the window is not in
   front; applied at once.
 * **Controls:** change the key and the controller button for each SNES button: click it, then
-  press the new key or button (Esc cancels; F1, F5, F9, F10 and F12 are kept for the port). Applied at
+  press the new key or button (Esc cancels; F1, F5, F6, F7, F9, F10 and F12 are kept for the port). Applied at
   once. A key already in use moves to the button you took it from. The panel's sections change
   with L1/R1 on a controller or Ctrl+PgUp/PgDn.
-* **Bonus:** the secret bonuses (see below); show or hide them on the bar.
+* **Save states:** the ten slots (empty, or the screen and the game time when saved), the current
+  slot, Save and Load (see below).
+* **Bonus:** the secret bonuses (see below); show or hide them on the bar; the Bonus B mod.
 * **Records:** player 1's best lap and best race on each track, timed by the game's own race clock
   (this race's laps too); kept in `records.txt` next to the program, one table per race pacing.
 * **Passwords:** every password the game shows (at the end of each system), newest first, with the
   date, where it continues, the money and the difficulty; click one to copy it. Kept in
   `passwords.txt` next to the program, so a password is never lost. On the game's PASSWORD screen,
   **Type in** enters one for you (and **Ctrl+V** the clipboard's): the port presses the controller's
-  buttons over the letters, so the game checks it exactly as if you typed it; any key stops it.
+  buttons over the letters, so the game checks it exactly as if you typed it; any key stops it
+  (USA and European cartridges).
 * **Cheats:** the game's own track select (Select in a race) and never failing to qualify, the
   switches its secret codes set, and money; for the session only, and noted in a debug report.
 * **About:** version, licence.
@@ -290,17 +310,21 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
 
 ### Quick save states (F5 / F9)
 
-**F5** saves the game as it is at that moment, **F9** goes back to it (one slot). What is saved is
-the port's own program as it runs: the game's memory, the port's screens and sound player, and where
-the game's C code is in its own calls, copied between two frames. Nothing is emulated
-(docs/DECISIONS.md, "Save states (in-session)"). For now:
+**F5** saves the game as it is at that moment to the current slot, **F9** goes back to it;
+**F6** / **F7** choose the previous / next of ten slots. What is saved is the port's own program as
+it runs: the game's memory, the port's screens and sound player, and where the game's C code is in
+its own calls, copied between two frames. Nothing is emulated (docs/DECISIONS.md, "Save states
+(in-session)" and "Save states, phase 1.5"). Every screen can be saved, the championship, the shop
+and the ticker included. For now:
 
-* the state lives in memory only: it is gone when the game quits (no save file yet);
-* no save on the championship, shop and ticker screens (the game runs two tasks there); F9 works there;
-* the window's title says "state saved (F5)" or "state loaded (F9)" for two seconds (not seen in
-  fullscreen); with `--debug-report` each one is a line in `inputs.txt` (a session with loads
-  cannot be replayed);
-* F5 and F9 are not reserved in the Controls panel yet: do not give them to a game button.
+* the states live in memory only (about 3.7 MB each): they are gone when the game quits (no save
+  file yet);
+* a notice on the picture says what happened ("Saved to slot 3", "Loaded slot 3", "Nothing in slot
+  3", "Slot 4: Race, 0:12:34"), also in fullscreen with the bar hidden; the menu's **Save states**
+  section lists the slots with the screen and the game time when each was saved, and saves or loads;
+* with `--debug-report` each save and load is a line in `inputs.txt` (a session with loads cannot
+  be replayed);
+* loaded while the game is paused from the menu, the picture changes when the game resumes.
 
 ### Secret bonuses
 
@@ -316,8 +340,15 @@ name for its rule. The rules, read from the game's code (the amounts come from y
 | OBJECTS | 40,000 | Never hit an object beside the track |
 | ROAD | 20,000 | Never leave the road |
 
-They are paid whatever your place. A fifth entry of the prize table (50,000) is never awarded by
-anything in the game. **Star codes:** a star's name on the password screen takes you straight to
+They are paid whatever your place. A fifth entry of the prize table (50,000, bonus B) is never
+awarded by anything in the game.
+
+**Bonus B, a mod (not in the original game; off by default).** `bonus_b_mod=true` in
+`tg3000.ini`, or the Bonus section's "Bonus B for a jump or a warp": the unused bonus B is won like
+the nitro's, by crossing the last lap's line with a **JUMP** or a **WARP** active; the game's own
+prize code then pays its 50,000. The bar shows it as JUMP/WARP (B with two players) only while the
+mod is on. It writes one bit of the game's memory, between two frames; a debug report notes it,
+and a replay of a session that used it will not match. Details: docs/DECISIONS.md, "Bonus B, a mod". **Star codes:** a star's name on the password screen takes you straight to
 that star's system, and when the championship starts both players get 75,000 credits for each
 race skipped (every track before that system on the difficulty's list: 31 for the last star on
 normal, fewer on easy). The in-game menu's **Codes** section lists the game's own secret codes, read

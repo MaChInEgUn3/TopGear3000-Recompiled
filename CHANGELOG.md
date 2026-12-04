@@ -23,9 +23,20 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
 - A password vault: every password the game shows is kept (`passwords.txt`), and on the game's
   PASSWORD screen the port types one in for you (the menu's Type in, or Ctrl+V the clipboard's)
   by pressing the controller's buttons, so the game checks it as if you typed it.
-- The cartridge file asked for once at the first start and remembered.
+- The cartridge file asked for once at the first start and remembered; a 512-byte copier header
+  is accepted.
+- **Experimental:** the Japanese and European cartridges, through the decomp's maps of those ROMs
+  (docs/releases-jp-eu.md). First runs: the Japanese cartridge stops on its first menu screen; the
+  European one plays the intro, title and demos, then stops in the first race. Some of their
+  screens still follow the USA version's pictures, and a few helpers are off there.
+- Quick save states inside one session: ten slots (F5 saves, F9 loads, F6 / F7 choose the slot,
+  or the menu's Save states section), every screen included, with a notice on the picture.
+- An optional mod, off by default and not in the original game: the unused secret bonus B
+  (50,000) paid for crossing the last lap's line with a JUMP or a WARP active.
 
 **Known limits**
-- Secret bonus B (50,000) is never awarded: the original game has no code that gives it.
+- Secret bonus B (50,000) is never awarded by the original game (no code gives it); only the
+  optional mod above pays it.
 - Small picture details still open (a few frames at the race start, a text shade in the intro).
-- No save states yet (the game's own passwords keep your progress).
+- Save states are kept only while the game runs (no save file yet; the game's own passwords
+  keep your progress).

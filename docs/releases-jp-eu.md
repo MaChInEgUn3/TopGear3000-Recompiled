@@ -1,34 +1,150 @@
-# Planning: the Japanese and European releases (not started)
+# The Japanese and European releases (started, experimental)
 
-The decomp (jp-2, from the DSP-4 decomp session, 2026-12-04; static evidence from its USA->JP/EU
-maps, the difftests come later) will run the three releases from one build by a run-time table:
-`tg3000_rom(us)` maps a USA ROM address to the loaded release's, `tg3000_rom16()`, `tg3000_rom_us()`,
-`tg3000_rom_range_same(us, size)` (the USA bytes sit unchanged in the loaded release), the pieces
-`g_rom_pieces` (`{from, to, delta, same}`, NULL = USA), from `map/jp_map.txt` / `map/eu_map.txt`
-(with an FNV-1a check of the other ROM). New decomp file `src/release.c`.
+**Status (2026-12-04, decomp pinned at a974313, jp-4/eu-1):** the port accepts the Japanese and the
+European cartridges and runs them on the decomp's C, through the decomp's maps of those ROMs.
+**First runs on both cartridges (2026-12-04, Windows and Linux, the same result):**
+- Japan stops at frame 1: `menu screen: unexpected MENU_BG_DRAWINGS size` (the release's own
+  block, its size not the USA's; the menu screen's slicing is USA-measured).
+- Europe: `game_release_EU_starts` passes (3000 frames: boot, intro, title, demos);
+  `game_release_EU_race1` stops at frame 7890: `race: BG1 scroll table in a layout not measured`
+  (race1.txt was recorded on the USA cartridge; EU's 3-second boot screen may put its inputs out
+  of step, to be checked first).
 
-**What the port will need** (when the decomp commits jp-2 and the pin is bumped):
-- `port/rom.c`: accept the JP and EU SHA-1s (today USA only).
-- The port's own ROM reads through `tg3000_rom`/`tg3000_rom16`: the secret-bonus helper's tables
-  (`$84:A2DB`, `$84:A2B3`) and the star-code immediates (`$8A:C363`, `$8A:C36F`); the codes table
-  (`$8A:CDAB`, handlers `$8A:BD9D`-`$8A:C01D`); `port/video/assets.c`'s captured ROM sources
-  (check each with `tg3000_rom_range_same`).
-- The port's screens that mirror routines changed in a release (below).
+Everything else below about JP and EU is reasoning from the decomp's maps and code. The USA game
+is unchanged (the whole suite, before and after).
 
-**Changed routines (instructions with no USA counterpart)**
-- JP: champ_menu_ready, intro_screen, menu_bg_gfx_load, menu_password_back, nmi_race_wrapper,
-  password_entry_check, password_entry_found, results_screen, shop_screen_list_setup,
-  text_centred_line, text_screen_init, text_type_step, vs_car_title, vs_graphics_load,
-  wait_one_frame; in pieces: money_skip_bonus, ticker_draw.
-- EU: oam_finish_near, title_card_show, title_card_text; in pieces: menu_bar_draw, money_skip_bonus.
+## How it works
 
-**Same code, a different number**
-- JP: text_type_step (`$80:B5BB/B5D3/B5EF/B606` adc #$4C/#$31C -> #0; `$80:B693` ora #$2800 -> #$2C00;
-  `$80:B7B5` #1 -> #2), menu_controls_sprites (`$80:CDE8`.. five lda #$xxAE -> #$xxBE),
-  ticker_screen_show (`$80:E6FF/E713` ldy #$18D/#$19F -> #$14E/#$160), ticker_draw (`$80:ED10` cpx
-  #$33 -> #$35), text_centred_line (`$82:B1E8` #$27 -> #$28), player_car_frame (`$83:F562`: the boost
-  pad's DSP-4 multiplier #$2000 -> #$3000, 50% stronger), menu_bg_gfx_load (`$8A:B994/B9BF`),
-  text_screen_init (`$8A:C1E0` #$1000 -> #$2000).
-- EU: `$80:C451` adc #$2100 -> #$0B00 (menu_bar_draw), `$8A:C0F6`..`C113` (title card positions).
+- **The cartridge** (`port/rom.c`): 1 MB, or 1 MB behind a 512-byte copier header (size % 1024 ==
+  512: dropped). The release is known by its SHA-1:
+  - USA `058aadf1ee719cb9e0c7333e665797f990a6381d`
+  - Japan `3e7f10e13065424a28c93871b4a1e458817d754c` (header title `PLANETS CHAMP TG3000`)
+  - Europe `777d8732023a300a2c566f2d48bc354e0aa1da7e` (header title `TOP GEAR 3000`; commonly an
+    `.smc` with a copier header)
+
+  Any other file: "Invalid ROM SHA-1 (expected Top Gear 3000: the USA, Japanese or European
+  cartridge)".
+- **The map** (`port/rom_release.c`): the decomp's `map/jp_map.txt` / `map/eu_map.txt` (lines
+  `usStart usEnd otherStart kind`, file offsets; kind `code`, `data` = equal bytes, `anchor` = a
+  place the code names whose bytes changed) are built into the program at configure time
+  (`generated/rom_maps.c`, from the pinned submodule: the decomp's text, no game data). At start
+  the map is read (CRLF or LF; ranges must be in order, not overlap, and lie inside 1 MB), its
+  `# fnv1a` line is checked against the loaded ROM's FNV-1a 32, and the header's region byte
+  (`$7FD9`: `$00` Japan, `$02` Europe) is checked against the SHA-1's release. Then the decomp's
+  `g_rom_pieces` / `g_rom_piece_count` / `g_release` are set (on the USA ROM they stay NULL / 0 /
+  USA: every map function is the identity). A map that fails stops the start with
+  "The decomp's map for this release does not fit the ROM: ..." and the reason. The adapted loader
+  is the decomp's bench `tools/bench/variant.c` (`variant_load`).
+- **The port's own reads follow the decomp's rule** (decomp `src/tg3000.h`): a ROM place the code
+  names goes through `tg3000_rom(BASE)` and is then indexed, a pointer read out of ROM or work RAM
+  is used as it is, and a code address read back (a handler word, an NMI or IRQ hook) goes
+  through `code_us(bank, word)` before it is compared. Each port read mirrors the decomp routine
+  that reads the same place: where the decomp still uses the USA address (it is the same place in
+  both maps, `$84:A2DB`, `$86:AE36`, `$83:8410`, `$8A:9351`, `$81:A892`...), the port does too.
+- **What the decomp hands the platform** (an unpacked block's source, a direct upload's, a colour
+  block's) is the loaded release's place; the port's catalogues (`port/video/assets.c`,
+  `port/video/palette.c`) are keyed by the USA places, so a source is matched to the key whose
+  `tg3000_rom()` it is, else to a key equal to it (a place the decomp still names by its USA
+  address: `$88:8601` in some loads, `$8D:F696`, `$9D:9F2A`), else to nothing
+  (`rom_release_key`). The bytes are always read from the source the game names.
+- **The NMI hook at `$0008`** of the bank-`$80` handler and the pre-race screen's IRQ trampoline
+  `$0005` hold the release's addresses (`tg3000_rom16`); the frame loop and the screens compare
+  `code_us(0x80, ...)` (`port_nmi_hook()`). The race's, VS race's and mode 1's hooks are written as
+  the USA's (the same places in all three ROMs).
+
+## What is off or approximate on JP/EU, and why
+
+Each is written to stderr once (`release Japan: ...`).
+- **The decomp's own per-release code** (jp-3, jp-4/eu-1: `g_release` branches) runs in the game
+  logic, so the port follows it wherever it draws from game memory: the JP text typer and race
+  message font, the JP championship cursor, the password typed on the JP menu screen, the
+  placards and the controls names (+16 px), the ticker's marks, the JP shop list cursor, the JP
+  boost pad (x$3000), the EU title card's text. Upstream measured JP equal in every live sample on
+  race1, explore_pw, explore_shop and vs_race, EU on race1; neither is verified yet.
+  - The port's own screen tables are the USA's measurements. One small change follows the decomp:
+    the European title card has no Kemco card graphic and no sprites (`title_card_show`'s EU
+    branch), so `menu_screen.c` has a European-only "title_card" entry without objects (the USA
+    entry's other facts, not measured on the cartridge).
+  - The European boot screen (`europe_boot_screen`, power-on, before the title card; EU-only
+    places `$81:CB81`, `$85:CE7E`, `$85:D436`, colours `$85:D4E1`) is not drawn natively: its
+    blocks and colours are none the port knows, so it is expected to stay black for its 3 seconds
+    (not observed; its colours are kept and the fact noted once; a colour block the USA ROM has
+    not stops the port only on the USA ROM).
+- **The native screens whose routines the releases changed otherwise mirror the USA's**; where the
+  release's picture differs (the Japanese text screens and menus, the password entry, the shop's
+  lists, the results, the VS title) the picture can be wrong or the port can stop with a
+  message. The routines (decomp jp-1/jp-2):
+  - JP: champ_menu_ready, intro_screen, menu_bg_gfx_load, menu_password_back, nmi_race_wrapper,
+    password_entry_check, password_entry_found, results_screen, shop_screen_list_setup,
+    text_centred_line, text_screen_init, text_type_step, vs_car_title, vs_graphics_load,
+    wait_one_frame; in pieces: money_skip_bonus, ticker_draw.
+  - EU: oam_finish_near, title_card_show, title_card_text; in pieces: menu_bar_draw,
+    money_skip_bonus.
+  - The decomp says where one map cannot answer (jp-2, still so in the map at a974313): a USA
+    place used at two sites that the release splits (JP's shop graphics at `$9E:8000` while the
+    intro keeps `$8E:8000`, the USA's `$8D:8000`; also `$88:FEC3`), and two places that stay wrong
+    (jp-4: `$8A:CC45`, `$88:F87F`, read only by code JP changed). The JP intro's text and shop are
+    approximate there, in the decomp and so in the port.
+- **Blocks whose packed bytes are not the USA's** (the port then holds the release's own block,
+  read where the decomp's load reads it, and recognises the game's upload by those bytes; its
+  USA-measured slicing may not fit): on JP 21 blocks (MENU_BG_DRAWINGS, MENU_BG_ARRANGEMENT,
+  TITLE_OBJ_DRAWINGS, PASSWORD_TEXT_DRAWINGS, MENU_TEXT_A/B, INTRO_TEXT_DRAWINGS / SHOP_BG_TILES_A,
+  CHAMP_CTRL_BG_TILES, CHAMP_GEARS_BG_TILES, RACESTART_SHUTTER, SHOP_BG_TILES_B, SHOP_OBJ_ICONS, SHOP_LIST_PAINT,
+  TICKER_M7_TILES, RACE_HUD_FONT, RACE_HUD_MAP, RACE_TRACK_SET_6, RACE_OBJ_TILES, RACE_HUD_MAP_M1,
+  VS_HUD_MAP, CREDITS_BG1_TILES; measured: each block's packed length on the USA ROM against the
+  map's data ranges). On EU none. Each is noted at start.
+- **Blocks the decomp still loads by their USA address** on every release (a974313: the race's
+  objects `$9D:9F2A`, race.c/mode1.c; the VS screen `$8D:F696`, vs.c; `$88:8601` by
+  results_screen_load, though the password, ticker and ending loads map it): the port unpacks the
+  first two from the same address as the decomp (`asset_place`), so the race's object drawings
+  it holds are what the game sends (a mismatch there stops the port: "an announced objects'
+  drawing not sent as unpacked"); for `$88:8601` it follows the mapped loads.
+- **USA-measured facts at start** (`assets_init`: the 77 race object blocks, the pre-race and title
+  packs' sizes): on the USA ROM a miss still stops the port; on JP/EU it is noted and the port goes
+  on (memory-safe: the buffers are fixed). A screen's own size checks still stop it (JP's menu
+  screen, above). The shop is not drawn natively if its measured picture
+  slices do not fit the release's list blocks.
+- **The Codes tab** (the game's code table `$8A:CDAB`, `port/platform/game_codes.c`): listed only
+  when the whole table (176 bytes on the USA ROM) is the USA's bytes in the release: EU yes; JP no
+  (the JP map has the table's place as an anchor: moved, its bytes changed), so the tab is empty
+  on JP. The handler words are the release's; they are compared as the USA's (`code_us`).
+- **The secret-bonus helper**: the prize tables `$84:A2B3`/`$84:A2DB` are read where the decomp's
+  prize code reads them (the same bytes at the same place in both maps). The skip bonus's two
+  immediates (`money_skip_bonus`, `ADC #` at `$8A:C362`/`$8A:C36E`, in code) are found through the
+  map and read only if they are still `ADC #` (`$69`); else the helper says 0 and notes it. The
+  decomp's `money_skip_bonus` adds the USA's `$5000`/`$0007` on every release, so on a release
+  whose immediates differ the helper shows the cartridge's number, not what the C pays.
+- **The track and system names** (track records, the password vault: `$86:CEA7`/`$86:CEBF`, read
+  where the decomp's HUD reads them): EU the USA's bytes; JP's tables are its own text (anchors in
+  the map), so the names are empty there. The password alphabet (`$8A:BC5F`) is read through the
+  map, as the decomp's password code does (the USA's bytes in both).
+- **The intro's band offset** (`$81:D74C`, the text band's scroll): read through the map where its
+  bytes are the USA's (EU); the JP map has no range there, so the USA ROM's `$FFFF` is used.
+
+## Tests
+
+- `rom_release_units` (`tests/release_test.c`, no ROM needed): FNV-1a vectors, the copier header
+  size, the region byte from a fake header, the map's reading (CRLF, kinds, order, bounds, the
+  checksum line), the two built-in maps (977 and 750 ranges, their checksums), a map refused for
+  another ROM, the decomp's `tg3000_rom` / `tg3000_rom_us` / `tg3000_rom_range_same` / `code_us`
+  over a small map, and the file reading (sizes, a 512-byte header, an unknown ROM; with
+  `input/TG3000.sfc`, the USA ROM behind a header).
+- `game_release_JP_starts`, `game_release_EU_starts` (3000 frames from the start: intro, title,
+  demos) and `game_release_JP_race1`, `game_release_EU_race1` (race1.txt's first race): run when
+  `input/TG3000_JP.sfc` / `input/TG3000_EU.sfc` exist (exit 77, skipped, otherwise; label
+  `release_jp_eu`). They pass when the port says `release: Japan` / `release: Europe` and stops on
+  nothing. First run 2026-12-04: EU_starts passes, the other three stop (above). The suite's
+  green gate is `ctest -LE release_jp_eu`; the label is run apart.
+- `game_release_identity_title_card`, `game_release_identity_ticker_after_race`: the USA ROM with
+  `TG3000_TEST_IDENTITY_MAP=1` (a map of the whole ROM to itself), so every branch the port takes
+  on another release runs while every place stays the USA's; the two pictures must keep the USA
+  tests' hashes.
+
+## Next
+
+- Make the four release tests pass (JP's menu screen first, with JP-specific measurements); then the screens one by one against the
+  decomp's bench on JP/EU (its difftest and movies on those releases come first, decomp side).
+- When the decomp adds per-release code (the JP text, the EU title card), mirror it in the port's
+  screens.
 
 Secret bonus B is never set in any of the three (docs/DECISIONS.md, "The CARS bonus").

@@ -12,6 +12,7 @@
 #include "convert.h"
 #include "palette.h"
 #include "port.h"
+#include "rom_release.h"
 #include "tg3000.h"
 
 /* Intro screen ($80:EE56) measured facts:
@@ -615,7 +616,12 @@ static void draw_intro_stars(uint32_t* fb, const uint32_t pal_rgba[256], int min
 static void draw_intro_bg2_text(uint32_t* fb, const uint32_t pal_rgba[256], bool want_prio) {
     /* Lines 184.. take the band table's own value ($81:D74C), set at line 184 over the frame's
        $0182 (both $FFFF in every measured moment). */
-    int shift = (int)(int16_t)bus_rd16(0x81D74Cu) + 1;
+    /* (another release: read where the decomp's map puts it when its bytes are the USA's; else
+       the USA ROM's $FFFF, noted: the JP map has no range there) */
+    const uint16_t band = rom_release_same_or_off(0x81D74Cu, 2u, "the intro's band offset (the USA's value used)")
+                              ? bus_rd16(tg3000_rom(0x81D74Cu))
+                              : 0xFFFFu;
+    int shift = (int)(int16_t)band + 1;
     for (int y = INTRO_M7_END_LINE; y < SCREEN_HEIGHT; ++y) {
         int my = (y + shift) & 255;
         int row = my >> 3;
@@ -679,7 +685,7 @@ void intro_screen_draw(uint32_t* fb) {
        leaving CGRAM 1..15 at their initial $89:84F2 colours while updating CGRAM 0x60..0x6F. */
     if (phase >= 30u || (phase == 29u && rd16(0x0142u) >= 0x12u)) {
         for (unsigned i = 1u; i < 16u; ++i) {
-            pal_rgba[i] = convert_color(bus_rd16(0x8984F2u + (i - 1u) * 2u));
+            pal_rgba[i] = convert_color(bus_rd16(tg3000_rom(0x8984F2u) + (i - 1u) * 2u));
         }
         for (unsigned i = 0u; i < 16u; ++i) {
             pal_rgba[0x60u + i] = convert_color(rd16(0x0500u + i * 2u));

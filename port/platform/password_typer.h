@@ -20,6 +20,7 @@
      password_entry_check ($8A:B2CE) sets them to 4/4/7 and decodes the text: a valid password
      ($8A:BD25's checksum) is unpacked into $03DC, the money and $0444; else INVALID PASSWORD.
 
+   USA and European cartridges only (the Japanese screen and alphabet are not checked).
    The typer's state is the port's (input), never saved with a state: a load cancels it. */
 
 #ifndef TG3000_PASSWORD_TYPER_H

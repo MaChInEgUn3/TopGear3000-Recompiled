@@ -100,6 +100,9 @@ void port_sound_print_set_summary(void);
 bool video_left_over_157(const uint8_t** bytes);
 /* Two-task split state: whether the split is active, and which task half (0=top, 1=bottom) is running. */
 bool port_split_active(void);
+/* The NMI hook at $0008 of the bank-$80 handler ($80:8807), as the USA's address (the loaded
+   release's, code_us: docs/releases-jp-eu.md). The screens compare it with the USA's hooks. */
+uint16_t port_nmi_hook(void);
 int port_current_task_half(void);
 
 #endif

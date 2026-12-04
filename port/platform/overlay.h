@@ -43,6 +43,9 @@ bool overlay_game_rect(SDL_FRect* dst);
 bool overlay_open(void);
 /* Whether the player paused the game from the menu (as of the last overlay_sync). */
 bool overlay_paused(void);
+/* A short notice on the game's picture for two seconds ("Saved to slot 3"), drawn even with the
+   bar hidden (fullscreen). */
+void overlay_toast(const char* text);
 /* Developers (--menu-capture): from game frame `frame`, the bar alone and then each panel tab,
    one every two frames, saved as BMPs in `dir` (window pixels; never in a player's run). */
 void overlay_capture_start(const char* dir, unsigned long frame);

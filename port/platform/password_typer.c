@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "port.h"
+#include "rom_release.h"
 #include "savestate.h"
 #include "screens.h"
 #include "tg3000.h"
@@ -58,13 +59,25 @@ static int g_test_next = 0;
 static unsigned long g_test_frame[TESTS_MAX];
 static char g_test_text[TESTS_MAX][64];
 
+/* The USA's and Europe's cartridges only: the Japanese password screen and alphabet differ and
+   are not checked; on Europe the alphabet and the grid must be the USA's bytes where the decomp's
+   map puts them (rom_release_same_or_off). */
+static bool release_ok(void) {
+    if (rom_release_current() == TG3000_JAPAN) {
+        rom_release_note_off("typing a password in (the Japanese PASSWORD screen is not checked)");
+        return false;
+    }
+    return rom_release_same_or_off(ALPHABET, 32u, "typing a password in (the password alphabet)")
+           && rom_release_same_or_off(GRID, 48u, "typing a password in (the entry's letter grid)");
+}
+
 bool password_typer_parse(const char* in, char* out, size_t n) {
-    if (in == NULL || n < PASSWORD_TYPER_MAX + 1) {
+    if (in == NULL || n < PASSWORD_TYPER_MAX + 1 || !release_ok()) {
         return false;
     }
     char alphabet[32];
-    for (uint32_t i = 0; i < 32u; ++i) {
-        alphabet[i] = (char)bus_rd8(ALPHABET + i);
+    for (uint32_t i = 0; i < 32u; ++i) {  /* where the decomp's password code reads it */
+        alphabet[i] = (char)bus_rd8(tg3000_rom(ALPHABET) + i);
     }
     size_t len = 0;
     for (const unsigned char* p = (const unsigned char*)in; *p != '\0'; ++p) {
@@ -98,7 +111,7 @@ static int row_of(uint16_t y) {
 static bool grid_find(char c, int* row, int* column) {
     for (int r = 0; r < 4; ++r) {
         for (int k = 0; k < 12; ++k) {
-            const uint8_t g = bus_rd8(GRID + (uint32_t)(12 * r + k));
+            const uint8_t g = bus_rd8(tg3000_rom(GRID) + (uint32_t)(12 * r + k));
             if (g != 0u && (char)g == c) {
                 *row = r;
                 *column = k;
@@ -110,6 +123,9 @@ static bool grid_find(char c, int* row, int* column) {
 }
 
 bool password_typer_screen_ready(void) {
+    if (!release_ok()) {
+        return false;
+    }
     const int which = menu_screen_active();
     if (which < 0 || strcmp(menu_screen_name(which), "password_entry") != 0) {
         return false;
@@ -173,6 +189,10 @@ static void start(const char* text, unsigned long frame) {
 /* A request: the text checked first, then the screen. */
 static void take_request(const char* text, unsigned long frame, void* window) {
     char letters[PASSWORD_TYPER_MAX + 1];
+    if (!release_ok()) {
+        savestate_notify(window, frame, "Typing a password in: USA and European cartridges only");
+        return;
+    }
     if (!password_typer_parse(text, letters, sizeof letters)) {
         savestate_notify(window, frame, "Not a password");
         return;

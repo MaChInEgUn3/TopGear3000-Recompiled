@@ -18,6 +18,7 @@ SECTIONS
     *tg3000.dir/port/platform/sound_sets.c.o*(.data .data.rel .data.rel.local)
     *tg3000.dir/port/platform/video_events.c.o*(.data .data.rel .data.rel.local)
     *tg3000.dir/port/platform/bonus_helper.c.o*(.data .data.rel .data.rel.local)
+    *tg3000.dir/port/platform/bonus_mod.c.o*(.data .data.rel .data.rel.local)
     *tg3000.dir/port/platform/ignored.c.o*(.data .data.rel .data.rel.local)
     __tg3000_state_data_end = .;
   }
@@ -38,6 +39,7 @@ SECTIONS
     *tg3000.dir/port/platform/sound_sets.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/video_events.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/bonus_helper.c.o*(.bss COMMON)
+    *tg3000.dir/port/platform/bonus_mod.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/ignored.c.o*(.bss COMMON)
     __tg3000_state_bss_end = .;
   }
