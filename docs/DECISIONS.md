@@ -3589,7 +3589,10 @@ The game has no save: at the end of each system it shows a password. The port ke
   password `CSY9 LFR1 ZH19 B6RZ L26` at port frame 33979 for ZOSMAR's HAAHE, the letters on the
   picture of frame 34060) and `game_password_vault_wram` (the original's memory before the
   display, as `game_picture_password_show`: `CSY9 LFR1 MH?J B6R1 V16`, MEDIUM, 380,000 credits).
-- **Not checked:** typing a kept password back on the PASSWORD screen.
+- **The files checked** (a temporary probe turning the files on in a replay, removed): shop_2ae0
+  to 34000 twice: the first run wrote passwords.txt and records.txt, the second read them back (no
+  lap or race printed as a new best) and appended the password again (a line per display).
+- **Not checked:** typing a kept password back on the PASSWORD screen; the clipboard.
 
 ## Track records (QoL, 2026-12-04)
 
@@ -3638,9 +3641,15 @@ the second view is player 2's record, whose byte nobody sets, so it stays MPH.
   a change half way would mismatch them) and outside the championship menu (`champ_screen_active`:
   its SPEED panel shows the player's own choice); again at each sync while chosen (a new game or a
   reset rewrites them).
-- **Checked:** kph_split.txt with `--speed-units kph --menu-capture` (offscreen driver, silent): in
-  the split race both views read KPH, player 2's badge included (the decomp notes that badge as never
-  run on the console; the port draws it with no stop). Picture: the capture's bar.
+- **Checked** (`--menu-capture`, offscreen driver, silent; pictures: the captures' bar):
+  kph_split.txt with `--speed-units kph`: in the split race both views read KPH, player 2's badge
+  included (the decomp notes that badge as never run on the console; the port draws it with no
+  stop); with `--speed-units mph`: both views MPH although player 1 chose KPH in the championship
+  menu (a sync falls between that menu and the race's markers); shop_lvl5.txt with
+  `--speed-units kph`: the one-view race in KPH with its badge.
+- **Debug report:** the header has `# menu settings: speed_units=...`; a replay (`--movie`) runs no
+  menu, so it shows the game's own units (the race itself is the same: only the HUD's digits and
+  badge differ).
 
 ## Separate volumes (QoL, 2026-12-04)
 
