@@ -8,6 +8,7 @@
 #include "overlay.h"
 #include "port.h"
 #include "rom.h"
+#include "savestate.h"
 #include "sequencer.h"
 #include "settings.h"
 #include "sha1.h"
@@ -98,6 +99,7 @@ static void print_usage(const char* prog) {
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--state-test SAVE_FRAME LOAD_FRAME] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -229,6 +231,10 @@ int main(int argc, char* argv[]) {
                 print_usage(argv[0]);
                 return 1;
             }
+        } else if (strcmp(argv[i], "--state-test") == 0 && i + 2 < argc) {
+            /* tests: save at one refresh, load at a later one, the replay checked (savestate.h) */
+            const unsigned long save_frame = strtoul(argv[++i], NULL, 10);
+            savestate_set_test(save_frame, strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--hd-check") == 0 && i + 1 < argc) {
             port_set_hd_check(atoi(argv[++i]));  /* tests: the race's internal resolution */
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {

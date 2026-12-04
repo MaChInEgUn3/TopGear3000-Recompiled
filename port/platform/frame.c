@@ -22,6 +22,7 @@
 #include "platform.h"
 #include "port.h"
 #include "present_filter.h"
+#include "savestate.h"
 #include "screens.h"
 #include "settings.h"
 #include "sequencer.h"
@@ -36,13 +37,15 @@ static bool nmi_enabled = true;
 static uint8_t g_sound_last_msg[16];
 static unsigned long g_sound_last_frame = 0;
 
-static SDL_Renderer* g_renderer = NULL;
-static SDL_Texture* g_texture = NULL;
-static bool g_texture_shown = false;  /* the last picture was g_texture (the menu's pause shows it again) */
+/* frame.c is one of the modules a save state keeps (savestate.h); PORT_UNSAVED marks what a load
+   leaves as it is: the SDL handles, the presentation's buffers, the pacing, the settings. */
+static SDL_Renderer* g_renderer PORT_UNSAVED = NULL;
+static SDL_Texture* g_texture PORT_UNSAVED = NULL;
+static bool g_texture_shown PORT_UNSAVED = false;  /* the last picture was g_texture (the menu's pause shows it again) */
 static uint32_t g_fb[SCREEN_WIDTH * SCREEN_HEIGHT];
 static unsigned long g_frame_limit = 0;
 static unsigned long g_frame_count = 0;
-static uint64_t g_next_frame_ns = 0;
+static uint64_t g_next_frame_ns PORT_UNSAVED = 0;
 static jmp_buf g_quit_jmp;
 static unsigned long g_test_press_frame = 0;
 static bool g_test_expect_return = false;
@@ -65,7 +68,7 @@ static const char* g_wram_at_path[WRAM_AT_MAX];
 static int g_wram_at_n = 0;
 static unsigned long g_compare_frame = 0;
 static const char* g_compare_path = NULL;
-static bool g_fast = false;
+static bool g_fast PORT_UNSAVED = false;
 
 static bool g_split_active = false;
 static bool g_task2_running = false;
@@ -252,7 +255,7 @@ static void run_vs_irqs(void);
 
 /* EXPERIMENTAL (--race-60, [game] race_60; off by default): the race one refresh a step
    (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"). */
-static bool g_race_60 = false;
+static bool g_race_60 PORT_UNSAVED = false;
 
 void port_set_race_60(bool on) {
     g_race_60 = on;
@@ -473,6 +476,13 @@ static void poll_events(void) {
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F12 && !event.key.repeat) {
             port_report_mark(g_frame_count);  /* --debug-report: a moment the tester marks */
         }
+        if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
+            /* save states: taken at the next refresh's start (state_point) */
+            if (!event.key.repeat) {
+                savestate_request(event.key.key == SDLK_F5 ? SAVESTATE_SAVE : SAVESTATE_LOAD);
+            }
+            continue;
+        }
         port_input_event(&event);
     }
     overlay_sync();
@@ -486,11 +496,11 @@ static void poll_events(void) {
    resolution"): on a player's window, the one-player race's road is drawn again at k times the
    game's lines and columns (race_screen_draw_hd), k the smaller of the setting and the window's
    whole scale. Every other screen, and every test, shows the 256x224 picture as before. */
-static uint32_t* g_hd;
-static int g_hd_k;
-static SDL_Texture* g_hd_tex;
-static SDL_Texture* g_present_tex;  /* the texture the last picture was drawn from */
-static int g_hd_check;              /* --hd-check K (tests) */
+static uint32_t* g_hd PORT_UNSAVED;
+static int g_hd_k PORT_UNSAVED;
+static SDL_Texture* g_hd_tex PORT_UNSAVED;
+static SDL_Texture* g_present_tex PORT_UNSAVED;  /* the texture the last picture was drawn from */
+static int g_hd_check PORT_UNSAVED;              /* --hd-check K (tests) */
 static unsigned long g_hd_checked;
 
 void port_set_hd_check(int k) {
@@ -947,7 +957,7 @@ static void pace_frame(void) {
    step, every refresh a whole NMI as the game has it (pads, sound message, the HUD), presented
    and paced to 60.0988 Hz. Test only: --race-refresh-replay plays the counts the original took,
    recorded on the decomp's bench (like --movie, a recording, not a model). */
-static int g_race_refreshes = 2;
+static int g_race_refreshes PORT_UNSAVED = 2;
 static uint8_t* g_rr_replay;
 static size_t g_rr_len;
 static size_t g_rr_at = 1;  /* the file's step 1 has no wait to go to (race_wait_refreshes) */
@@ -1033,7 +1043,7 @@ static void refresh(void);
    both pending, and mode1_view_scrolls then wrote only the last view's horizon slots (the top
    view flickered). Here: the race pacing's N refreshes (the first NMI takes this view, the others
    are the HUD's), so a step takes 2N, and the loop's waits find their view already taken. */
-static bool g_split_smooth = false;
+static bool g_split_smooth PORT_UNSAVED = false;
 static unsigned g_split_flags = 0;
 
 void port_set_split_smooth(bool on) {
@@ -1229,8 +1239,42 @@ void platform_wait_vblank(void) {
     }
 }
 
+/* Save states (savestate.h; docs/DECISIONS.md, "Save states (in-session)"): the one save point,
+   the top of a refresh, the game's code waiting for its frame. F5/F9 (poll_events) or
+   --state-test ask; the request is taken here. On the two-task screens (championship, shop) a
+   save is refused (task 2 runs on a second thread, whose stack is not saved); a load there ends
+   task 2 first (a saved state never has it). savestate_save returns a second time when a load
+   jumps back to it: the refresh then goes on from the saved state. */
+static void state_point(void) {
+    const int req = savestate_take_request(g_frame_count);
+    if (req == SAVESTATE_NONE) {
+        return;
+    }
+    SDL_Window* window = SDL_GetRenderWindow(g_renderer);
+    if (req == SAVESTATE_SAVE) {
+        if (g_split_active) {
+            savestate_notify(window, g_frame_count, "no save on this screen (two tasks)");
+            return;
+        }
+        const int r = savestate_save();
+        savestate_notify(window, g_frame_count,
+                         r == 0 ? "state saved (F5)" : r == 1 ? "state loaded (F9)" : "save states are off in this build");
+    } else if (req == SAVESTATE_LOAD) {
+        if (!savestate_have()) {
+            savestate_notify(window, g_frame_count, "no state saved yet");
+            return;
+        }
+        if (g_split_active) {
+            savestate_notify(window, g_frame_count, "loading on a two-task screen: its second task ended");
+            task_cleanup_split();
+        }
+        savestate_load();
+    }
+}
+
 /* One screen refresh: input, the NMI, the picture, a frame of sound, the 60.0988 Hz pacing. */
 static void refresh(void) {
+    state_point();
     /* The in-game menu's pause, if chosen: held here, before this refresh starts. */
     hold_while_paused();
     /* a) Pump SDL events first, so the game's frame code (which reads the pads) sees this
@@ -1273,6 +1317,8 @@ static void refresh(void) {
     /* d) One frame of sound from the mixer, then pace to 60.0988 fps */
     mixer_output_frame();
     pace_frame();
+    savestate_frame_end(SDL_GetRenderWindow(g_renderer), g_frame_count, g_fb, (size_t)SCREEN_WIDTH * SCREEN_HEIGHT,
+                        g_ram, sizeof g_ram, g_sound_last_msg, mixer_frame_hash());
 
     /* e) Frame counter and limit check */
     g_frame_count++;
@@ -1404,6 +1450,8 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
     g_movie_idx = 0;
     g_movie_held = 0;
     g_movie_held2 = 0;
+    /* save states: the game's stack is this frame and the ones below it */
+    savestate_init(__builtin_frame_address(0), g_ram);
 
     if (g_texture == NULL) {
         g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,

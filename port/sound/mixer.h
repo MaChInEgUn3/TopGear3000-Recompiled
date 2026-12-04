@@ -38,5 +38,8 @@ void mixer_set_echo(float delay_s, float feedback, float volume);
 void mixer_open_device(void);
 void mixer_open_wav(const char* path);
 void mixer_output_frame(void);
+/* A fingerprint of the last frame mixer_output_frame rendered (0 before any; none is rendered
+   without a device or a WAV file): the save states' test compares it. */
+uint64_t mixer_frame_hash(void);
 
 #endif

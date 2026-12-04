@@ -6,6 +6,7 @@
 // owner's questions" and "The native sound player (set 1)").
 
 #include "convert_audio.h"
+#include "savestate.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -41,7 +42,8 @@ bool convert_brr_to_pcm(const uint8_t* brr, size_t brr_size, uint16_t loop_offse
 
     size_t num_blocks = brr_size / BRR_BLOCK_BYTES;
     size_t num_samples = num_blocks * BRR_SAMPLES_PER_BLOCK;
-    int16_t* pcm = (int16_t*)malloc(num_samples * sizeof(int16_t));
+    /* the state heap (savestate.h): the sound sets free and allocate their samples while playing */
+    int16_t* pcm = (int16_t*)state_heap_alloc(num_samples * sizeof(int16_t));
     if (pcm == NULL) return false;
 
     int32_t prev1 = 0;

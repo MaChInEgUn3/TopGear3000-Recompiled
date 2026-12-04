@@ -133,6 +133,7 @@ add_executable(tg3000
   port/platform/game_codes.c
   port/video/present_filter.c
   port/platform/frame.c
+  port/platform/savestate.c
   port/platform/report.c
   port/platform/settings.c
   port/platform/overlay.cpp
@@ -169,6 +170,10 @@ set_source_files_properties(port/platform/overlay.cpp PROPERTIES
 )
 target_link_libraries(tg3000 PRIVATE tg3000_logic tg3000_imgui ${TG3000_SDL_TARGET})
 set_target_properties(tg3000 PROPERTIES WIN32_EXECUTABLE OFF)
+# In-session save states (F5/F9): the saved modules' data placed by a linker script
+# (tools/savestate.cmake; docs/DECISIONS.md, "Save states (in-session)").
+include(tools/savestate.cmake)
+tg3000_enable_save_states(tg3000)
 
 if(MINGW)
   target_link_options(tg3000 PRIVATE -static)
@@ -664,6 +669,43 @@ add_test(NAME game_race_60_split_runs
 set_tests_properties(game_race_60_split_runs PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 8199 picture hash f6681cab4bb23486 .*drawn race"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# In-session save states (docs/DECISIONS.md, "Save states (in-session)"): saved at the top of one
+# refresh, loaded at the top of a later one; the refreshes in between must then run again exactly
+# as the first time (each one's picture, game memory, sound message and mixer output; --sound-wav
+# makes the mixer render, its file goes to the build folder). Local movies: in a race
+# (pause_hold.txt); from the first race to the second (shop_lvl5.txt: the race's end, the ticker,
+# the results, the shop, the next race's start: the sound sets, the assets and the decomp's state
+# change in between); a load on the shop's two-task screen (its second task ended first).
+# Skipped without the movies or without save states in the build (tools/savestate.cmake).
+add_test(NAME game_state_test_race
+  COMMAND tg3000 --movie notes/movies/pause_hold.txt --movie-offset 150 --fast --frames 9000
+    --state-test 8500 8800 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_state_test_race PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 8500-8799 "
+)
+add_test(NAME game_state_test_race_to_race
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 11900
+    --state-test 8000 11800 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_to_race.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_state_test_race_to_race PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 8000-11799 "
+)
+add_test(NAME game_state_test_load_in_shop
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 1400
+    --state-test 1150 1300 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_load_in_shop.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_state_test_load_in_shop PROPERTIES
+  PASS_REGULAR_EXPRESSION "its second task ended at frame 1300.*state test: PASS, frames 1150-1299 "
+)
+set_tests_properties(game_state_test_race game_state_test_race_to_race game_state_test_load_in_shop PROPERTIES
+  FAIL_REGULAR_EXPRESSION "state test: FAIL|FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )

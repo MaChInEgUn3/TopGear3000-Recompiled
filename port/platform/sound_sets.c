@@ -14,6 +14,7 @@
 #include "convert_audio.h"
 #include "platform.h"
 #include "port.h"
+#include "savestate.h"
 #include "sequencer.h"
 #include "tg3000.h"
 
@@ -65,7 +66,7 @@ const converted_sample* sound_set_sample(unsigned slot) {
 }
 
 static uint8_t* copy_bus(uint32_t src, uint16_t size) {
-    uint8_t* p = (uint8_t*)malloc(size ? size : 1u);
+    uint8_t* p = (uint8_t*)state_heap_alloc(size ? size : 1u);
     if (p == NULL) port_fatal("sound: out of memory");
     for (uint16_t i = 0; i < size; ++i) p[i] = bus_rd8(src + i);
     return p;
@@ -86,13 +87,13 @@ void sound_upload_block(uint16_t spc_dest, uint32_t src, uint16_t size) {
         // A new set starts with its songs: the player lets go of the previous set, then its
         // samples are forgotten.
         sequencer_new_set();
-        for (int i = 0; i < 32; ++i) { free(g_samples[i].pcm.pcm); memset(&g_samples[i], 0, sizeof g_samples[i]); }
-        free(g_songs);
+        for (int i = 0; i < 32; ++i) { state_heap_free(g_samples[i].pcm.pcm); memset(&g_samples[i], 0, sizeof g_samples[i]); }
+        state_heap_free(g_songs);
         g_songs = copy_bus(src, size);
         g_songs_size = size;
         sequencer_songs_loaded(g_songs, g_songs_size);
     } else if (spc_dest == SOUND_DEST_INSTRUMENTS) {
-        free(g_instruments);
+        state_heap_free(g_instruments);
         g_instruments = copy_bus(src, size);
         g_instruments_size = size;
         sequencer_instruments_loaded(g_instruments, g_instruments_size);
@@ -118,13 +119,13 @@ void sound_upload_sample(uint8_t slot, uint16_t spc_dest, uint32_t src, uint16_t
     uint8_t* brr = copy_bus(src, size);
     converted_sample conv;
     if (!convert_brr_to_pcm(brr, size, loop_offset, &conv)) {
-        free(brr);
+        state_heap_free(brr);
         port_fatal("sound: invalid BRR sample or out of memory");
     }
-    free(brr);
+    state_heap_free(brr);
 
     port_sample* s = &g_samples[slot];
-    free(s->pcm.pcm);
+    state_heap_free(s->pcm.pcm);
     s->pcm = conv;
     s->brr_size = size;
     s->loop_offset = loop_offset;
