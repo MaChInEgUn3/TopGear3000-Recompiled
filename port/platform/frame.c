@@ -12,6 +12,7 @@
 #include "assets.h"
 #include "boot.h"
 #include "bonus_helper.h"
+#include "bonus_mod.h"
 #include "ending.h"
 #include "frame.h"
 #include "misc.h"
@@ -511,6 +512,7 @@ static void poll_events(void) {
         port_input_event(&event);
     }
     overlay_sync();
+    bonus_mod_sync(g_frame_count);  /* bonus B, a mod (off unless asked): the same sync point */
     port_input_set_blocked(overlay_open());  /* the menu open: the game sees no button */
 }
 

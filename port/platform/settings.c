@@ -46,6 +46,7 @@ void settings_defaults(port_settings* s) {
     s->fullscreen = false;
     s->show_menu = true;
     s->bonus_helper = true;
+    s->bonus_b_mod = false;
     s->picture_filter = PICTURE_SHARP;
     s->internal_scale = 1;
     s->rom_path[0] = '\0';
@@ -111,6 +112,9 @@ static bool write_file(const char* path, const port_settings* s) {
             "show_menu=%s\n"
             "; true: in a race, the menu bar shows the secret bonuses still to win\n"
             "bonus_helper=%s\n"
+            "; true: a MOD (not in the original game): the unused secret bonus B (50000) paid\n"
+            "; when the last lap's line is crossed with a JUMP or a WARP active\n"
+            "bonus_b_mod=%s\n"
             "; how the picture is shown with the menu running: sharp (the original), smooth,\n"
             "; scanlines or crt\n"
             "picture_filter=%s\n"
@@ -125,7 +129,8 @@ static bool write_file(const char* path, const port_settings* s) {
             s->split_smooth ? "true" : "false", s->race_refreshes, s->race_60 ? "true" : "false",
             SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
-            s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter], s->internal_scale,
+            s->bonus_helper ? "true" : "false", s->bonus_b_mod ? "true" : "false",
+            present_filter_names[s->picture_filter], s->internal_scale,
             s->rom_path);
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
@@ -216,6 +221,8 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->show_menu);
     } else if (strcmp(key, "bonus_helper") == 0) {
         ok = parse_bool(value, &s->bonus_helper);
+    } else if (strcmp(key, "bonus_b_mod") == 0) {
+        ok = parse_bool(value, &s->bonus_b_mod);
     } else if (strcmp(key, "rom") == 0) {
         SDL_strlcpy(s->rom_path, value, sizeof s->rom_path);
         ok = true;

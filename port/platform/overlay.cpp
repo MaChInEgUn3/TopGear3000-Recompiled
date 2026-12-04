@@ -35,6 +35,7 @@
 
 extern "C" {
 #include "bonus_helper.h"
+#include "bonus_mod.h"
 #include "cheats.h"
 #include "game_codes.h"
 #include "port.h"
@@ -614,11 +615,19 @@ const BonusTag k_tags[] = {
                                 "does not cost it)."},
     {BONUS_NO_OBJECT, "OBJECTS", "O", "Never hit an object beside the track."},
     {BONUS_ON_ROAD, "ROAD", "R", "Never leave the road."},
+    /* bonus B: a MOD, shown only while it is on (bonus_mod.h) */
+    {BONUS_UNUSED, "JUMP/WARP", "B", "Mod (not in the original game): cross the last lap's line with a JUMP or a "
+                                     "WARP active."},
 };
+
+/* Bonus B's tag only while the mod is on. */
+bool tag_shown(const BonusTag& t) {
+    return t.bit != BONUS_UNUSED || bonus_mod_on();
+}
 
 BonusState bonus_state(const BonusCar& c, int bit) {
     const bool set = (c.bits >> bit) & 1;
-    if (bit != BONUS_NITRO) {
+    if (bit != BONUS_NITRO && bit != BONUS_UNUSED) {
         return set ? BS_KEPT : BS_LOST;
     }
     if (set) {
@@ -627,7 +636,8 @@ BonusState bonus_state(const BonusCar& c, int bit) {
     if (c.finished || bonus_helper_laps_left(&c) == 0) {
         return BS_LOST;
     }
-    return c.nitro_timer != 0 && bonus_helper_laps_left(&c) == 1 ? BS_ARMED : BS_PENDING;
+    const bool armed = bit == BONUS_NITRO ? c.nitro_timer != 0 : (c.jump || c.warp);
+    return armed && bonus_helper_laps_left(&c) == 1 ? BS_ARMED : BS_PENDING;
 }
 
 ImVec4 bonus_colour(BonusState st) {
@@ -641,10 +651,14 @@ ImVec4 bonus_colour(BonusState st) {
 
 const char* bonus_state_text(BonusState st, int bit) {
     switch (st) {
-        case BS_KEPT: return bit == BONUS_NITRO ? "won" : "still yours";
+        case BS_KEPT: return bit == BONUS_NITRO || bit == BONUS_UNUSED ? "won" : "still yours";
         case BS_LOST: return "lost for this race";
-        case BS_ARMED: return "nitro burning on the last lap: cross the line now";
-        default: return "not yet: needs a nitro burning at the finish";
+        case BS_ARMED:
+            return bit == BONUS_UNUSED ? "a jump or a warp on the last lap: cross the line now"
+                                       : "nitro burning on the last lap: cross the line now";
+        default:
+            return bit == BONUS_UNUSED ? "not yet: needs a jump or a warp active at the finish"
+                                       : "not yet: needs a nitro burning at the finish";
     }
 }
 
@@ -652,7 +666,7 @@ const char* bonus_state_text(BonusState st, int bit) {
 uint32_t bonus_total(const BonusCar& c) {
     uint32_t v = 0;
     for (const BonusTag& t : k_tags) {
-        if (bonus_state(c, t.bit) == BS_KEPT) {
+        if (tag_shown(t) && bonus_state(c, t.bit) == BS_KEPT) {
             v += bonus_helper_value(t.bit);
         }
     }
@@ -696,6 +710,9 @@ float bonus_line(const BonusCar& c, const char* who, BonusLook look, bool draw) 
     }
     if (look != BONUS_TOTALS) {
         for (const BonusTag& t : k_tags) {
+            if (!tag_shown(t)) {
+                continue;
+            }
             piece(look == BONUS_LETTERS ? t.letter : t.name, bonus_colour(bonus_state(c, t.bit)));
             if (draw) {
                 bonus_tooltip(c, t);
@@ -1128,10 +1145,20 @@ void page_bonus() {
     para("The game pays the place prize, then each of these still held, whatever the place. Read from the "
          "game's code; the amounts come from your cartridge.");
     for (const BonusTag& t : k_tags) {
-        info_row(t.name, k_green, credits(bonus_helper_value(t.bit)), t.rule);
+        if (t.bit != BONUS_UNUSED) {
+            info_row(t.name, k_green, credits(bonus_helper_value(t.bit)), t.rule);
+        }
     }
-    info_row("(unused)", k_text_muted, credits(bonus_helper_value(BONUS_UNUSED)),
-             "In the game's prize table, but nothing in the game ever awards it.");
+    info_row("B (unused)", k_text_muted, credits(bonus_helper_value(BONUS_UNUSED)),
+             "In the game's prize table, but nothing in the game ever awards it (the mod below can).");
+    heading("Mod (not in the original game)");
+    if (setting_row("bmod", "Bonus B for a jump or a warp",
+                    "A MOD, not in the original game: the unused bonus B paid when the last lap's line is crossed "
+                    "with a JUMP or a WARP active (as the nitro's). A replay of a session with it on will not match.",
+                    g.edit.bonus_b_mod ? "On" : "Off")) {
+        g.edit.bonus_b_mod = !g.edit.bonus_b_mod;
+        changed("bonus_b_mod=%s", g.edit.bonus_b_mod ? "true" : "false");
+    }
     char prizes[128];
     snprintf(prizes, sizeof prizes, "1st %s, 2nd %s, 3rd %s", credits(bonus_helper_place_prize(0)),
              credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
@@ -1596,6 +1623,8 @@ extern "C" void overlay_sync(void) {
         now->fullscreen = g.edit.fullscreen;
         now->show_menu = g.edit.show_menu;
         now->bonus_helper = g.edit.bonus_helper;
+        now->bonus_b_mod = g.edit.bonus_b_mod;
+        bonus_mod_set(now->bonus_b_mod);  /* at once: the mod watches from the next refresh */
         now->picture_filter = g.edit.picture_filter;
         now->internal_scale = g.edit.internal_scale;
         g.bar = g.edit.show_menu;

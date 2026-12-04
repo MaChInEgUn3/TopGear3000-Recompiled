@@ -3630,7 +3630,7 @@ frames afterwards), then in the port.
 **Two-task screens (the championship, the shop, the ticker after a race):** task 2 is its own SDL thread (another stack), not
 saved: F5 is refused there ("no save on this screen (two tasks)"); F9 there first ends task 2 (a
 saved state never has one) and loads. To save there later: run task 2 on a stack the port owns,
-saved with the state (a context made once).
+saved with the state (a context made once). (Done in phase 1.5, below: these screens save now.)
 
 **Tests** (`--state-test SAVE LOAD`, test only): save at the top of refresh SAVE, load at the top
 of LOAD; the refreshes SAVE..LOAD-1 then run again with the movie's same buttons and each one's
@@ -3650,7 +3650,8 @@ FATAL "a song uses a command the game's songs never use" at the next sound set. 
 `port/screens` the windows still pass: the screens' state is rebuilt from game memory and the
 NMI's notes every frame there (they stay saved all the same).
 
-**Limits of phase 1:** one slot, in memory, lost on quit; none on the two-task screens; the menu
+**Limits of phase 1** (phase 1.5 below lifts the slot, the two-task screens, the keys and the
+notice): one slot, in memory, lost on quit; none on the two-task screens; the menu
 (overlay.cpp, not changed here) does not reserve F5/F9 in its key capture and has no entry or
 on-screen message for them (the window's title is not seen in fullscreen); a session with loads
 cannot be replayed from its debug report; the audio device keeps the few frames already queued.
@@ -3686,3 +3687,138 @@ build asks for it) would stop a load: the restored return addresses are not the 
   same prize table at `$84:A2DB`, start value `$001C`, the four writers byte-identical; no release's
   text says how a bonus is earned (the results lines are "SECRET BONUS A-E"). Recorded in the
   decomp's docs/DECISIONS.md (jp-1).
+
+## Save states, phase 1.5 (2026-12-04)
+
+Phase 1 (above) gave one slot, refused the two-task screens and spoke only through the window's
+title. Phase 1.5, still in memory and for the session only:
+
+- **Ten slots** (`SAVESTATE_SLOTS`, savestate.c): F5 saves to the current slot, F9 loads it, **F6 /
+  F7** step to the previous / next slot (free keys: no default binding, nothing in input.c or the
+  menu used them; the Controls panel refuses them as it refuses F1, F5, F9, F10, F12). Each slot
+  keeps its label: the screen the last picture showed (frame.c's `screen_label`: Race, Shop,
+  Championship, Ticker, Results, Pre-race, Title, Intro, Credits, Ending, VS race, Menu) and the
+  **game time**, the session's refresh count when it was saved shown as h:mm:ss at the console's
+  60.0988 refreshes a second (the time since the program started, menus included; not the
+  race's clock). The slots, the current slot and the labels are savestate.c's, which a load does
+  not touch. About 3.3 MB a used slot (3,565,472 bytes of globals, the 128 KB task-2 stack
+  included, plus the state heap's 127-203 KB and a few KB of stack).
+- **A notice on the picture** (`overlay_toast`, overlay.cpp): "Saved to slot N", "Loaded slot N",
+  "Nothing in slot N", "Cannot save on this screen (save states are off in this build / out of
+  memory)", "Slot N: Race, 0:12:34" for F6 / F7; at the top of the game's picture for two seconds,
+  then half a second fading, over everything, drawn even with the bar hidden (fullscreen):
+  overlay_frame no longer skips its frame while a notice lives. The window's title, stdout and the
+  debug report's `# menu:` line stay as in phase 1. Never in tests (the menu does not run there).
+- **The menu's Save states section** (between Controls and Bonus): the current slot (Left / Right),
+  "Save to slot N" and "Load slot N" (each with what the slot holds), then the ten slots, each
+  with its label, one click making it the current one. Choices are queued in overlay_frame and
+  handed over in overlay_sync (`savestate_request(what, slot)`), taken at the next save point.
+  With the game paused from the menu, the pause loop (`hold_while_paused`, at the top of the
+  refresh, the game waiting as at the save point) takes a pending request itself; the picture of
+  a state loaded there shows when the game resumes (the paused picture is the texture, which a
+  load does not touch).
+- **The two-task screens save** (the championship, the shop, the ticker): task 2 no longer runs on
+  an SDL thread. It runs on the main thread, on a 128 KB stack that is a frame.c global (so in
+  `.tgbss`, saved and written back with every state), switched with GCC's `__builtin_setjmp` /
+  `__builtin_longjmp` (`port/platform/coroutine.c`): task 1's refresh gives task 2 its turn
+  (`task2_turn`), task 2's `platform_wait_vblank` gives it back (`task2_yield`), the two contexts
+  are frame.c globals too. The first entry onto the new stack is two instructions of inline
+  assembly (x86-64, x86, AArch64; another processor stops the build with a message). On Windows
+  the thread's stack limits in the TEB follow each switch, as a fiber switch does. Every
+  function that switches is `noipa`: proven on a small program first (-O0, -O2, -O3 without frame
+  pointer, -O3 with LTO: 400 switches with deep recursion on the second stack, its stack and
+  context copied and written back mid-way, the same results; the C library's `longjmp` on the
+  main stack afterwards), where -O2 without it hung (GCC's `-fipa-ra` let a caller keep a value
+  in a register that the other context's code changed). Strict one-at-a-time hand-off as before,
+  so nothing the game sees changed (all tests keep their hashes). Ending a split (join, quit, a
+  load) only clears flags: nothing to join or free. The deepest use of the stack measured over
+  shop_lvl5's five two-task screens: 863 bytes; 128 KB leaves room for a fault or port_fatal's
+  message box there; 16 guard words at its bottom are checked after each turn.
+- **A fault on task 2's stack**: Windows' search for a handler cannot walk from that stack back to
+  the thread's start, so the unhandled-exception filter (crash.c's last words) is never called
+  there (seen on the small program); a vectored handler now reports faults whose stack pointer is
+  in the coroutine's stack (`coro_on_own_stack`), and only those. Seen in the port: the test below
+  with the stack left out of the state crashes at the load, and the crash line is printed.
+- **Tests:** the four state tests pass: the three of phase 1 (`game_state_test_load_in_shop` still
+  prints "loading on a two-task screen: its second task ended") and **`game_state_test_save_in_shop`**
+  (shop_lvl5: saved at 1300 on the shop's two-task screen, loaded at 9100 in the race after it;
+  the 7800 refreshes 1300..9099 run again with the same picture, game memory and sound). **The test
+  can fail:** with the stack marked `PORT_UNSAVED` (temporary build), the same run crashes at the
+  load (task 2 resumed on a stack other tasks had written since); a save and load inside the same
+  shop (1300 -> 1500) still passed that way, since a task waiting in the same loop leaves the same
+  frames, which is why the test loads after other two-task screens ran.
+- **Not checked:** the Linux build (`savestate_elf.ld` lists bonus_mod.c like the PE script; the
+  coroutine's x86-64 code is the same, the TEB part is Windows only), a real key press of F5-F9 and
+  a menu click (the menu's capture, `--menu-capture` with a temporary build that saved at three
+  frames, shows the section and the notice), AArch64 and x86 builds.
+
+## Bonus B, a mod (2026-12-04)
+
+**A MOD, not in the original game, off by default.** The prize table's bonus B (bit 1 of each
+human car's bonus word `+$7C`, 50000 credits) is set by no code of the game (above, "The secret
+bonuses"). The owner's design: won like bonus A (the nitro), by crossing the last lap's line with a
+**JUMP** or a **WARP** active. `port/platform/bonus_mod.c`.
+
+**The items' state, from the decomp** (pinned 7fe5708). The item button: `player_controls`
+(race.c) ORs into `$1E9C` the word of `$86:DD59` (pressed) and `$86:DD63` (held) at the chosen
+item (`$0397`/`$03C6`), read from the cartridge: item 0 `$0010` (nitro), 1 `$0020`, 2 `$0040`
+(held too), 3 `$0080`, 4 `$0100`. The shop's lists 6-8 are Jump, Attractor, Warp (assets.c), and
+the car's item counts at `+$4E..` (`$024E`) follow the same order: `+$4E` nitros, `+$50` the
+attractor's charge, `+$51` warps.
+- **JUMP: the car's `+$1A` = 1** (P1 `$021A`, P2 `$02CD`). `player_car_frame` ($83:EAC6): `$1E9C`
+  bit 5 with `+$1A` = 0 sets `+$1A` = 1 and `+$7E` = 0 (sound `$FF1D`); no charge is used (the item
+  is chosen only if carried, `+$4F`). `+$1A` is the car's pose state: at `$83:F423` its first
+  step sets bit 15 and loads the pose from `$86:DCF7` (state 1: `$0700`), each step adds
+  `$86:DD1B` x the step's refreshes (`$0030`) up to `$86:DD03` (`$1700`), then (`$86:DD0F` bit 0
+  clear) back to 0: about 85 race steps in the air. While it is 1 the road's items under the car
+  are not taken (`$83:F4F6`). `+$7E` counts the time since (the landing sounds at `$54` and `$58`)
+  and is not reset after: not the jump's state. Other values: 2/3 bumped by a car (road.c,
+  `track_object_hit`), 4 the warp's end, 5 the warp, 6 a hop on a roadside object
+  (`track_object_bump`); only 1 is the JUMP item's.
+- **WARP: the car's `+$44` bit 5** (`$0020`; P1 `$0244`, P2 `$02F7`). `$1E9C` bit 7 with `+$1A` =
+  0 and a charge (`+$51`) uses one and sets `+$44` bits 5 and 8 (`$0120`), `+$1A` = 5 (the vanishing
+  pose, held at its last frame: `$86:DD0F` bit 0 set), `+$5E` = `$20`, `+$70`/`+$72` = the speed
+  (sound `$FF29`). `car_track_step` ($83:F7F9) flies the car while bit 5 is set (`+$5E` steps, then
+  slowing from `+$70` to `+$72`) and ends it: `+$44` loses `$0120` and gains `$0080`, `+$1A` = 4,
+  sound `$FF2A`. The track's own warp strips (`car_object_stop` $83:FD68: the road item 4) set bit 5
+  alone and fly to the segment in `+$5E`; they count too ("a WARP active"). Once the car has
+  finished (`+$44` bit 0) `car_track_step` no longer moves it.
+
+**How** (`bonus_mod_sync`, called from frame.c's `poll_events` right after `overlay_sync`, the same
+sync point as the cheats, the game waiting between two refreshes; tests have no menu, so the hook is
+beside it, not inside it): in a championship or two-player race (`bonus_helper_read`: not VS, not
+the title's demo), each human car's `+$44` bit 0 is watched; on the refresh it appears (the last lap
+counted by `car_lap_check`, $83:F9D1, which sets it with bit 0 of `+$7C` for the nitro), if the
+jump (`+$1A` = 1) or a warp (`+$44` bit 5) is active now **or was at the refresh before**, bit 1 of
+that car's `+$7C` is set. The refresh before counts because the lap is counted inside a race step
+and this looks once a refresh: a warp that ends in the step that counts the lap is cleared just
+before the count (`car_track_step` ends it, then calls `car_lap_check`), and a jump may end in the
+same step. So the rule is "at the line, give or take one refresh". Then `race_wrapper_tail`
+($82:83BB) copies `+$7C` to `$03AB`/`$03DA` when the race loop ends, and `prize_money_award` pays
+the 50000 with the other bits, whatever the place. No write touches bit 1 between (the game's
+writers of `+$7C`: `|= 1` in car_lap_check, `& ~$10` at $83:F05B, `& ~$08` in track_object_hit, bit
+2 in car_pair_contact). The window, measured (shop_lvl5, `--bonus-trace`): the last
+lap counted at refresh 8096, the race left at 8368 (the copy), paid at 9037: 272 refreshes after
+the refresh that sets the bit, so the mod's write is always in time. (`+$44` bit 0 is also set
+before the start, the car held, `$FFFF` laps: the line is bit 0 with every lap run.)
+- `[game] bonus_b_mod` (default `false`), the Bonus section's row "Bonus B for a jump or a warp" under
+  the heading "Mod (not in the original game)", applied at once; `--bonus-b-mod` for tests. Tests
+  and replays never read tg3000.ini, so it is never on there unless the option asks. The mod's on /
+  off is `PORT_UNSAVED`; its watch (each car's finished flag and jump / warp at the last refresh)
+  is in a saved module (bonus_mod.c in both linker scripts), so a load does not leave it stale.
+- **Shown:** the bonus helper's bar gets a JUMP/WARP tag (B with two players) only while the mod
+  is on: grey not yet, yellow a jump or a warp active on the last lap, green won, red lost at the
+  line; its rule on hover says it is a mod. The Bonus section's "(unused)" row says the mod can
+  pay it. Each award is a `# menu:`-style note in a debug report and a line on stdout ("bonus B
+  mod: player 1 crossed the line with a jump active at frame N"); a replay of such a session will
+  not match (the replay has no mod).
+- **Tests:** `--bonus-trace` now also prints the line of the last lap with the jump and warp state
+  (`bonus: line frame N player P jump J warp W (+$1A .... +$44 ....)`). Every local movie the tests
+  use was run to its test's last frame with it (40 runs of the tests' movies and offsets, two at a
+time; the trace then also printed the start of each race, since fixed): 30 line events, **none
+with a jump or a warp active** (all `jump 0 warp 0`). The movies that buy the JUMP or the WARP
+(shop_buy_jump, shop_leave_jump, shop_buy_warp) end in the shop. So the paying case has no test:
+  `game_bonus_b_mod_no_jump`: shop_lvl5 with `--bonus-b-mod`, its first race's last lap counted
+  with neither (jump 0 warp 0): paid 170000 = predicted, bits `0009`, and no award line.
+- **Not checked:** the paying case in a run (no movie crosses the line with a jump or a warp), the
+  two-player race, the "refresh before" leniency on a real warp's end.

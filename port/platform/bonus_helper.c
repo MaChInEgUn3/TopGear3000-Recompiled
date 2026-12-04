@@ -57,6 +57,8 @@ bool bonus_helper_read(BonusStatus* s) {
         c->nitro_timer = rd16(d + 0x31u);
         c->nitro_left = rd8(d + 0x4Eu);
         c->finished = (rd16(d + 0x44u) & 0x0001) != 0;
+        c->jump = (rd16(d + 0x1Au) & 0x7FFF) == 0x0001;
+        c->warp = (rd16(d + 0x44u) & 0x0020) != 0;
     }
     return true;
 }
@@ -69,7 +71,7 @@ static uint32_t bits_value(uint16_t bits) {
 }
 
 void bonus_helper_trace(unsigned long frame) {
-    static bool was_in_race, have_end[2], started;
+    static bool was_in_race, have_end[2], started, was_finished[2];
     static uint16_t end_bits[2];
     static uint32_t money[2];
     static const uint16_t k_money[2] = {0x038E, 0x03BD};
@@ -83,6 +85,15 @@ void bonus_helper_trace(unsigned long frame) {
             fflush(stdout);
         }
         for (int i = 0; i < 2; i++) {
+            /* the line of the last lap: the JUMP and WARP items' state then (bonus B, a mod) */
+            const bool at_line = s.car[i].finished && bonus_helper_laps_left(&s.car[i]) == 0;
+            if (i < s.players && at_line && (!was_in_race || !was_finished[i])) {
+                printf("bonus: line frame %lu player %d jump %d warp %d (+$1A %04X +$44 %04X)\n", frame, i + 1,
+                       s.car[i].jump ? 1 : 0, s.car[i].warp ? 1 : 0, rd16(k_car[i] + 0x1Au),
+                       rd16(k_car[i] + 0x44u));
+                fflush(stdout);
+            }
+            was_finished[i] = at_line;
             /* the frame each bonus is lost (or won), to see on a picture what took it */
             if (was_in_race && s.car[i].bits != end_bits[i]) {
                 printf("bonus: change frame %lu player %d bits %04X -> %04X\n", frame, i + 1, end_bits[i],

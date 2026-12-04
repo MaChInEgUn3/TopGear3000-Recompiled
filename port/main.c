@@ -4,6 +4,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "mixer.h"
+#include "bonus_mod.h"
 #include "crash.h"
 #include "overlay.h"
 #include "port.h"
@@ -131,7 +132,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--bonus-trace] [--bonus-b-mod] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--state-test SAVE_FRAME LOAD_FRAME] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
@@ -175,6 +176,7 @@ int main(int argc, char* argv[]) {
     unsigned long menu_capture_frame = 0;
     int menu_capture_w = 0, menu_capture_h = 0;
     int internal_scale_opt = 0;  /* --internal-scale K; 0: the settings file's */
+    bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
 
@@ -270,6 +272,8 @@ int main(int argc, char* argv[]) {
             savestate_set_test(save_frame, strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--hd-check") == 0 && i + 1 < argc) {
             port_set_hd_check(atoi(argv[++i]));  /* tests: the race's internal resolution */
+        } else if (strcmp(argv[i], "--bonus-b-mod") == 0) {
+            bonus_b_mod_opt = true;  /* tests: bonus B, a mod (bonus_mod.h); never on in tests otherwise */
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
@@ -424,6 +428,11 @@ int main(int argc, char* argv[]) {
     if (race_refreshes != 0) {
         cfg->race_refreshes = race_refreshes;
     }
+    /* bonus B, a mod: the file's bonus_b_mod (a player's run), or --bonus-b-mod (tests) */
+    if (bonus_b_mod_opt) {
+        cfg->bonus_b_mod = true;
+    }
+    bonus_mod_set(cfg->bonus_b_mod);
     port_set_race_refreshes(cfg->race_refreshes);
     /* the split race's QoL: the file's split_smooth, or --split-smooth over it (the debug report's
        header records the value in effect) */

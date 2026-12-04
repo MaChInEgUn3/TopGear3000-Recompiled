@@ -128,6 +128,7 @@ add_executable(tg3000
   port/platform/video_events.c
   port/platform/input.c
   port/platform/bonus_helper.c
+  port/platform/bonus_mod.c
   port/platform/file_utf8.c
   port/platform/cheats.c
   port/platform/coroutine.c
@@ -591,6 +592,20 @@ add_test(NAME game_bonus_helper_prize
 set_tests_properties(game_bonus_helper_prize PROPERTIES
   PASS_REGULAR_EXPRESSION "bonus: paid frame 9037 player 1 place 1 bits 0009 predicted 170000 paid 170000"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# Bonus B, a mod (docs/DECISIONS.md, "Bonus B, a mod"), on only with --bonus-b-mod in tests: the
+# same race, whose last lap is counted with no jump or warp active (the line's trace says so),
+# pays as before and the mod writes nothing. No local movie crosses the line with a jump or a warp
+# active (all were scanned), so the paying case has no test yet.
+add_test(NAME game_bonus_b_mod_no_jump
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --bonus-trace --bonus-b-mod
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_bonus_b_mod_no_jump PROPERTIES
+  PASS_REGULAR_EXPRESSION "bonus: line frame [0-9]+ player 1 jump 0 warp 0.*bonus: paid frame 9037 player 1 place 1 bits 0009 predicted 170000 paid 170000"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|bonus B mod:"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )

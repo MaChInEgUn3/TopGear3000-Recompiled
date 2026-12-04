@@ -27,12 +27,19 @@
   says (below the bar; the logical presentation when the menu is not running), calls
   `overlay_frame` just before the present, and holds the loop while it is paused; see
   `docs/DECISIONS.md`, "The in-game menu (F10)"),
-  `savestate.c` + `savestate.h` (in-session save states, F5/F9: the game-state modules' globals,
+  `savestate.c` + `savestate.h` (in-session save states, ten slots: F5 saves, F9 loads, F6/F7
+  choose the slot, the menu's Save states section; a notice on the picture, `overlay_toast`; the game-state modules' globals,
   which `savestate_pe.ld` / `savestate_elf.ld` gather in two sections of their own, plus the state
   heap, an arena for the blocks those modules free and allocate while playing, plus the main
   thread's stack from `port_run` down to the save point, the top of `refresh` in frame.c;
   `PORT_UNSAVED` marks the variables of saved modules a load leaves alone; `tools/savestate.cmake`
-  adds the script after checking the linker; docs/DECISIONS.md, "Save states (in-session)"),
+  adds the script after checking the linker; docs/DECISIONS.md, "Save states (in-session)" and
+  "Save states, phase 1.5"), `coroutine.c` + `coroutine.h` (the two-task screens' second task on
+  a 128 KB stack in frame.c's globals, on the main thread, switched with `__builtin_setjmp` /
+  `__builtin_longjmp`: saved with the state; crash.c's vectored handler reports a fault there),
+  `bonus_mod.c` + `bonus_mod.h` (Bonus B, a MOD not in the original game, off by default:
+  `[game] bonus_b_mod` or `--bonus-b-mod`; sets bit 1 of a car's bonus word at the refresh's
+  sync point when the last lap is counted with a jump or a warp active; a saved module),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
@@ -80,7 +87,8 @@ main() -> rom_load() [1048576 bytes + SHA-1] -> g_rom -> SDL window + renderer (
   integer scale) -> port_run(screen): zero g_ram, interrupt_vectors_init(), call the game's
   screen function (blocking) -> ... the game calls platform_wait_vblank() at every frame wait:
     (first, the save point: a save or load asked by F5/F9 or --state-test, savestate.c)
-    0. SDL events (quit/Escape -> longjmp back to port_run; input state; F5/F9 ask a save/load)
+    0. SDL events (quit/Escape -> longjmp back to port_run; input state; F5/F9 ask a save/load,
+       F6/F7 the slot), overlay_sync, bonus_mod_sync (the sync point)
        (the pre-race screen alone is drawn here, before the NMI: its frame code's streamed
        pieces belong to the picture the last NMI started; docs/DECISIONS.md)
     1. the game's frame code (its NMI, in C): JML target at $0000, then nmi_prologue() and the
