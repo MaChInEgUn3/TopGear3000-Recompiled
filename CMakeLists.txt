@@ -609,6 +609,16 @@ set_tests_properties(game_race_hd_check_split_4 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+add_test(NAME game_race_hd_check_vs_4
+  COMMAND tg3000 --movie notes/movies/vs_menu.txt --fast --frames 8000 --hd-check 4
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_hd_check_vs_4 PROPERTIES
+  PASS_REGULAR_EXPRESSION "hd check: 300 race frames at 4x give the picture back"
+  FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 add_test(NAME game_race_hd_check_8
   COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 5300 --hd-check 8
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

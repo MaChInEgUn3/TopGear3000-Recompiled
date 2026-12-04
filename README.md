@@ -165,8 +165,8 @@ select=back
   `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`),
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
-  `internal_scale` (1 to 8, the same as `--internal-scale`) draws the race's road (one player, or the
-  split screen) at that many times the lines and columns, up to the window's own scale: curves, the road's edges and its
+  `internal_scale` (1 to 8, the same as `--internal-scale`) draws every race's road (one player, the
+  split screen, VS) at that many times the lines and columns, up to the window's own scale: curves, the road's edges and its
   stripes come out smooth (1, the original, is the default).
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), in any case.

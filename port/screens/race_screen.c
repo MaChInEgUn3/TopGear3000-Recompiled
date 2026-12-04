@@ -761,6 +761,9 @@ typedef struct {
     bool road;  /* a road row (from the first band on) */
     int view;   /* 0: the one-player race or the split's top, 1: the split's bottom */
     int band;
+    /* the VS race: BG1 left of column 120, BG2 right of 136, each with its own bands */
+    bool big1, big3;
+    int band3;
     race_row r1, r2;
     int wl, wr;
 } race_hd_row;
@@ -771,10 +774,13 @@ static race_view g_hd_views[2];
 static const race_pieces* g_hd_rp;
 static uint32_t g_hd_backs[2];
 static uint8_t g_hd_bright;
+static bool g_hd_vs;
+static bool race_screen_draw_hd_vs(const uint32_t* fb, uint32_t* hd, int k);
 
 /* A new picture: no row is a road row until a view's pass says so. */
 static void race_hd_begin(void) {
     g_hd_valid = false;
+    g_hd_vs = false;
     for (int y = 0; y < SCREEN_HEIGHT; ++y) {
         g_hd_rows[y].road = false;
     }
@@ -1098,8 +1104,11 @@ static void race_hd_lerp(const race_row* a, const race_row* b, bool joined, int 
 }
 
 bool race_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k) {
-    if (!g_hd_valid || k < 2 || assets_race_vs()) {
+    if (!g_hd_valid || k < 2) {
         return false;
+    }
+    if (g_hd_vs) {
+        return race_screen_draw_hd_vs(fb, hd, k);
     }
     /* the same game memory the last picture read: the same bands, per view */
     static race_bands bds[2];
@@ -1540,9 +1549,21 @@ static void race_vs_half(uint32_t* fb, const race_pieces* rp, const race_view* v
             row2 = race_row_scroll(r2, y, big3, "VS BG2");
             race_obj_line(rp, v, y, objs);
         }
+        {
+            race_hd_row* hr = &g_hd_rows[y];
+            hr->road = bg_row && (big1 || big3);
+            hr->view = v->m1_part == 1 ? 1 : 0;
+            hr->r1 = row1;
+            hr->r2 = row2;
+            hr->big1 = big1;
+            hr->big3 = big3;
+            hr->band = big1 ? band1 : -1;
+            hr->band3 = big3 ? band3 : -1;
+        }
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             const int i = y * SCREEN_WIDTH + x;
             const int c3 = race_vs_bg3_pixel(rp, tiles, x, y);
+            g_hd_road[i] = 0u;
             if (c3 > 0) {
                 fb[i] = race_colour((uint8_t)c3, v->has_colour7, v->colour7);
                 g_drawn[i] = 1u;
@@ -1559,12 +1580,15 @@ static void race_vs_half(uint32_t* fb, const race_pieces* rp, const race_view* v
                 ? race_road_layer_pixel(rp, v, &bd1, 0, &row1, big1 ? band1 : -1, x, back, &bp)
                 : race_road_layer_pixel(rp, v, &bd3, 1, &row2, big3 ? band3 : -1, x, back, &bp);
             const race_obj_px* o = &objs[x];
+            bool plain_road = layer == 0 ? big1 : big3;
             if (o->colour != 0u
                 && (o->prio == 3u || (o->prio == 2u && bp < 1) || (o->prio <= 1u && bp < 0))) {
                 bc = race_obj_colour(v, o->colour);
+                plain_road = false;
             }
             fb[i] = bc;
             g_drawn[i] = 1u;
+            g_hd_road[i] = (uint8_t)plain_road;
         }
     }
 }
@@ -1579,6 +1603,7 @@ static void race_vs_half(uint32_t* fb, const race_pieces* rp, const race_view* v
    load set it. Each layer's table as the taking NMI loaded it. The HUD is one BG3 map. */
 static void race_screen_draw_vs(uint32_t* fb) {
     const race_pieces* rp = assets_race();
+    race_hd_begin();
     const uint8_t braw = rd8(0x014Bu);
     if (braw == 0u || (braw & 0x80u) != 0u) {
         screen_apply_brightness(fb, 0u);
@@ -1664,4 +1689,66 @@ static void race_screen_draw_vs(uint32_t* fb) {
         g_drawn[i] = 1u;
     }
     screen_apply_brightness(fb, bright);
+    g_hd_views[0] = top;
+    g_hd_views[1] = bottom;
+    g_hd_backs[0] = back;
+    g_hd_backs[1] = back;
+    g_hd_rp = rp;
+    g_hd_bright = bright;
+    g_hd_vs = true;
+    g_hd_valid = true;
+}
+
+/* The VS race at k: as race_screen_draw_hd, the left half's road from BG1's rows and bands, the
+   right half's from BG2's (race_vs_half); each half joins rows only where both are its road rows. */
+static bool race_screen_draw_hd_vs(const uint32_t* fb, uint32_t* hd, int k) {
+    static race_bands b1[2], b3[2];
+    race_vs_bands_read(&b1[0], &b3[0], &g_hd_views[0]);
+    race_vs_bands_read(&b1[1], &b3[1], &g_hd_views[1]);
+    const int W = SCREEN_WIDTH * k;
+    for (int Y = 0; Y < SCREEN_HEIGHT * k; ++Y) {
+        const int y = Y / k;
+        const int s = Y % k;
+        const race_hd_row* r = &g_hd_rows[y];
+        uint32_t* out = &hd[(size_t)Y * (size_t)W];
+        const uint32_t* src = &fb[y * SCREEN_WIDTH];
+        if (!r->road) {
+            for (int X = 0; X < W; ++X) {
+                out[X] = src[X / k];
+            }
+            continue;
+        }
+        const race_hd_row* n = y + 1 < SCREEN_HEIGHT ? &g_hd_rows[y + 1] : r;
+        const bool same = n != r && n->road && n->view == r->view;
+        int H1, L1, H2, L2;
+        race_hd_lerp(&r->r1, &n->r1, same && r->big1 && n->big1, s, k, &H1, &L1);
+        race_hd_lerp(&r->r2, &n->r2, same && r->big3 && n->big3, s, k, &H2, &L2);
+        const race_view* v = &g_hd_views[r->view];
+        const uint32_t back = g_hd_backs[r->view];
+        const uint8_t* road = &g_hd_road[y * SCREEN_WIDTH];
+        int last_bx = -1;
+        int last_layer = -1;
+        uint32_t last_c = 0;
+        for (int X = 0; X < W; ++X) {
+            const int x = X / k;
+            if (!road[x]) {
+                out[X] = src[x];
+                continue;
+            }
+            const int layer = x < 120 ? 0 : 1;
+            const int bx = (X + (layer ? H2 : H1)) / k;
+            if (bx != last_bx || layer != last_layer) {
+                const race_row row = {0, layer ? L2 : L1, true};
+                int bp = -1;
+                const uint32_t c = layer == 0
+                    ? race_road_layer_pixel(g_hd_rp, v, &b1[r->view], 0, &row, r->band, bx, back, &bp)
+                    : race_road_layer_pixel(g_hd_rp, v, &b3[r->view], 1, &row, r->band3, bx, back, &bp);
+                last_c = race_hd_bright(c, g_hd_bright);
+                last_bx = bx;
+                last_layer = layer;
+            }
+            out[X] = last_c;
+        }
+    }
+    return true;
 }

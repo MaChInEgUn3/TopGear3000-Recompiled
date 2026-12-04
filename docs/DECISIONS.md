@@ -3471,8 +3471,12 @@ larger picture holds the 256x224 one exactly at every (k x, k y).
   the bottom's), whose scrolls, bands and backdrop it takes; rows of different views are never
   joined, and the divider's rows are no road rows. `game_race_hd_check_split_4` (split_hold), and
   two_race.txt to 16000 at 4x: 0 pixels.
-- **Not yet:** the VS race, the Mode 7 screens (title, intro, ticker), the stripes' rows (the band
-  changes stay on the game's rows). The menu: Video > Internal resolution.
+- **The VS race** (four views): per row, BG1's road left of column 120 and BG2's right of 136, each
+  with its own line, bands (`race_vs_bands_read`, per pair) and road start; a half joins rows only
+  where both are its road rows. `game_race_hd_check_vs_4` (vs_menu), and results_6520's VS race at
+  8x: 0 pixels.
+- **Not yet:** the Mode 7 screens (title, intro, ticker; a helper is on them), the stripes' rows
+  (the band changes stay on the game's rows). The menu: Video > Internal resolution.
 
 ## Cheats in the menu, and why no save states (2026-12-04)
 
