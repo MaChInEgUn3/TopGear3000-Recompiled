@@ -130,6 +130,7 @@ add_executable(tg3000
   port/platform/bonus_helper.c
   port/platform/file_utf8.c
   port/platform/cheats.c
+  port/platform/coroutine.c
   port/platform/crash.c
   port/platform/game_codes.c
   port/video/present_filter.c
@@ -755,7 +756,19 @@ add_test(NAME game_state_test_load_in_shop
 set_tests_properties(game_state_test_load_in_shop PROPERTIES
   PASS_REGULAR_EXPRESSION "its second task ended at frame 1300.*state test: PASS, frames 1150-1299 "
 )
-set_tests_properties(game_state_test_race game_state_test_race_to_race game_state_test_load_in_shop PROPERTIES
+# Saved on a two-task screen (the shop at 1300: its second task runs on the port's own stack,
+# saved with the state), loaded at 9100, in the race after it: the stack by then held other
+# tasks' frames (with that stack left out of the state, the same run crashes at the load).
+add_test(NAME game_state_test_save_in_shop
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9200
+    --state-test 1300 9100 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_save_in_shop.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_state_test_save_in_shop PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 1300-9099 "
+)
+set_tests_properties(game_state_test_race game_state_test_race_to_race game_state_test_load_in_shop
+  game_state_test_save_in_shop PROPERTIES
   FAIL_REGULAR_EXPRESSION "state test: FAIL|FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

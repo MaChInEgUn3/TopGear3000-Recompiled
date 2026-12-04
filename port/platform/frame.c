@@ -22,6 +22,7 @@
 #include "platform.h"
 #include "port.h"
 #include "present_filter.h"
+#include "coroutine.h"
 #include "savestate.h"
 #include "screens.h"
 #include "settings.h"
@@ -70,15 +71,23 @@ static unsigned long g_compare_frame = 0;
 static const char* g_compare_path = NULL;
 static bool g_fast PORT_UNSAVED = false;
 
+/* The two-task screens (platform_task_split): task 2 runs on this thread, on a stack the port
+   owns (coroutine.h), its turn inside task 1's refresh. The stack, the two contexts and the flags
+   are frame.c's globals: a save state keeps them (docs/DECISIONS.md, "Save states, phase 1.5").
+   The stack's size: the deepest use measured over shop_lvl5 (five two-task screens: the shop, the
+   championship, the ticker) was 863 bytes; 128 KB leaves room for what a fault or port_fatal's
+   message box may need there. The guard words at its bottom are checked after each turn. */
+#define TASK2_STACK_SIZE ((size_t)128u * 1024u)
+#define TASK2_GUARD_WORDS 16u
+#define TASK2_GUARD 0x5441534B32475244ULL
 static bool g_split_active = false;
 static bool g_task2_running = false;
-static bool g_task2_abort = false;
-static SDL_Thread* g_task2_thread = NULL;
-static SDL_ThreadID g_task1_thread_id = 0;
-static SDL_Semaphore* g_sem_task1 = NULL;
-static SDL_Semaphore* g_sem_task2 = NULL;
+static bool g_task2_started = false;
+static bool g_in_task2 = false;
 static void (*g_task2_fn)(uint16_t) = NULL;
-static jmp_buf g_task2_exit_jmp;
+static coro_ctx g_task1_ctx;
+static coro_ctx g_task2_ctx;
+static _Alignas(64) unsigned char g_task2_stack[TASK2_STACK_SIZE];
 
 typedef struct {
     long step;
@@ -389,36 +398,51 @@ static void run_nmi_dispatch(void) {
     }
 }
 
-static int SDLCALL task2_entry(void* userdata) {
-    (void)userdata;
-    SDL_WaitSemaphore(g_sem_task2);
-    if (!g_task2_abort) {
-        if (setjmp(g_task2_exit_jmp) == 0) {
-            g_task2_fn(0x0200);
-        }
-    }
+/* Task 2's first frame on its own stack: the game's task, then back to task 1 for good. */
+static void task2_main(void) {
+    g_task2_fn(0x0200);
     g_task2_running = false;
-    SDL_SignalSemaphore(g_sem_task1);
-    return 0;
+    g_in_task2 = false;
+    coro_jump(&g_task1_ctx, NULL, 0);
 }
 
+/* Task 1, inside its refresh: task 2 runs until it waits for the next frame (or returns). */
+static void task2_turn(void) {
+    g_in_task2 = true;
+    if (!g_task2_started) {
+        g_task2_started = true;
+        uint64_t* guard = (uint64_t*)(void*)g_task2_stack;
+        for (unsigned i = 0; i < TASK2_GUARD_WORDS; ++i) {
+            guard[i] = TASK2_GUARD;
+        }
+        coro_start(&g_task1_ctx, g_task2_stack, sizeof g_task2_stack, task2_main);
+    } else {
+        coro_switch(&g_task1_ctx, &g_task2_ctx, g_task2_stack, sizeof g_task2_stack);
+    }
+    g_in_task2 = false;
+    const uint64_t* guard = (const uint64_t*)(const void*)g_task2_stack;
+    for (unsigned i = 0; i < TASK2_GUARD_WORDS; ++i) {
+        if (guard[i] != TASK2_GUARD) {
+            port_fatal("the two-task screen's second task ran past the bottom of its stack");
+        }
+    }
+}
+
+/* Task 2 (platform_wait_vblank): back to task 1 until its next refresh gives the turn. */
+static void task2_yield(void) {
+    coro_switch(&g_task2_ctx, &g_task1_ctx, NULL, 0);
+}
+
+/* The split ends (platform_task_join, a quit, a load): task 2, if it still runs, is left where
+   it waits; its stack is the port's own memory, nothing to free. */
 static void task_cleanup_split(void) {
     if (!g_split_active) {
         return;
     }
-    if (g_task2_running) {
-        g_task2_abort = true;
-        SDL_SignalSemaphore(g_sem_task2);
-    }
-    SDL_WaitThread(g_task2_thread, NULL);
-    g_task2_thread = NULL;
-    SDL_DestroySemaphore(g_sem_task1);
-    g_sem_task1 = NULL;
-    SDL_DestroySemaphore(g_sem_task2);
-    g_sem_task2 = NULL;
     g_task2_fn = NULL;
     g_task2_running = false;
-    g_task2_abort = false;
+    g_task2_started = false;
+    g_in_task2 = false;
     g_split_active = false;
 }
 
@@ -429,28 +453,19 @@ void platform_task_split(void (*task)(uint16_t dp)) {
     if (task == NULL) {
         port_fatal("platform_task_split called with NULL task");
     }
-    g_task1_thread_id = SDL_GetCurrentThreadID();
-    g_sem_task1 = SDL_CreateSemaphore(0);
-    g_sem_task2 = SDL_CreateSemaphore(0);
-    if (g_sem_task1 == NULL || g_sem_task2 == NULL) {
-        port_fatal("SDL_CreateSemaphore failed");
-    }
     g_task2_fn = task;
     champ_screen_note_split();
-    g_task2_abort = false;
     g_task2_running = true;
+    g_task2_started = false;  /* its first turn comes at task 1's next frame wait */
+    g_in_task2 = false;
     g_split_active = true;
-    g_task2_thread = SDL_CreateThread(task2_entry, "tg3000-task2", NULL);
-    if (g_task2_thread == NULL) {
-        port_fatal("SDL_CreateThread failed");
-    }
 }
 
 void platform_task_join(void) {
     if (!g_split_active) {
         return;
     }
-    if (SDL_GetCurrentThreadID() != g_task1_thread_id) {
+    if (g_in_task2) {
         port_fatal("platform_task_join called from task 2");
     }
     task_cleanup_split();
@@ -686,7 +701,7 @@ bool port_split_active(void) {
 }
 
 int port_current_task_half(void) {
-    if (g_split_active && SDL_GetCurrentThreadID() != g_task1_thread_id) {
+    if (g_split_active && g_in_task2) {
         return 1;
     }
     return 0;
@@ -1258,12 +1273,8 @@ void platform_frame_overrun(void) {
 }
 
 void platform_wait_vblank(void) {
-    if (g_split_active && SDL_GetCurrentThreadID() != g_task1_thread_id) {
-        SDL_SignalSemaphore(g_sem_task1);
-        SDL_WaitSemaphore(g_sem_task2);
-        if (g_task2_abort) {
-            longjmp(g_task2_exit_jmp, 1);
-        }
+    if (g_split_active && g_in_task2) {
+        task2_yield();
         return;
     }
     int n = g_split_active ? 1 : race_wait_refreshes();
@@ -1285,10 +1296,6 @@ static void state_point(void) {
     }
     SDL_Window* window = SDL_GetRenderWindow(g_renderer);
     if (req == SAVESTATE_SAVE) {
-        if (g_split_active) {
-            savestate_notify(window, g_frame_count, "no save on this screen (two tasks)");
-            return;
-        }
         const int r = savestate_save();
         savestate_notify(window, g_frame_count,
                          r == 0 ? "state saved (F5)" : r == 1 ? "state loaded (F9)" : "save states are off in this build");
@@ -1320,8 +1327,7 @@ static void refresh(void) {
         irq_menu_frame();
         irq_menu_frame_tail();
         if (g_task2_running) {
-            SDL_SignalSemaphore(g_sem_task2);
-            SDL_WaitSemaphore(g_sem_task1);
+            task2_turn();
         }
         present_frame(false);
         ticker_screen_note_nmi();
