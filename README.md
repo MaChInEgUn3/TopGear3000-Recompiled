@@ -119,6 +119,7 @@ time the game starts; edit it with any text editor (delete it to get the default
 [game]
 split_smooth=false
 race_refreshes=2
+race_60=false
 window_scale=3
 fullscreen=false
 show_menu=true
@@ -155,8 +156,9 @@ select=back
 ```
 
 * `[game]`: `split_smooth` is the same as `--split-smooth`, `race_refreshes` is `--race-refreshes`
-  (2 or 3), `window_scale` makes the window 256x224 times that (1 to 8), `fullscreen` is `true`
-  or `false`, `show_menu` shows the in-game menu's bar above the picture (`true` or `false`),
+  (2 or 3), `race_60` is `--race-60` (experimental, `true` or `false`), `window_scale` makes the
+  window 256x224 times that (1 to 8), `fullscreen` is `true` or `false`, `show_menu` shows the
+  in-game menu's bar above the picture (`true` or `false`),
   `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`),
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
@@ -188,8 +190,17 @@ Command-line options:
   It applies to both races: the one-player race and the split-screen one (1 PLAYER SPLIT and the
   two-player race), where the console is slower still (4 to 7 refreshes a step).
 
-  Other values are refused (1 would need changes to the game's logic). Drawing at 60 pictures a
-  second between steps is planned for later.
+  Other values are refused. One refresh a step is the experimental `--race-60` below.
+
+* `--race-60` (**experimental**, off by default; `race_60` in `tg3000.ini`): the race runs one step
+  per screen refresh, 60 pictures a second, the HUD redrawn every step. The game moves everything
+  by the refreshes it counts, so the speed stays about the game's, but the console never ran a
+  step that short and it is **not** an exact match: measured against the default, the start and
+  the first seconds differ by up to about 0.6% in distance (more in speed at the start), and
+  steering taps are rounded differently (left a little stronger, right weaker at low speed); the
+  message strip flashes twice as fast. The split race (1 PLAYER SPLIT, two players) runs as with
+  `--split-smooth`; the VS race is unchanged. Details: docs/DECISIONS.md, "Experimental: 60
+  pictures a second in the race".
 
 * `--debug-report`: for testers. Each session creates `reports/<date_time>/` next to the program:
   - `inputs.txt`: every controller change, by frame (replay it with `--movie inputs.txt` and the
@@ -216,7 +227,8 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
 * **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also VIEW >
   Picture filter); applied at once. Scanlines and CRT look best at 3x or more.
 * **Game:** pause; `split_smooth` and `race_refreshes` (see above). These two change the game's
-  pacing, so they are saved and take effect the **next time the game starts**.
+  pacing, so they are saved and take effect the **next time the game starts**. The experimental
+  `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it).
 * **Controls:** change the key and the controller button for each SNES button: click it, then
   press the new key or button (Esc cancels; F1, F10 and F12 are kept for the port). Applied at
   once. A key already in use moves to the button you took it from. The panel's tabs change with

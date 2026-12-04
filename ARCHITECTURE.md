@@ -86,7 +86,10 @@ main() -> rom_load() [1048576 bytes + SHA-1] -> g_rom -> SDL window + renderer (
     (steps 0-4 are one refresh. The one-player race loop's wait (race NMI $85:8377 with $0008 =
     $83CE and the frame requested, $00B8 bit 0; not the pause's or race_end's frame waits)
     takes N refreshes, --race-refreshes 2 (default) or 3: the first NMI takes the frame, the
-    others are the HUD's; race_wait_refreshes() in frame.c, docs/DECISIONS.md "Race pacing")
+    others are the HUD's; race_wait_refreshes() in frame.c, docs/DECISIONS.md "Race pacing".
+    The experimental --race-60 makes it 1, and the port then runs the HUD part of the game's NMI
+    (race_hud_draw) after the frame-taking NMI: race_60_hud(); docs/DECISIONS.md "Experimental:
+    60 pictures a second in the race")
 ```
 The game owns the loop; the port lives at the frame boundary (docs/proposals/video-layer.md).
 CLI modes:
@@ -106,6 +109,9 @@ CLI modes:
   `race_frame_wait()` alone from `notes/race/wram_race_wait.bin` and prints the refreshes it took.
 - `--race-refreshes 2|3` (setting): screen refreshes per race step; `--race-refresh-replay FILE`
   (test): the original's recorded count per step (`notes/race/race_refreshes.txt`).
+- `--race-60` (setting, experimental, off; `[game] race_60`): one refresh a race step (the split
+  race as `--split-smooth`); `--race-trace` (test): one line per loop step (game time, clock, the
+  players' records, the cars' progress) to measure the pacing settings against each other.
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).
 - `--expect-return` (tests): exit 2 if the screen function has not returned by then.
 - `--press F` (tests): hold A+B for 6 frames from frame F.

@@ -3250,3 +3250,109 @@ the commit).
 **Open (2026-12-03):** `game_tester_vs_race` crashed once (SegFault) in a full Windows run with 6
 tests at once; it passed 3 times alone, 16 times as 8 copies at once on Windows, and 96 times as 8
 at once on Linux. Its log was overwritten by the reruns; not reproduced yet.
+
+## Experimental: 60 pictures a second in the race (`--race-60`, 2026-12-03)
+
+The owner's next QoL to measure ("The first QoL", above): an unlocked frame rate. Built as an
+**experimental, opt-in** switch, **off by default**: `--race-60`, `[game] race_60=false` in
+`tg3000.ini` (applied at the next start, like `race_refreshes`; the in-game menu keeps the value
+when it rewrites the file but has no control for it), recorded in the `--debug-report` header
+(`# settings: ... race_60=` and `--race-60` in the replay options). With it off nothing changes:
+every existing test passes with the same hashes.
+
+**Pass rule, set before any measurement:** a run at one refresh a step passes if, at every game
+second of the race (the game time the cars have moved by, `$1E9E` summed), the player's speed
+(`$0212/$0214`), track position (`$0225/$0227`) and the race clock (`$5A-$5C`) are within 0.5% of
+the same movie's run at 2 refreshes a step (the default). Anything counted per step instead of
+scaled by `$1E9E` shows as about 2x and is reported, not patched: the port never changes the
+game's logic to pass.
+
+- **What it does (frame.c):**
+  - The one-player race: the loop's wait takes 1 refresh (`race_wait_refreshes`), and so does the
+    step after a pause (`platform_frame_overrun`). The game counts `$1E9E` = 1 and moves everything
+    by one frame a step: 60 steps, 60 pictures a second. `--race-refreshes` is ignored while it is
+    on (and 1 stays refused there: the `port_race_refreshes_refuses_1` test is unchanged).
+  - **The HUD.** nmi_race_full draws the HUD only when its transfer budget is whole, i.e. on a
+    refresh that took no frame. With one refresh a step every refresh takes one, so the HUD would
+    never be redrawn, and race_hud_digits (run by the body only once the last HUD was drawn,
+    `$00B8` bit 2) would stop too, with the minimap dot and the messages' timers it runs. Chosen:
+    right after a frame-taking `$83CE` NMI, the port runs the part of the game's NMI that a
+    refresh taking no frame would have run: `$00B8` bit 2 cleared and, if it was set, the game's
+    own `race_hud_draw` (`race_60_hud`). No transfer budget and no hardware are modelled: the
+    words and strips go to the native drawing exactly as the game's NMI sends them (the
+    recogniser's order, 52 words then the two strips, holds; no stop on any movie). Rejected:
+    the native drawing reading the HUD from game memory every refresh (a second HUD path that
+    would retype race_hud_draw's tables, and race_hud_digits would still stop). Differences from
+    the console, listed: the HUD is drawn after the clock's tick of that NMI instead of in a later
+    one, and it is drawn once a step, i.e. 60 times a second instead of 30 (20 at 3 refreshes).
+  - **The split race (mode 1: 1 PLAYER SPLIT, two players):** a step cannot take fewer than one
+    refresh a view (each NMI takes one view: "The split screen drawn"), so `--race-60` there is
+    `--split-smooth`'s pacing (one refresh a view, one more after every fourth view for the HUD;
+    `$1E9E` 2 or 3). The one difference: the loop's first wait, which the pacing still gives N
+    (step 1), takes 1. About 60 pictures a second, the halves alternating.
+  - **The VS race:** unchanged. `race_wait_refreshes` never paced it: its loop already runs one
+    refresh a step in the port (traced on vs_menu.txt: `$1E9E` = 1 at 4850 of 4851 steps; its NMI
+    draws its HUD in the frame-taking NMI when $800 of its budget is left), identical with or
+    without `--race-60`.
+- **Test only: `--race-trace`** prints a line at every loop step's rest (platform_frame_overrun):
+  the game time (1 + every count kept before), the NMIs counted, the port frame, the clock, the
+  two players' records ($0200, $02B3: speed, position, sideways) and the 20 cars' progress
+  (`$FAB5/$FAB7/$FAD3` + n*$35). Compared by a local script at equal game times (the test run
+  interpolated between its steps where its counts differ), the player's distance unwrapped at the
+  lap.
+- **Measured** (1 = `--race-60`, 3 = `--race-refreshes 3`, each against 2; local movies):
+  - **Straight line, X held** (pause_hold.txt and the track census' hold_x.txt on tracks 0, 5,
+    12, 22, 33 and 46, the same numbers on all seven up to second 18, before any contact with a car):
+
+    | game second | speed 1 vs 2 | distance 1 vs 2 | speed 3 vs 2 | distance 3 vs 2 |
+    |---|---|---|---|---|
+    | 5-7 (grid, revving) | 1.28% | 0 | 1.28% | 0 |
+    | 10 (the start) | 8.15% | 0.07% | 16.1% | 0.12% |
+    | 12 | 1.43% | 0.39% | 3.78% | 0.70% |
+    | 14 | 0.57% | **0.57%** | 1.12% | 1.04% |
+    | 16 | 0.23% | 0.52% | 0.46% | 0.94% |
+    | 18 | 0.17% | 0.46% | 0.34% | 0.82% |
+    | 20 | 0.13% | 0.39% | 0.25% | 0.72% |
+
+    The clock: identical at equal NMI counts (0.00% at every second; at 3 refreshes the clock's
+    3-NMI rhythm is sampled one NMI apart). The difference is made at the grid and the start: the
+    rev on the grid ends one increment apart (speed `$9BFFF` at 2 refreshes, `$99FFF` at 3, `$9DFFF` at 1:
+    an add, then a clamp, once a step), and the launch's first second follows; once moving, the
+    speed converges to within 0.2% and the distance gap (about 200 units) shrinks relatively.
+    **Verdict against the rule: fails, narrowly** (distance 0.52-0.58% at seconds 13-16, speed
+    above 0.5% in the start's seconds 5-14). For scale, the accepted 3-refresh setting misses the
+    same rule by about twice as much on the same runs.
+  - **Steering is per step in effect.** steer_hold.txt (pause_hold without its pause, 20-step L
+    and R taps): the first left tap moves the car sideways (`+$06`) by 13 at 1 refresh, 4 at 2,
+    2 at 3; the first right tap by 2, 7 and 15. The side speed (`+$21`) gets count x $18 (or
+    $FFE8) x a side factor a step, of which only the product's high word is kept, so the rounding
+    a step depends on the count, and the same tap is not the same at every count, at 1 most of all
+    (left stronger, right weaker at low speed). A long drift on a curve agrees within 2% (-400 /
+    -392 / -394 over about 1.6 seconds). From the first contact on (a car, the verge) every run diverges,
+    at 3 refreshes as much as at 1 (race_win.txt, steer_hold, the track census: speed differences
+    of 10-60% within a minute either way), so those runs say nothing about either setting.
+  - **Per step, about 2x:** the HUD (60 draws a second against 30), and with it the flashing
+    message strip's accumulator (`$7E:4E4E` += `$4E4D` at each HUD draw: the strip flashes twice
+    as fast); the grid's rev clamp and the steering rounding above. Already listed per step
+    ("Race pacing"): the automatic gear index and the nitro shake's random draws (shared with the
+    computer cars' route choice). The other cars: their total distance within 0.1-0.8% of the
+    default at the end of each run (the 3-refresh setting 0.4-0.6%), single cars up to a few
+    percent (their route choices differ).
+  - **The split race:** split_hold.txt (X held, no steering): player 2 (the computer) within
+    0.07% (median) of the default; player 1 diverges after contacts, at 3 refreshes too.
+- **Traps:** every movie-based test (122: the gate movies, the testers' sessions, the 12 star races,
+  the 47 tracks' census, autopilot_60k and race1.txt to 60000, the ending to 26200, two_race,
+  race_debug_m1) rerun with `--race-60` to its last frame: no stop
+  (no FATAL, no unported, every run at its last frame, exit 0). Also with `--race-60`, no stop:
+  race_lost.txt to 60000 (several races and the championship lost), the local race_lost.txt to
+  40000, ending_hard.txt to 30000 (back at the options), steer_hold.txt to 16000. No branch the decomp
+  marks "never run" stopped any of these runs (such a branch traps or stops with a message).
+- **Not checked:** the bench (the console never ran a count of 1 after step 1, so there is no
+  original to compare with); input feel by hand; a whole championship; the nitro and items in a
+  run.
+- **Tests:** `game_race_60_picture` (pause_hold, frame 8730, the HUD), `game_race_60_after_pause`
+  (frame 9190, the step after the pause), `game_race_60_split_runs` (split_hold to 8200); pictures
+  pinned, no stop; local movies (skipped where absent).
+- **Kept experimental and off:** it fails the pass rule (narrowly in a straight line, clearly in
+  the steering's rounding), and its per-step differences are the game's own logic meeting a count
+  it never had on the console; the port does not change that logic.

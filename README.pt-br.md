@@ -119,6 +119,7 @@ voltar aos padrões).
 [game]
 split_smooth=false
 race_refreshes=2
+race_60=false
 window_scale=3
 fullscreen=false
 show_menu=true
@@ -155,8 +156,8 @@ select=back
 ```
 
 * `[game]`: `split_smooth` é o mesmo que `--split-smooth`, `race_refreshes` é o mesmo que
-  `--race-refreshes` (2 ou 3), `window_scale` deixa a janela com 256x224 vezes esse número (de 1
-  a 8), `fullscreen` (tela cheia) é `true` ou `false`, `show_menu` mostra a barra do menu acima da
+  `--race-refreshes` (2 ou 3), `race_60` é o mesmo que `--race-60` (experimental, `true` ou
+  `false`), `window_scale` deixa a janela com 256x224 vezes esse número (de 1 a 8), `fullscreen` (tela cheia) é `true` ou `false`, `show_menu` mostra a barra do menu acima da
   imagem (`true` ou `false`), `bonus_helper` mostra os bônus secretos nessa barra durante a
   corrida (`true` ou `false`), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
@@ -186,8 +187,18 @@ Opções de linha de comando:
   * `3`: o ritmo das cenas pesadas do console (cerca de 20 quadros por segundo), mais perto da
     sensação do original.
 
-  Outros valores são recusados (1 exigiria mudar a lógica do jogo). Desenhar a 60 quadros por
-  segundo entre os passos fica para depois.
+  Outros valores são recusados. Uma atualização por passo é o `--race-60` experimental, abaixo.
+
+* `--race-60` (**experimental**, desligado por padrão; `race_60` no `tg3000.ini`): a corrida roda
+  um passo por atualização de tela, 60 quadros por segundo, com o HUD redesenhado a cada passo. O
+  jogo move tudo pelo número de atualizações que conta, então a velocidade fica perto da do jogo,
+  mas o console nunca rodou um passo tão curto e **não** é idêntico: medido contra o padrão, a
+  largada e os primeiros segundos diferem até cerca de 0,6% na distância (mais na velocidade da
+  largada), e os toques de direção são arredondados de outro jeito (esquerda um pouco mais forte,
+  direita mais fraca em baixa velocidade); a faixa de mensagem pisca duas vezes mais rápido. A
+  corrida em tela dividida (1 PLAYER SPLIT, dois jogadores) roda como com `--split-smooth`; a
+  corrida VS não muda. Detalhes: docs/DECISIONS.md, "Experimental: 60 pictures a second in the
+  race".
 
 * `--debug-report`: para quem testa. Cada sessão cria `reports/<data_hora>/` ao lado do programa:
   - `inputs.txt`: cada mudança nos botões dos controles, por quadro (reproduza com
@@ -217,6 +228,7 @@ Controls, About) por cima do jogo escurecido; os itens "... settings" dos menus 
   em VIEW > Picture filter); vale na hora. Scanlines e CRT ficam melhores em 3x ou mais.
 * **Game:** pausa; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o ritmo do
   jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
+  O `race_60` experimental não tem controle aqui: defina no `tg3000.ini` (o menu o mantém).
 * **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
   nova tecla ou o novo botão (Esc cancela; F1, F10 e F12 ficam reservados). Vale na hora. Uma
   tecla que já estava em uso passa para o botão de onde você a tirou. As abas do painel trocam com

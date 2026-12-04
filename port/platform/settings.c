@@ -40,6 +40,7 @@ static const SDL_GamepadButton k_default_pad[SETTINGS_BUTTONS] = {
 void settings_defaults(port_settings* s) {
     s->split_smooth = false;
     s->race_refreshes = 2;
+    s->race_60 = false;
     s->window_scale = 3;
     s->fullscreen = false;
     s->show_menu = true;
@@ -97,6 +98,9 @@ static bool write_file(const char* path, const port_settings* s) {
             "split_smooth=%s\n"
             "; screen refreshes per race step, 2 or 3 (as --race-refreshes)\n"
             "race_refreshes=%d\n"
+            "; EXPERIMENTAL: true runs the race one refresh a step, 60 pictures a second (as\n"
+            "; --race-60; over race_refreshes; the split race as split_smooth)\n"
+            "race_60=%s\n"
             "; the window is 256x224 times this (1 to %d)\n"
             "window_scale=%d\n"
             "fullscreen=%s\n"
@@ -110,7 +114,8 @@ static bool write_file(const char* path, const port_settings* s) {
             "\n"
             "[keys]\n"
             "; the keyboard key for each SNES button, by SDL's key name\n",
-            s->split_smooth ? "true" : "false", s->race_refreshes, SETTINGS_WINDOW_SCALE_MAX,
+            s->split_smooth ? "true" : "false", s->race_refreshes, s->race_60 ? "true" : "false",
+            SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
             s->bonus_helper ? "true" : "false", present_filter_names[s->picture_filter]);
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
@@ -194,6 +199,8 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
     bool ok;
     if (strcmp(key, "split_smooth") == 0) {
         ok = parse_bool(value, &s->split_smooth);
+    } else if (strcmp(key, "race_60") == 0) {
+        ok = parse_bool(value, &s->race_60);
     } else if (strcmp(key, "fullscreen") == 0) {
         ok = parse_bool(value, &s->fullscreen);
     } else if (strcmp(key, "show_menu") == 0) {

@@ -56,6 +56,13 @@ bool port_set_race_refreshes(int n);
 /* QoL (off: the original's pacing): mode 1's views take one refresh each, the HUD one every other
    step (about 24 pictures a second per view instead of 15; the console's about 12). */
 void port_set_split_smooth(bool on);
+/* EXPERIMENTAL, off by default (--race-60, [game] race_60): the race one refresh a step, about 60
+   pictures a second; the one-player race's HUD drawn after the frame-taking NMI; the split race
+   paced as --split-smooth (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"). */
+void port_set_race_60(bool on);
+/* Test only (--race-trace): one line per game second of the race (the refreshes the game counted
+   since its loop's start, $1E9E summed): the clock, the player's car, the other cars' progress. */
+void port_set_race_trace(bool on);
 /* Test only (--bonus-trace): print the secret-bonus helper's race ends and prizes (bonus_helper.h). */
 void port_set_bonus_trace(bool on);
 /* Test only: the refresh count of each race step from a recording of the original (one count
