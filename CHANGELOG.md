@@ -20,6 +20,9 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
 - A smoother split race, and an experimental 60-pictures-a-second race mode.
 - The secret bonuses shown in a race, with their rules; the game's own secret codes listed.
 - Cheats: the game's own track select and never failing to qualify, and money.
+- A password vault: every password the game shows is kept (`passwords.txt`), and on the game's
+  PASSWORD screen the port types one in for you (the menu's Type in, or Ctrl+V the clipboard's)
+  by pressing the controller's buttons, so the game checks it as if you typed it.
 - The cartridge file asked for once at the first start and remembered.
 
 **Known limits**

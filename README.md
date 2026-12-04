@@ -280,7 +280,9 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   (this race's laps too); kept in `records.txt` next to the program, one table per race pacing.
 * **Passwords:** every password the game shows (at the end of each system), newest first, with the
   date, where it continues, the money and the difficulty; click one to copy it. Kept in
-  `passwords.txt` next to the program, so a password is never lost.
+  `passwords.txt` next to the program, so a password is never lost. On the game's PASSWORD screen,
+  **Type in** enters one for you (and **Ctrl+V** the clipboard's): the port presses the controller's
+  buttons over the letters, so the game checks it exactly as if you typed it; any key stops it.
 * **Cheats:** the game's own track select (Select in a race) and never failing to qualify, the
   switches its secret codes set, and money; for the session only, and noted in a debug report.
 * **About:** version, licence.

@@ -283,7 +283,10 @@ seções; os itens "... settings" dos menus também abrem.
   programa, uma tabela por ritmo de corrida.
 * **Passwords:** cada senha que o jogo mostra (no fim de cada sistema), da mais nova para a mais
   antiga, com a data, onde continua, o dinheiro e a dificuldade; clique numa para copiá-la.
-  Guardadas em `passwords.txt` ao lado do programa, para nenhuma senha se perder.
+  Guardadas em `passwords.txt` ao lado do programa, para nenhuma senha se perder. Na tela PASSWORD
+  do jogo, **Type in** digita uma para você (e **Ctrl+V** a da área de transferência): o port aperta
+  os botões do controle sobre as letras, então o jogo a confere como se você a tivesse digitado;
+  qualquer tecla interrompe.
 * **Cheats:** a seleção de pista do próprio jogo (Select na corrida) e nunca ser eliminado, as
   chaves que os códigos secretos ligam, e dinheiro; só valem na sessão e ficam anotados no
   relatório de depuração.

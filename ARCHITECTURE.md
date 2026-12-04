@@ -40,7 +40,10 @@
   `password_vault.c` (each password shown, `passwords.txt`), `track_records.c` (the race
   clock's laps, `records.txt`), `game_names.c` (track and system names from the cartridge),
   `bonus_helper.c`; and the only ones that write it, from `overlay_sync` alone: `cheats.c`,
-  `speed_units.c` (both players' `$03A7`/`$03D6`),
+  `speed_units.c` (both players' `$03A7`/`$03D6`); `password_typer.c` writes no memory: on the
+  game's PASSWORD screen it types a password in by pressing controller 1's buttons (Ctrl+V in
+  frame.c's `poll_events`, the vault's Type in; one call a refresh before the frame code,
+  `port_input_set_typer`; not saved, a load stops it; docs/DECISIONS.md, "Typing a password in"),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
@@ -148,6 +151,9 @@ CLI modes:
   77 when the build has no save states (CMake option `TG3000_SAVE_STATES`, on by default, off where
   the linker check fails).
 - `--expect-return` (tests): exit 2 if the screen function has not returned by then.
+- `--password-type TEXT FRAME` (tests, up to 4): from FRAME, as soon as the PASSWORD screen takes
+  letters, type TEXT in as Ctrl+V does (password_typer.c) and print the game's verdict with
+  `$0444`, the money and the difficulty.
 - `--press F` (tests): hold A+B for 6 frames from frame F.
 - `--movie FILE --movie-offset N` (tests): replay a decomp bench input movie (lines
   `<step> <buttons>` for controller 1, `<step> 2:<buttons>` for controller 2; `--movie-offset-from FRAME N` switches the offset from port frame `FRAME` onwards; up to 16 of them, for the console's longer loads); `--wram-out F PATH`
