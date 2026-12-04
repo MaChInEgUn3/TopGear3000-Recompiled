@@ -1737,9 +1737,13 @@ add_test(NAME rom_release_units
 )
 set_tests_properties(rom_release_units PROPERTIES PASS_REGULAR_EXPRESSION "PASS: [0-9]+ checks, 0 failed")
 # The Japanese and European cartridges, where the player has them (input/TG3000_JP.sfc,
-# input/TG3000_EU.sfc; skipped otherwise, exit 77): the start (the intro, the title and its
-# demos) and race1.txt's first race, with no stop. The USA's own movie: the menus' text differs
-# in those releases, the buttons do not. Experimental: nothing more is checked yet.
+# input/TG3000_EU.sfc; skipped otherwise, exit 77). Experimental (docs/releases-jp-eu.md).
+# - starts: 3000 frames from power-on (the intro, the title and its demos), no stop.
+# - race1: power-on to the first race (1 player full, Championship, first track) and on to the
+#   ticker after it. Europe: race1.txt itself; the ticker at frame 16080 is the USA's picture,
+#   pixel for pixel. Japan: tests/movies/race1_jp.txt (its championship submenu takes one Down
+#   less); the first race must start as the USA's does (frame 7840, one player, $03DC = $0110).
+#   On Japan the screens whose blocks are the release's own are not drawn (black), noted once.
 foreach(rel JP EU)
   if(rel STREQUAL "JP")
     set(_rel_name "Japan")
@@ -1750,19 +1754,33 @@ foreach(rel JP EU)
     COMMAND tg3000 input/TG3000_${rel}.sfc --fast --frames 3000
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   )
-  add_test(NAME game_release_${rel}_race1
-    COMMAND tg3000 input/TG3000_${rel}.sfc --movie extern/tg3000-decomp/tools/bench/movies/race1.txt
-            --movie-offset 150 --fast --frames 16082
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-  )
-  set_tests_properties(game_release_${rel}_starts game_release_${rel}_race1 PROPERTIES
+  set_tests_properties(game_release_${rel}_starts PROPERTIES
     PASS_REGULAR_EXPRESSION "release: ${_rel_name}"
-    FAIL_REGULAR_EXPRESSION "FATAL|unported"
-    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
-    SKIP_RETURN_CODE 77
-    LABELS "release_jp_eu"
   )
 endforeach()
+add_test(NAME game_release_JP_race1
+  COMMAND tg3000 input/TG3000_JP.sfc --movie tests/movies/race1_jp.txt --movie-offset 150 --fast
+          --frames 16082 --bonus-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_JP_race1 PROPERTIES
+  PASS_REGULAR_EXPRESSION "bonus: race start frame 7840 players 1 mode 0110"
+)
+add_test(NAME game_release_EU_race1
+  COMMAND tg3000 input/TG3000_EU.sfc --movie extern/tg3000-decomp/tools/bench/movies/race1.txt
+          --movie-offset 150 --fast --frames 16082 --shot 16080 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_EU_race1 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 16080 picture hash df657edd8a49de65 brightness 11 drawn ticker"
+)
+set_tests_properties(game_release_JP_starts game_release_JP_race1 game_release_EU_starts game_release_EU_race1
+  PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+  LABELS "release_jp_eu"
+)
 # The other releases' branches run on the USA ROM (TG3000_TEST_IDENTITY_MAP: a map of the whole ROM
 # to itself, every place the USA's): two pictures that must stay the USA's, the title card and the
 # ticker after race1.txt's first race (the hashes of game_picture_title_card and

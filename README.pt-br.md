@@ -24,9 +24,11 @@ Você precisa fornecer sua própria cópia legal da ROM **Top Gear 3000 (USA)**:
   mapas dessas ROMs feitos pelo decomp e pelo seu primeiro código por versão. Algumas telas que
   essas versões mudaram ainda são desenhadas como as da versão americana (as telas de texto e os
   menus japoneses, entre outras), e alguns ajudantes ficam desligados nelas: veja
-  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Primeiros testes nos dois cartuchos (2026-12-04):
-  o japonês ainda não abre (para na primeira tela de menu); o europeu mostra a abertura, o título
-  e as demos, e para na primeira corrida.
+  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Medido nos dois cartuchos (2026-12-04): o
+  europeu mostra a abertura, o título, as demos e a primeira corrida (o ticker igual ao da versão
+  americana); o japonês também vai até a primeira corrida e passa por ela, mas os menus, a abertura,
+  a loja, a corrida e o ticker ainda não são desenhados (tela preta: os gráficos são do próprio
+  cartucho japonês).
 * Coloque o arquivo em `input/TG3000.sfc` (ignorado pelo git) ou passe o caminho pela linha de comando.
   Ou só abra o jogo: se ele não achar o cartucho, pede o arquivo uma vez (uma janela de abrir
   arquivo), confere e guarda no `tg3000.ini` (`[game] rom`).
