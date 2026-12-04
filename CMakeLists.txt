@@ -170,6 +170,11 @@ target_include_directories(tg3000 PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/port/screens"
 )
 target_compile_options(tg3000 PRIVATE -Wall -Wextra -Wpedantic)
+if(WIN32)
+  # the program file's icon (port/res/, the port's own art; the window's is set in main.c)
+  enable_language(RC)
+  target_sources(tg3000 PRIVATE port/res/tg3000.rc)
+endif()
 target_compile_options(tg3000 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
 set_source_files_properties(port/platform/overlay.cpp PROPERTIES
   COMPILE_DEFINITIONS "TG3000_VERSION=\"${TG3000_VERSION}\""

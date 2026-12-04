@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include "res/window_icon.h"
 #include "mixer.h"
 #include "crash.h"
 #include "gpu_present.h"
@@ -526,6 +527,14 @@ int main(int argc, char* argv[]) {
         SDL_Quit();
         rom_free(rom_data);
         return 1;
+    }
+    {   /* the port's own icon (port/res/, original art; the Windows program file has it too) */
+        SDL_Surface* icon = SDL_CreateSurfaceFrom(WINDOW_ICON_W, WINDOW_ICON_H, SDL_PIXELFORMAT_RGBA32,
+                                                  (void*)window_icon_rgba, WINDOW_ICON_W * 4);
+        if (icon != NULL) {
+            SDL_SetWindowIcon(window, icon);
+            SDL_DestroySurface(icon);
+        }
     }
 
     /* Tests and headless runs draw with SDL's software renderer: no graphics driver is loaded
