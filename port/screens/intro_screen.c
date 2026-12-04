@@ -70,6 +70,15 @@ static uint8_t g_stars_tiles[INTRO_STARS_COUNT * 64u];
 static uint8_t g_m7_tiles[INTRO_M7_TILE_COUNT * 64u];
 static uint8_t g_m7_map[INTRO_M7_MAP_DIM * INTRO_M7_MAP_DIM];
 
+/* The internal resolution (intro_screen_draw_hd): what the last picture's Mode 7 took (scale,
+   centre, colours, brightness) and which of its pixels show it (not masked by the windows, no
+   star in front). Kept beside the picture; the picture itself is drawn as before. */
+static bool g_hd_ok;
+static uint8_t g_hd_b;
+static int g_hd_scale, g_hd_cx, g_hd_cy;
+static uint32_t g_hd_pal[256];
+static uint8_t g_hd_plain[INTRO_M7_END_LINE * SCREEN_WIDTH];
+
 static void intro_build_once(void) {
     uint32_t text_gen = asset_generation(ASSET_INTRO_TEXT_DRAWINGS);
     uint32_t stars_gen = asset_generation(ASSET_RESULTS_STARS_DRAWINGS);
@@ -521,10 +530,12 @@ static void draw_intro_m7(uint32_t* fb, const uint32_t pal_rgba[256], uint16_t p
         uint32_t* dst = &fb[sy * SCREEN_WIDTH];
 
         for (int sx = 0; sx < SCREEN_WIDTH; ++sx) {
+            g_hd_plain[sy * SCREEN_WIDTH + sx] = 1u;
             if (use_win) {
                 bool in1 = (sx >= (int)w1_l[sy] && sx <= (int)w1_r[sy]);
                 bool in2 = (sx >= (int)w2_l[sy] && sx <= (int)w2_r[sy]);
                 if (in1 != in2) {
+                    g_hd_plain[sy * SCREEN_WIDTH + sx] = 0u;
                     continue;
                 }
             }
@@ -546,7 +557,7 @@ static void draw_intro_m7(uint32_t* fb, const uint32_t pal_rgba[256], uint16_t p
     }
 }
 
-static void draw_intro_stars(uint32_t* fb, const uint32_t pal_rgba[256], int min_y) {
+static void draw_intro_stars(uint32_t* fb, const uint32_t pal_rgba[256], int min_y, uint8_t* hd_plain) {
     for (int i = (int)INTRO_SPRITE_COUNT - 1; i >= 0; --i) {
         uint32_t lo_addr = INTRO_OAM_LOW_BASE + (uint32_t)i * 4u;
         uint8_t x_lo = rd8(lo_addr);
@@ -592,6 +603,9 @@ static void draw_intro_stars(uint32_t* fb, const uint32_t pal_rgba[256], int min
                 uint8_t p = pixels[py * 8 + px];
                 if (p != 0u) {
                     fb[sy * SCREEN_WIDTH + sx] = pal_rgba[128u + p];
+                    if (hd_plain != NULL && sy < INTRO_M7_END_LINE) {
+                        hd_plain[sy * SCREEN_WIDTH + sx] = 0u;  /* a star in front */
+                    }
                 }
             }
         }
@@ -645,6 +659,7 @@ bool intro_screen_active(void) {
 }
 
 void intro_screen_draw(uint32_t* fb) {
+    g_hd_ok = false;
     uint8_t b = screen_decode_brightness("intro", rd8(0x019Bu));
     if (b == 0u) {
         screen_apply_brightness(fb, 0u);
@@ -691,11 +706,78 @@ void intro_screen_draw(uint32_t* fb) {
     draw_intro_bg2_text(fb, pal_rgba, false);
 
     /* 4. Stars (both prio 0 and prio 2 are behind BG2 prio 1 and in front of BG2 prio 0) */
-    draw_intro_stars(fb, pal_rgba, (phase <= 6u) ? 0 : INTRO_M7_END_LINE);
+    draw_intro_stars(fb, pal_rgba, (phase <= 6u) ? 0 : INTRO_M7_END_LINE, (phase <= 6u) ? g_hd_plain : NULL);
 
     /* 5. Mode 1 BG2 priority-1 text (lines 184..223) */
     draw_intro_bg2_text(fb, pal_rgba, true);
 
     /* 6. Brightness */
     screen_apply_brightness(fb, b);
+
+    /* The internal resolution's view of this picture (the Mode 7 phases only) */
+    if (phase <= 6u) {
+        memcpy(g_hd_pal, pal_rgba, sizeof(g_hd_pal));
+        g_hd_scale = (int)(int16_t)rd16(0x017Au);
+        g_hd_cx = (phase == 0u || phase == 4u) ? (int)rd8(0x013Du) : 0xC0;
+        g_hd_cy = (phase == 0u || phase == 4u) ? (int)rd8(0x013Bu) : 0x00;
+        g_hd_b = b;
+        g_hd_ok = true;
+    }
+}
+
+/* The intro's Mode 7 phases at k (QoL, docs/DECISIONS.md, "Internal resolution"): the picture
+   (lines 0..183) at screen position (X / k, Y / k): map (128 + scale (X / k - cx) / 256,
+   112 + scale (Y / k - cy) / 256), in 1/(256 k) pixels (one scale and centre for the whole
+   picture); where it is see-through, the backdrop. The windows' masked pixels, the stars and
+   the text lines are the picture's, repeated. */
+bool intro_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k) {
+    if (!g_hd_ok || k < 2) {
+        return false;
+    }
+    const int W = SCREEN_WIDTH * k;
+    const int64_t D = 256 * (int64_t)k;
+    uint32_t pal[256];  /* the colours at the picture's brightness */
+    for (int i = 0; i < 256; ++i) {
+        pal[i] = screen_brightness_px(g_hd_pal[i], g_hd_b);
+    }
+    for (int Y = 0; Y < SCREEN_HEIGHT * k; ++Y) {
+        const int y = Y / k;
+        uint32_t* out = &hd[(size_t)Y * (size_t)W];
+        const uint32_t* src = &fb[y * SCREEN_WIDTH];
+        if (y >= INTRO_M7_END_LINE) {
+            for (int X = 0; X < W; ++X) {
+                out[X] = src[X / k];
+            }
+            continue;
+        }
+        const int my = INTRO_M7_CENTRE_Y + (int)screen_floor_div((int64_t)g_hd_scale * (Y - g_hd_cy * k), D);
+        const bool my_ok = (my >= 0 && my < 1024);
+        screen_hd_step mx;
+        screen_hd_step_init(&mx, (int64_t)g_hd_scale * (0 - g_hd_cx * k), g_hd_scale, D);
+        const uint8_t* plain = &g_hd_plain[y * SCREEN_WIDTH];
+        for (int x = 0; x < SCREEN_WIDTH; ++x) {
+            if (!plain[x]) {
+                for (int j = 0; j < k; ++j) {
+                    *out++ = src[x];
+                    screen_hd_step_next(&mx);
+                }
+                continue;
+            }
+            for (int j = 0; j < k; ++j) {
+                const int m = INTRO_M7_CENTRE_X + (int)mx.q;
+                uint8_t tile = 0u;
+                int px = 0;
+                int tpy = 0;
+                if (my_ok && m >= 0 && m < 1024) {
+                    tile = g_m7_map[(size_t)(my >> 3) * INTRO_M7_MAP_DIM + (size_t)(m >> 3)];
+                    px = m & 7;
+                    tpy = my & 7;
+                }
+                const uint8_t p = g_m7_tiles[(size_t)tile * 64u + (size_t)tpy * 8u + (size_t)px];
+                *out++ = pal[p];  /* colour 0: the backdrop, CGRAM 0 */
+                screen_hd_step_next(&mx);
+            }
+        }
+    }
+    return true;
 }

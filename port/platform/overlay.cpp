@@ -967,7 +967,8 @@ void page_video() {
     }
     snprintf(value, sizeof value, g.edit.internal_scale <= 1 ? "Original" : "%dx", g.edit.internal_scale);
     if (const int d = setting_row("iscale", "Internal resolution",
-                                  "The race's road drawn at more lines: smoother curves and road; up to the "
+                                  "The race's road and the turning pictures (title, intro, ticker) drawn at more lines: "
+                                  "smoother curves, road and edges; up to the "
                                   "window's own size", value)) {
         g.edit.internal_scale = 1 + wrap_step(g.edit.internal_scale - 1, d, 8);
         changed("internal_scale=%d", g.edit.internal_scale);

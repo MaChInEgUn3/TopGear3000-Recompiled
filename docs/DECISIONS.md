@@ -3516,3 +3516,44 @@ description ("no collision with another car") is the simple form. Seen: shop_lvl
 player's car closing on the back of a blue car (--bonus-trace's change line, --shots). The owner's
 clean race (first, no hit, on the road, nitro at the line) paid A, C, D and E and not the 50000:
 no code sets that bit.
+
+- **Not yet:** the split and VS races, the stripes' rows (the band changes stay on the game's
+  rows). The menu: Video > Internal resolution.
+
+**The Mode 7 screens (2026-12-04): the title, the intro's zoom, the ticker.** Measured first (the
+views each picture took, logged per picture over title_22fe.txt to port frame 33000 and
+race_win.txt to 12400): none of the three changes its view along the picture's lines. The title
+takes one matrix and its scroll tables are checked uniform (any other stops); the intro one scale
+and centre; the ticker one view per half. The only per-line thing is the line's start, its
+products rounded down to 1/4 pixel. What moves is from picture to picture: the title is the
+identity until a launch turns it (239, 92, -92, 239: 812 pictures from port frame 20970 in
+title_22fe), the intro's scale is 10239 (1/40) in its window phases and shrinks to 256 (1370
+pictures), the ticker is the identity in the pass and turns in the zoom-in (-237, -98, 98, -237:
+524 pictures in race_win, 1252 in title_22fe). On an identity view the larger picture is the
+repeated one (nothing to gain); on a turned or scaled one it is the picture at more points.
+- **How** (`title_screen_draw_hd`, `intro_screen_draw_hd`, `ticker_screen_draw_hd`; the
+  256x224 drawing unchanged, its pass also keeps, beside it, the view, the colours, the
+  brightness and two per-pixel layers): output pixel (X, Y) at k is the map at screen position
+  (X / k, Y / k), in 1/(256 k) pixels. Title and ticker: the line's start taken between lines y
+  and y + 1 (`start(y) (k - s) + start(y + 1) s`, the same view, so they always continue one
+  another), plus A (or C) per column of the larger picture; intro: `128 + scale (X - cx k) /
+  (256 k)` and `112 + scale (Y - cy k) / (256 k)`, the same 0..1023 test. Positions are stepped
+  (quotient and remainder), no division per pixel. Where the map's pixel is see-through, what is
+  under the picture on that game pixel: the sky's line colour or a priority-0 sprite (title; also
+  where the picture hid it), the backdrop (intro), the backdrop or a priority-0 object (ticker).
+  Repeated from the 256x224 picture: sprites and objects in front of the picture, the intro's
+  windows' masked pixels (decided per game column), the stars, the text, the title's horizon
+  (Mode 2), the ticker's black lines and an unlit half. Brightness: screen_apply_brightness's rule
+  (`screen_brightness_px`), each half of the ticker its own. Sub-row 0 and sub-column 0 are the
+  game's arithmetic exactly (k times the same sum, divided by 256 k).
+- **Tests:** `--hd-check K` checks the four screens (each its own count): `game_title_hd_check_4`
+  (title_22fe, 2600 title pictures, the launches included; it also checks that run's ticker and
+  race pictures), `game_intro_hd_check_8` (race_win to 1800, 1400 intro pictures),
+  `game_ticker_hd_check_8` (race_win to 12400, 600 ticker pictures, the zoom-in included): 0
+  pixels each (also run at 2x and 4x over the same movies). The check prints the time the larger
+  pictures took (`hd check time:`).
+- **Cost** (the averages `--hd-check` prints, one run of this port at a time, Windows, other
+  programs busy beside it): at 4x the title about 4.3 ms a picture, the intro 2.7 ms, the ticker
+  3.4 ms (9.6 ms in a second run: the machine's noise); at 8x the title 13.7 ms, the intro 12.1 ms,
+  the ticker 20.6 ms (the race in the same runs: 3.7 ms and 19.1 ms). The colours are taken at
+  the picture's brightness once a picture, not per pixel.

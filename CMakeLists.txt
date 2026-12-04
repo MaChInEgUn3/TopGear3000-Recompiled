@@ -630,6 +630,46 @@ set_tests_properties(game_race_hd_check_8 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The same for the Mode 7 screens (local movies; every picture of the screen in the run is checked,
+# the pass line comes once enough were, past the turned or scaled views): the title with its
+# launches (title_22fe.txt: about 2650 title pictures, 812 of them turned, from port frame 20970;
+# also its ticker zoom-ins and races), the intro's zoom (race_win.txt from the boot: about 1470
+# intro pictures to frame 1724, 1370 of them scaled), the ticker's zoom-in after the race won
+# (race_win.txt as game_picture_ticker_zoom_*: 619 ticker pictures, 524 of them turned).
+add_test(NAME game_title_hd_check_4
+  COMMAND tg3000 --movie notes/movies/title_22fe.txt --fast --frames 33000 --hd-check 4
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_title_hd_check_4 PROPERTIES
+  PASS_REGULAR_EXPRESSION "hd check: 2600 title frames at 4x give the picture back"
+  FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_intro_hd_check_8
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race_win.txt --movie-offset 150 --fast
+          --frames 1800 --hd-check 8
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_intro_hd_check_8 PROPERTIES
+  PASS_REGULAR_EXPRESSION "hd check: 1400 intro frames at 8x give the picture back"
+  FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_ticker_hd_check_8
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race_win.txt --movie-offset 150
+          --movie-offset-from 6695 270 --movie-offset-from 11521 274
+          --race-refresh-replay notes/race/win/race_refreshes.txt
+          --wram-at 11521 notes/race/win/wram_race_wait.bin --fast --frames 12400 --hd-check 8
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_ticker_hd_check_8 PROPERTIES
+  PASS_REGULAR_EXPRESSION "hd check: 600 ticker frames at 8x give the picture back"
+  FAIL_REGULAR_EXPRESSION "hd check mismatch|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The race after a pause (local, notes/movies/pause_hold.txt: race1.txt, X held, Start at steps 9000
 # and 9300): the step after it counts the pacing's refreshes, not 0 (docs/DECISIONS.md, "The race
 # after a pause"); the speed goes on (82, 83, 85), the picture pinned with its digits.

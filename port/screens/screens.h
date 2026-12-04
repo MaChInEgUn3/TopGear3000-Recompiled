@@ -51,6 +51,60 @@ static inline void screen_apply_brightness(uint32_t* fb, uint8_t b) {
     screen_apply_brightness_lines(fb, 0, SCREEN_HEIGHT, b);
 }
 
+/* One colour at the game's brightness 0..15 (screen_apply_brightness's rule, one pixel): the
+   internal resolution's Mode 7 pixels (title, intro, ticker). */
+static inline uint32_t screen_brightness_px(uint32_t px, uint8_t b) {
+    if (b >= 15u) {
+        return px;
+    }
+    if (b == 0u) {
+        return 0xFF000000u;
+    }
+    const uint32_t k = ((uint32_t)b << 16) / 15u;
+    const uint32_t r = (((px >> 16) & 0xFFu) * k) >> 16;
+    const uint32_t g = (((px >> 8) & 0xFFu) * k) >> 16;
+    const uint32_t bl = ((px & 0xFFu) * k) >> 16;
+    return 0xFF000000u | (r << 16) | (g << 8) | bl;
+}
+
+/* Floor division by a positive divisor (also below 0). */
+static inline int64_t screen_floor_div(int64_t a, int64_t d) {
+    const int64_t q = a / d;
+    return (a % d != 0 && a < 0) ? q - 1 : q;
+}
+
+/* A position stepped along a line of the larger picture: Q / D rounded down (q) and the
+   remainder (r, 0..D-1), Q growing by a fixed step each column; no division per pixel. */
+typedef struct {
+    int64_t q, r, dq, dr, d;
+} screen_hd_step;
+
+static inline void screen_hd_step_init(screen_hd_step* s, int64_t Q, int64_t step, int64_t D) {
+    s->d = D;
+    s->q = screen_floor_div(Q, D);
+    s->r = Q - s->q * D;
+    s->dq = screen_floor_div(step, D);
+    s->dr = step - s->dq * D;
+}
+
+static inline void screen_hd_step_next(screen_hd_step* s) {
+    s->q += s->dq;
+    s->r += s->dr;
+    if (s->r >= s->d) {
+        s->r -= s->d;
+        ++s->q;
+    }
+}
+
+/* The internal resolution (QoL; docs/DECISIONS.md, "Internal resolution"): the last picture of
+   the screen again at k times its lines and columns (256k x 224k into hd), its Mode 7 picture
+   sampled between the game's rows and columns, everything else the 256x224 pixel repeated;
+   false when the last picture was not one this can draw (then show fb). At every (k x, k y) it
+   is fb's pixel. */
+bool title_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
+bool intro_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
+bool ticker_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
+
 int menu_screen_active(void);
 void menu_screen_draw(int which, uint32_t* fb);
 const char* menu_screen_name(int which);
