@@ -3957,3 +3957,78 @@ What the reference does, and what we now do the same way (`port/platform/overlay
   other section the cursor is moved down twice before the capture, so the lit row shows. Checked
   at 512x471, 768x707 and 1920x1080 on `shop_lvl5.txt` frame 5000: nothing cut or past an edge,
   and long pages scroll. The tests never start the menu.
+
+## Every option in the bar's dropdowns; the controls editor (2026-12-04)
+
+The owner asked for every option to be in the bar's dropdowns, in the Forbidden Memories port's
+style, and for the settings panel to go ("tirar esse menu de settings horroroso"). They also asked
+for the controls editor to follow that port's controls window (`controls_window.c`,
+`notes/controls-menu.md`; its design only, no code). **This replaces the settings panel of "The
+settings panel redone" and of "The menu's look", and the remark in "Settings file and key
+remapping" that the left stick stays the d-pad and cannot be remapped.**
+
+- **The bar:** Game (pause, save / load a state, quit), Video (window scale, fullscreen, the menu
+  bar, picture filter, CRT curvature, internal resolution, renderer), Sound (the two volumes, in
+  tens; mute in the background), Race (the bonuses on the bar, speed units, then the pacing marked
+  "next start", and a row saying what is in effect now), Extras (secret bonuses, codes,
+  passwords, track records, cheats), Controls, Help (the keys, About). A check or a radio row
+  keeps its dropdown open; an action closes it. A value shows in grey before a sub-menu's
+  triangle. A row's longer explanation (what the panel used to show under it) shows beside the
+  dropdown while the row is under the mouse or the cursor. A code or a password copies on a click.
+  A row too long for the dropdown's width (at most 420 units, never wider than the window) ends in
+  "...". A dropdown taller than the window scrolls. In a 1x window the labels' boxes narrow, then
+  the labels shrink, so the bar is never cut.
+- **Dialogs, only for what cannot be a row:** the controls editor, the track records' table and
+  About. Each is a box in the reference's save-menu style.
+- **Opening without the mouse:** F1, the controller's Guide button, or Back + Start together open
+  the bar's first dropdown with the keyboard and the d-pad on it. While the bar is hidden it is
+  drawn over the picture for that time only. Back + Start reaches the game for the instant of the
+  press, before the menu takes the controller. Esc goes back a level: the editor's own dialog,
+  then listening, then the editor (asking about unsaved changes), then a dropdown, then the pause.
+- **Save states:** Game > Save state / Load state call `savestate_request` at `overlay_sync`, as F5
+  / F9 do. Phase 2's slots (branch `worktree-agent-aa8c3fd9481f8ab28`) replace these two rows with
+  "Save to slot" / "Load from slot" sub-menus; a comment marks the place.
+- **The input model** (`settings.h`, `settings.c`, `input.c`; [keys] unchanged):
+  - Each player has a table: `[pad]` and `[pad2]` for the main inputs, `[pad_alt]` and
+    `[pad2_alt]` for the alternates.
+  - An input is a controller button, a stick direction (`leftx-` ... `righty+`), a trigger
+    (`lefttrigger`, `righttrigger`) or `none`.
+  - Thresholds: a stick turns on past 16384 (the old dead zone) and a trigger past a third of its
+    travel; both turn off below 80% of that.
+  - `[players] controller1/2`: `auto`, `none`, or a device (its SDL GUID, then its name). Two
+    identical controllers share a GUID, so the first one the other player does not hold is taken.
+  - Assignment is sticky: a player keeps its controller while that controller stays connected,
+    and `auto` takes the first free one. An explicit device is resolved before `auto`.
+  - **Defaults reproduce the old behaviour:** both players use the old `[pad]`, and the left stick
+    is the d-pad through the alternates. A file without the new sections gives player 2 `[pad]`.
+    With no controller connected, the tests' path (`input_pad1`, `port_input_pad2_now`, the
+    multitap) is unchanged.
+  - New for the menu (`port.h`): `port_input_pad_count`, `port_input_pad_name`,
+    `port_input_pad_guid`, `port_input_pad_id`, `port_input_player_pad_index`,
+    `port_input_pad_input_down`.
+- **The controls editor** (overlay.cpp, "the controls editor"):
+  - **Head and choices:** Keyboard and Controller tabs, a Player 1 | Player 2 switch, and "Unsaved
+    changes" at the top. The keyboard is player 1's only, so choosing player 2 takes the
+    Controller tab. The controller's choice (Automatic, None, or a connected device by name) has
+    its state in a pill: Connected, Not connected, No controller found, or Switched off.
+  - **Table:** grouped as D-pad, face buttons, shoulders and system; one key column, or binding and
+    alternate for the controller. Held inputs show green.
+  - **Pad picture:** a SNES pad of plain shapes, beside the table in a large box and left out in a
+    small one. Its buttons select a row on a click and rebind on a double click.
+  - **Rebind:** double click, Enter / A or Rebind. It waits for everything to be released, then
+    for one input for 10 seconds. Esc, a click, focus loss and a disconnection cancel it.
+  - **Refused:** F1, F5, F9, F10, F12, modifiers alone (except Right Shift), and chords.
+  - **Conflicts and buttons:** an input already in use asks "Move binding" or Cancel, and a move
+    clears the other slot. Clear (or Delete), Restore defaults (it asks first), Cancel, Apply, OK.
+  - **The copy:** the editor works on its own copy, and Apply writes it to the settings
+    (`changed`, saved at `overlay_sync`). Closing with unsaved changes asks: Keep editing,
+    Discard or Apply.
+- **Not done:** a keyboard for player 2. Controllers do not drive the editor's own table
+  differently from the rest of the menu (ImGui's navigation).
+- **`--menu-capture`** saves the bar, every dropdown, each sub-menu (opened by path), the
+  controls editor's states (controller tab, keyboard tab, listening, conflict, closing, defaults),
+  the records, About, and the paused bar.
+- **Removed from overlay.cpp** (a branch still using them needs rewriting to rows):
+  `setting_row`, `row_box`, `key_left` / `key_right`, `TAB_*` / `k_tab_label`, `draw_sections`,
+  `draw_panel`, the `page_*` functions, `open_panel` / `close_panel` (now `open_dialog` /
+  `close_dialog`), `bind_key`, `bind_pad`, `pad_name`.

@@ -172,6 +172,24 @@ l=leftshoulder
 r=rightshoulder
 start=start
 select=back
+
+[pad_alt]
+up=lefty-
+down=lefty+
+left=leftx-
+right=leftx+
+a=none
+...
+
+[pad2]
+...
+
+[pad2_alt]
+...
+
+[players]
+controller1=auto
+controller2=auto
 ```
 
 * `[game]`: `split_smooth` is the same as `--split-smooth`, `race_refreshes` is `--race-refreshes`
@@ -199,8 +217,15 @@ select=back
 * `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
   controller: `a` bottom, `b` right, `x` left, `y` top. The SNES B is the bottom button, so the
   default is `b=a`. Other names: `back`, `start`, `guide`, `leftshoulder`, `rightshoulder`,
-  `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`. The left stick always works as
-  the d-pad too.
+  `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`; stick directions `leftx-`,
+  `leftx+`, `lefty-` (up), `lefty+` (down), `rightx-`, `rightx+`, `righty-`, `righty+`; the
+  triggers `lefttrigger` and `righttrigger` (as buttons: on past a third of their travel); `none`.
+* `[pad_alt]` is a second binding for each button (either one holds it); by default the left
+  stick is the d-pad there. `[pad2]` and `[pad2_alt]` are player 2's (a file without them gives
+  player 2 the `[pad]` ones, as before).
+* `[players]`: `controller1` and `controller2` say which controller plays as each player: `auto`
+  (the first connected one the other player does not have; the default), `none`, or one the
+  in-game menu chose (its SDL GUID, then its name). The keyboard is always player 1's.
 * Comments are whole lines starting with `;` or `#` (not after a value: key names may hold
   those characters). A line the port does not understand is reported in the console (with its
   line number) and that setting keeps its default.
@@ -245,50 +270,66 @@ Command-line options:
 
 ## In-game menu
 
-A menu bar sits above the game's picture: **View**, **Game**, **Controls**, **Help**. The window is
-taller by the bar's height, so the picture is never covered or squeezed by it. It looks like the
-menu of the owner's Yu-Gi-Oh! Forbidden Memories port: a flat dark bar, the open menu in blue,
-square dropdowns with check boxes, radio buttons, shortcuts in grey and sub-menus beside them, the
-row under the cursor in blue. **F10** hides and shows the bar (also View > Hide menu bar;
-remembered in `tg3000.ini` as `show_menu`). **F1** opens the settings panel, a framed box over the
-dimmed game: its sections down the left (Video, Game, Sound, Controls, Bonus, Records, Passwords,
-Codes, Cheats, About) and the open one beside them, one setting per row with its value at the
-right (a check box for on / off, else the value between two small arrows; a click, Enter / A, or
-Left / Right changes it). Its text grows with the window, long lines wrap, a long section scrolls,
-and a narrow window shows the sections as a list first; the dropdowns' "... settings" items open
-it too. **Alt+Enter** switches fullscreen at any time.
+A menu bar sits above the game's picture: **Game**, **Video**, **Sound**, **Race**, **Extras**,
+**Controls**, **Help**. The window is taller by the bar's height, so the picture is never covered
+or squeezed by it. It looks and works like the menu of the owner's Yu-Gi-Oh! Forbidden Memories
+port: a flat dark bar, the open menu in blue, square dropdowns with check boxes, radio buttons,
+values and shortcuts in grey, sub-menus beside them, and the row under the cursor in blue. Every
+setting is a row of a dropdown; a row's longer explanation shows beside it while it is under the
+mouse or the cursor. There is no settings panel: only the controls editor, the track records and
+About open a box of their own.
 
+* **Opening it:** the mouse; **F1**; or on a controller the **Guide** button, or **Back + Start**
+  together. Then the arrows or the d-pad move through the dropdowns and their sub-menus, Enter or A
+  chooses, Esc or B goes back. **F10** hides and shows the bar (remembered as `show_menu`); F1 and
+  the controller still open the menus while it is hidden. **Alt+Enter** switches fullscreen at any
+  time.
 * With only the bar shown, the keyboard and the controller play the game as usual; the bar only
-  takes the mouse. While a dropdown or the panel is open (or the game is paused), the keyboard and
-  the controller work the menu and the game sees no buttons. Keys still held when the menu lets go
-  stay ignored by the game until you release them.
-* The game keeps running behind the menu unless you pick **Game > Pause game** (the bar then shows
-  PAUSED and a Resume button; Esc resumes too).
-* **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter (also View >
-  Picture filter) and the CRT's curvature; applied at once. Scanlines and CRT look best at 3x or
-  more. The renderer (Auto, GPU, Classic; the row also says which one draws now) applies at the
-  next start.
-* **Game:** pause; `split_smooth` and `race_refreshes` (see above). These two change the game's
-  pacing, so they are saved and take effect the **next time the game starts**. The experimental
-  `race_60` has no control here: set it in `tg3000.ini` (the menu keeps it). **Speed units:** both
-  players' speed in KPH or in MPH (the game's own choice is per player, and the split race's second
-  view stays MPH); set from the next race.
-* **Sound:** the music's and the effects' volume (0-100%), and mute while the window is not in
-  front; applied at once.
-* **Controls:** change the key and the controller button for each SNES button: click it, then
-  press the new key or button (Esc cancels; F1, F5, F9, F10 and F12 are kept for the port). Applied at
-  once. A key already in use moves to the button you took it from. The panel's sections change
-  with L1/R1 on a controller or Ctrl+PgUp/PgDn.
-* **Bonus:** the secret bonuses (see below); show or hide them on the bar.
-* **Records:** player 1's best lap and best race on each track, timed by the game's own race clock
-  (this race's laps too); kept in `records.txt` next to the program, one table per race pacing.
-* **Passwords:** every password the game shows (at the end of each system), newest first, with the
-  date, where it continues, the money and the difficulty; click one to copy it. Kept in
-  `passwords.txt` next to the program, so a password is never lost.
-* **Cheats:** the game's own track select (Select in a race) and never failing to qualify, the
-  switches its secret codes set, and money; for the session only, and noted in a debug report.
-* **About:** version, licence.
-* **Esc:** closes a dropdown or the panel, or ends a pause; with nothing open it quits, as before.
+  takes the mouse. While a dropdown or a box is open (or the game is paused), the keyboard and the
+  controller work the menu and the game sees no buttons. Keys still held when the menu lets go stay
+  ignored by the game until you release them.
+* **Game:** pause (the bar then shows PAUSED and a Resume button; Esc resumes too), save and load a
+  state (F5 / F9), quit.
+* **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter, the CRT's
+  curvature, the internal resolution, and the renderer (Auto, GPU, Classic: next start; the
+  sub-menu says which one draws now). Applied at once and saved to `tg3000.ini`.
+* **Sound:** the music's and the effects' volume (0 to 100%, in tens), and mute while the window
+  is not in front.
+* **Race:** the secret bonuses on the bar; speed units for both players (from the next race); and
+  the pacing, which waits for the **next start** (marked so): the smoother split race, the race
+  pacing (2 or 3 refreshes a step) and the experimental 60 pictures a second. The last row says
+  what is in effect now.
+* **Extras:** the secret bonuses' rules and amounts (and this race's state), the game's own codes
+  and the passwords the game showed (newest first; a click copies one; also in `passwords.txt`),
+  the track records (a box: player 1's best lap and race on each track, by the game's own race
+  clock; kept in `records.txt`, one table per pacing), and the cheats (the game's track select,
+  never failing to qualify, money; this session only, noted in a debug report).
+* **Controls:** the controls editor, and both kinds of bindings back to the defaults.
+* **Help:** the keys, and About (version, licence).
+* **Esc:** closes a dropdown or a box, or ends a pause; with nothing open it quits, as before.
+
+### Controls editor
+
+**Controls > Keyboard and controllers...** opens it, after the Forbidden Memories port's controls
+window:
+
+* **Keyboard** and **Controller** tabs and a **Player 1 | Player 2** switch at the top ("Unsaved
+  changes" shows there too). The keyboard always plays as player 1.
+* **Controller:** which one plays as this player: *Automatic* (the first connected one the other
+  player does not have; a player keeps its controller while it stays connected), *None*, or one
+  of the connected controllers by name; its state at the right (Connected, Not connected, No
+  controller found).
+* The bindings grouped as D-pad, face buttons, shoulders and system. A controller binding has a
+  **main** and an **alternate** input, so the d-pad and the left stick (the default alternate) can
+  both drive a direction; stick directions and the triggers can be bound as buttons. An input held
+  now shows green. A large window also shows a SNES pad whose buttons can be clicked.
+* **Rebind:** double-click a cell, or select it and press Enter / A or Rebind. Release everything,
+  then press the new key or input within 10 seconds; Esc, a click, the window losing focus or the
+  controller going away cancel. F1, F5, F9, F10, F12, Esc, a modifier alone and key combinations
+  are refused. An input another button already has asks first: **Move binding** or Cancel.
+* **Clear** (or Delete) empties a slot; **Restore defaults** asks first; nothing is saved until
+  **Apply** or **OK**; **Cancel** or Esc with unsaved changes asks whether to keep editing, discard
+  or apply.
 
 ### Quick save states (F5 / F9)
 
@@ -302,7 +343,7 @@ the game's C code is in its own calls, copied between two frames. Nothing is emu
 * the window's title says "state saved (F5)" or "state loaded (F9)" for two seconds (not seen in
   fullscreen); with `--debug-report` each one is a line in `inputs.txt` (a session with loads
   cannot be replayed);
-* F5 and F9 are not reserved in the Controls panel yet: do not give them to a game button.
+* F5 and F9 are the port's own keys: the controls editor refuses them for a game button.
 
 ### Secret bonuses
 
@@ -322,7 +363,7 @@ They are paid whatever your place. A fifth entry of the prize table (50,000) is 
 anything in the game. **Star codes:** a star's name on the password screen takes you straight to
 that star's system, and when the championship starts both players get 75,000 credits for each
 race skipped (every track before that system on the difficulty's list: 31 for the last star on
-normal, fewer on easy). The in-game menu's **Codes** section lists the game's own secret codes, read
+normal, fewer on easy). The in-game menu's **Extras > Codes** lists the game's own secret codes, read
 from your cartridge, with what each does. The helper only reads the game's memory: it never changes what the game does.
 
 Every change is saved to `tg3000.ini` at once (the menu rewrites the whole file, so comments you

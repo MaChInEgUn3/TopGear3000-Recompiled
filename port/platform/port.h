@@ -5,6 +5,7 @@
 
 #include <SDL3/SDL.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit);
@@ -90,6 +91,17 @@ void port_input_hide_key(SDL_Scancode key);
 void port_report_note(unsigned long frame, const char* what);
 /* Controller 2 as the game would read it now (input.c), and whether it is present. */
 uint16_t port_input_pad2_now(bool* present);
+/* The connected controllers, for the in-game menu (input.c): how many, the i-th one's name and
+   SDL GUID string (in connection order; "" past the end), which of them plays as player 0 or 1
+   now ([players] in settings.h; -1: none), and whether an input is held on the i-th one now
+   (`in` is a settings.h pad_input; a stick direction or a trigger past its 'on' threshold). */
+int port_input_pad_count(void);
+const char* port_input_pad_name(int i);
+void port_input_pad_guid(int i, char* out, size_t n);
+int port_input_player_pad_index(int player);
+bool port_input_pad_input_down(int i, int in);
+/* The i-th controller's SDL id (its events' `which`), 0 past the end. */
+SDL_JoystickID port_input_pad_id(int i);
 /* Print a summary of the currently loaded sound set (slots, sizes, total PCM samples). */
 void port_sound_print_set_summary(void);
 /* The race HUD's BG3 tile $157 (never sent in the race): true, with its 16 bytes as the game

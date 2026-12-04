@@ -265,7 +265,6 @@ struct State {
     /* "press a key" */
     Capture capture = CAPTURE_NONE;
     int capture_button = -1;
-    char capture_message[96] = {};
     /* the controller button just captured: until it is released, ImGui's controller navigation
        is off (it polls the controller itself and would take the same press as "activate") */
     int pad_release_wait = -1;
@@ -306,88 +305,10 @@ const char* key_name(SDL_Scancode sc) {
     return (n != nullptr && n[0] != '\0') ? n : "(none)";
 }
 
-/* SDL names the face buttons by their place on an Xbox controller. */
-const char* pad_name(SDL_GamepadButton b) {
-    switch (b) {
-        case SDL_GAMEPAD_BUTTON_SOUTH: return "a (bottom)";
-        case SDL_GAMEPAD_BUTTON_EAST: return "b (right)";
-        case SDL_GAMEPAD_BUTTON_WEST: return "x (left)";
-        case SDL_GAMEPAD_BUTTON_NORTH: return "y (top)";
-        default: break;
-    }
-    const char* n = SDL_GetGamepadStringForButton(b);
-    return n != nullptr ? n : "(none)";
-}
-
-/* Give SNES button i the key sc; a button that had sc gets i's old key (no key does two). */
-void bind_key(int i, SDL_Scancode sc) {
-    for (int j = 0; j < SETTINGS_BUTTONS; ++j) {
-        if (j != i && g.edit.keys[j] == sc) {
-            g.edit.keys[j] = g.edit.keys[i];
-            changed("keys.%s=%s", settings_buttons[j].name, SDL_GetScancodeName(g.edit.keys[j]));
-        }
-    }
-    g.edit.keys[i] = sc;
-    changed("keys.%s=%s", settings_buttons[i].name, SDL_GetScancodeName(sc));
-}
-
-void bind_pad(int i, SDL_GamepadButton b) {
-    for (int j = 0; j < SETTINGS_BUTTONS; ++j) {
-        if (j != i && g.edit.pad[j] == b) {
-            g.edit.pad[j] = g.edit.pad[i];
-            changed("pad.%s=%s", settings_buttons[j].name, SDL_GetGamepadStringForButton(g.edit.pad[j]));
-        }
-    }
-    g.edit.pad[i] = b;
-    changed("pad.%s=%s", settings_buttons[i].name, SDL_GetGamepadStringForButton(b));
-}
-
+/* Stop listening for a new key or button (the controls editor's rebind). */
 void end_capture() {
     g.capture = CAPTURE_NONE;
     g.capture_button = -1;
-    g.capture_message[0] = '\0';
-}
-
-/* The key or button pressed while a "press a key" waits. True: the event was taken. */
-bool capture_event(const SDL_Event* e) {
-    if (e->type == SDL_EVENT_KEY_DOWN) {
-        if (e->key.repeat) {
-            return true;
-        }
-        const SDL_Scancode sc = e->key.scancode;
-        if (sc == SDL_SCANCODE_ESCAPE) {
-            end_capture();
-            return true;
-        }
-        if (g.capture != CAPTURE_KEY) {
-            return true;  /* waiting for a controller button: only Esc counts */
-        }
-        if (sc == SDL_SCANCODE_F10 || sc == SDL_SCANCODE_F12 || sc == SDL_SCANCODE_F1 || sc == SDL_SCANCODE_F5
-            || sc == SDL_SCANCODE_F9) {  /* F5 / F9: save and load a state (savestate.c) */
-            snprintf(g.capture_message, sizeof g.capture_message, "%s is the port's own key: choose another.",
-                     key_name(sc));
-            return true;
-        }
-        /* only a key tg3000.ini can name (its name read back gives the same key) */
-        const char* name = SDL_GetScancodeName(sc);
-        if (name == nullptr || name[0] == '\0' || SDL_GetScancodeFromName(name) != sc) {
-            snprintf(g.capture_message, sizeof g.capture_message, "This key has no name the settings file can keep.");
-            return true;
-        }
-        bind_key(g.capture_button, sc);
-        end_capture();
-        return true;
-    }
-    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-        if (g.capture == CAPTURE_PAD) {
-            bind_pad(g.capture_button, (SDL_GamepadButton)e->gbutton.button);
-            g.pad_release_wait = e->gbutton.button;
-            end_capture();
-        }
-        return true;
-    }
-    /* releases (the Enter or the button that started the capture) and the rest go to ImGui */
-    return false;
 }
 
 bool is_mouse_event(Uint32 type) {
@@ -960,10 +881,9 @@ void reset_keys() {
 void reset_pad() {
     port_settings d;
     settings_defaults(&d);
-    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        g.edit.pad[i] = d.pad[i];
-    }
-    changed("pad=defaults");
+    memcpy(g.edit.pad, d.pad, sizeof g.edit.pad);
+    memcpy(g.edit.pad_alt, d.pad_alt, sizeof g.edit.pad_alt);
+    changed("pad=defaults (both players, main and alternate)");
 }
 
 void menu_game() {
@@ -1563,77 +1483,1170 @@ void heading(const char* title) {
     ImGui::Dummy(ImVec2(w, f + roundf(3.0f * u)));
 }
 
-/* One cell of the controls' grid: a grey box with a thin edge, blue under the cursor, gold while
-   it waits for a press. */
-bool bind_cell(const char* id, const char* text, bool waiting, float w, float h) {
-    const ImVec2 a = ImGui::GetCursorScreenPos();
-    const bool clicked = flat_selectable(id, ImVec2(w, h));
-    const bool focused = ImGui::IsItemFocused() || ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(waiting ? k_title : (focused ? k_row : k_bar_hover)));
-    if (!waiting && !focused) {
-        dl->AddRect(a, ImVec2(a.x + w, a.y + h), col(k_drop_edge));
-    }
-    const ImU32 tc = col(waiting ? k_navy_deep : (focused ? k_white : k_text));
-    const float tw = ImGui::CalcTextSize(text).x;
-    const float pad = roundf(8.0f * pu());
-    const float ty = a.y + roundf((h - g_pf) * 0.5f);
-    if (tw <= w - pad * 2.0f) {
-        dl->AddText(ImVec2(a.x + roundf((w - tw) * 0.5f), ty), tc, text);
-    } else {
-        text_fit(dl, ImVec2(a.x + pad, ty), tc, text, w - pad * 2.0f);
-    }
-    return clicked;
+/* ---- the controls editor (Controls > Keyboard and controllers...) ----
+
+   After the reference's controls window (its design only; docs/DECISIONS.md, "The controls
+   editor"): Keyboard and Controller tabs, a Player 1 | Player 2 switch, "Unsaved changes" at the
+   top; for the controller, which one plays as that player and its state; a SNES pad drawn here
+   whose buttons can be clicked; the bindings grouped (D-pad, face buttons, shoulders, system),
+   the controller's with a main and an alternate input each; a rebind that waits for everything to
+   be released, then for one key or input, for at most 10 seconds; a dialog when the input is
+   already in use; Clear, Rebind, Restore defaults, Cancel, Apply, OK. The editor works on its own
+   copy: nothing changes until Apply or OK. */
+
+const ImVec4 k_ce_face = rgb(30, 31, 34);       /* a cell */
+const ImVec4 k_ce_raised = rgb(52, 54, 59);     /* a row under the mouse, the table's head */
+const ImVec4 k_ce_hot = rgb(66, 69, 77);        /* the selected row */
+const ImVec4 k_ce_edge = rgb(74, 77, 85);
+const ImVec4 k_ce_faint = rgb(108, 110, 118);
+const ImVec4 k_ce_held = rgb(47, 125, 85);      /* a button held now, on the pad */
+const ImVec4 k_ce_held_cell = rgb(38, 96, 63);  /* ... in the table */
+const ImVec4 k_ce_on_held = rgb(234, 255, 243);
+const ImVec4 k_ce_good = rgb(76, 195, 138);
+const ImVec4 k_ce_warn = rgb(245, 182, 66);
+const ImVec4 k_ce_ring = rgb(140, 205, 160);    /* the selected button, on the pad */
+
+enum CtlModal { CTL_NONE, CTL_CONFLICT, CTL_DEFAULTS, CTL_CLOSE };
+
+struct CtlGroup {
+    const char* name;
+    int first;
+    int count;
+};
+/* settings_buttons' order: Up Down Left Right A B X Y L R Start Select */
+const CtlGroup k_ctl_groups[] = {{"D-pad", 0, 4}, {"Face buttons", 4, 4}, {"Shoulders", 8, 2}, {"System", 10, 2}};
+
+struct Ctl {
+    SDL_Scancode keys[SETTINGS_BUTTONS];
+    pad_input pad[SETTINGS_PLAYERS][SETTINGS_BUTTONS];
+    pad_input alt[SETTINGS_PLAYERS][SETTINGS_BUTTONS];
+    char controller[SETTINGS_PLAYERS][SETTINGS_CONTROLLER_NAME_MAX];
+    bool taken = false;  /* the copy taken from g.edit */
+    int tab = 1;         /* 0 Keyboard, 1 Controller */
+    int player = 0;
+    int row = 0;         /* the selected SNES button */
+    int slot = 0;        /* 0 main, 1 alternate */
+    bool armed = false;  /* listening: everything released since it began */
+    Uint64 listen_ms = 0;
+    int modal = CTL_NONE;
+    bool modal_focus = false;
+    /* a conflict: the input, where it goes, where it is now */
+    int input = PAD_NONE;
+    int to_row = 0, to_slot = 0, from_row = 0, from_slot = 0;
+    char status[160] = {};
+    bool status_warn = false;
+    Uint64 click_ms = 0;
+    int click_row = -1, click_slot = -1;
+};
+Ctl ctl;
+
+const char* const k_slot_name[2] = {"main", "alternate"};
+
+void ctl_say(bool warn, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+void ctl_say(bool warn, const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(ctl.status, sizeof ctl.status, fmt, ap);
+    va_end(ap);
+    ctl.status_warn = warn;
 }
 
-void dialog_controls() {
-    const float f = g_pf;
-    const float w = ImGui::GetContentRegionAvail().x;
-    const float pad = f * 0.75f;
-    const float name_w = f * 4.6f;
-    const float gap = f * 0.5f;
-    const float cell_w = (w - pad * 2.0f - name_w - gap * 2.0f) * 0.5f;
-    const float h = f * 1.8f;
+/* A controller input as the editor shows it. */
+const char* pad_input_label(pad_input in) {
+    switch (in) {
+        case PAD_NONE: return "Unbound";
+        case SDL_GAMEPAD_BUTTON_SOUTH: return "A (bottom)";
+        case SDL_GAMEPAD_BUTTON_EAST: return "B (right)";
+        case SDL_GAMEPAD_BUTTON_WEST: return "X (left)";
+        case SDL_GAMEPAD_BUTTON_NORTH: return "Y (top)";
+        case SDL_GAMEPAD_BUTTON_BACK: return "Back";
+        case SDL_GAMEPAD_BUTTON_GUIDE: return "Guide";
+        case SDL_GAMEPAD_BUTTON_START: return "Start";
+        case SDL_GAMEPAD_BUTTON_LEFT_STICK: return "Left stick click";
+        case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return "Right stick click";
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "Left shoulder";
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "Right shoulder";
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: return "D-pad up";
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "D-pad down";
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "D-pad left";
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "D-pad right";
+        case PAD_LEFTX_MINUS: return "Left stick left";
+        case PAD_LEFTX_PLUS: return "Left stick right";
+        case PAD_LEFTY_MINUS: return "Left stick up";
+        case PAD_LEFTY_PLUS: return "Left stick down";
+        case PAD_RIGHTX_MINUS: return "Right stick left";
+        case PAD_RIGHTX_PLUS: return "Right stick right";
+        case PAD_RIGHTY_MINUS: return "Right stick up";
+        case PAD_RIGHTY_PLUS: return "Right stick down";
+        case PAD_LEFT_TRIGGER: return "Left trigger";
+        case PAD_RIGHT_TRIGGER: return "Right trigger";
+        default: break;
+    }
+    const char* n = in >= 0 && in < SDL_GAMEPAD_BUTTON_COUNT ? SDL_GetGamepadStringForButton((SDL_GamepadButton)in)
+                                                            : nullptr;
+    return n != nullptr ? n : "?";
+}
+
+pad_input* ctl_pad_slot(int player, int row, int slot) {
+    return slot == 0 ? &ctl.pad[player][row] : &ctl.alt[player][row];
+}
+
+/* The editor's copy, from the settings the menu edits. */
+void ctl_take() {
+    memcpy(ctl.keys, g.edit.keys, sizeof ctl.keys);
+    memcpy(ctl.pad, g.edit.pad, sizeof ctl.pad);
+    memcpy(ctl.alt, g.edit.pad_alt, sizeof ctl.alt);
+    memcpy(ctl.controller, g.edit.controller, sizeof ctl.controller);
+    ctl.taken = true;
+    ctl.modal = CTL_NONE;
+    ctl.status[0] = '\0';
+    end_capture();
+}
+
+bool ctl_dirty() {
+    return memcmp(ctl.keys, g.edit.keys, sizeof ctl.keys) != 0 || memcmp(ctl.pad, g.edit.pad, sizeof ctl.pad) != 0
+           || memcmp(ctl.alt, g.edit.pad_alt, sizeof ctl.alt) != 0
+           || memcmp(ctl.controller, g.edit.controller, sizeof ctl.controller) != 0;
+}
+
+void ctl_apply() {
+    if (!ctl_dirty()) {
+        return;
+    }
+    memcpy(g.edit.keys, ctl.keys, sizeof ctl.keys);
+    memcpy(g.edit.pad, ctl.pad, sizeof ctl.pad);
+    memcpy(g.edit.pad_alt, ctl.alt, sizeof ctl.alt);
+    memcpy(g.edit.controller, ctl.controller, sizeof ctl.controller);
+    changed("controls: bindings and controllers applied (controller1=%s, controller2=%s)", ctl.controller[0],
+            ctl.controller[1]);
+    ctl_say(false, "Controls saved.");
+}
+
+void ctl_close() {
+    ctl.taken = false;
+    ctl.modal = CTL_NONE;
+    end_capture();
+    g.dialog = DIALOG_NONE;
+}
+
+/* Close, Esc, F1: with unsaved changes, ask first. */
+void ctl_request_close() {
     if (g.capture != CAPTURE_NONE) {
-        char msg[128];
-        snprintf(msg, sizeof msg, "SNES %s: press the new %s (Esc cancels).", k_button_label[g.capture_button],
-                 g.capture == CAPTURE_KEY ? "key" : "controller button");
-        para(msg, k_yellow);
-        if (g.capture_message[0] != '\0') {
-            para(g.capture_message, k_text_muted);
+        end_capture();
+        ctl_say(false, "Binding unchanged.");
+        return;
+    }
+    if (ctl.modal != CTL_NONE) {
+        ctl.modal = CTL_NONE;
+        return;
+    }
+    if (ctl_dirty()) {
+        ctl.modal = CTL_CLOSE;
+        ctl.modal_focus = true;
+        return;
+    }
+    ctl_close();
+}
+
+void ctl_listen(int row, int slot) {
+    ctl.row = row;
+    ctl.slot = ctl.tab == 0 ? 0 : slot;
+    g.capture = ctl.tab == 0 ? CAPTURE_KEY : CAPTURE_PAD;
+    g.capture_button = row;
+    ctl.armed = false;
+    ctl.listen_ms = SDL_GetTicks();
+    ctl_say(false, "Release everything you are holding, then press the input you want.");
+}
+
+void ctl_cancel(const char* why) {
+    end_capture();
+    ctl_say(false, "%s", why);
+}
+
+/* The new input for the selected slot: given, or a conflict to ask about. */
+void ctl_offer(int input) {
+    const int row = ctl.row;
+    const int slot = ctl.slot;
+    end_capture();
+    int from_row = -1;
+    int from_slot = 0;
+    for (int j = 0; j < SETTINGS_BUTTONS && from_row < 0; ++j) {
+        if (ctl.tab == 0) {
+            if (j != row && ctl.keys[j] == (SDL_Scancode)input) {
+                from_row = j;
+            }
+        } else {
+            for (int s = 0; s < 2; ++s) {
+                if ((j != row || s != slot) && *ctl_pad_slot(ctl.player, j, s) == input) {
+                    from_row = j;
+                    from_slot = s;
+                    break;
+                }
+            }
+        }
+    }
+    if (from_row >= 0) {
+        ctl.input = input;
+        ctl.to_row = row;
+        ctl.to_slot = slot;
+        ctl.from_row = from_row;
+        ctl.from_slot = from_slot;
+        ctl.modal = CTL_CONFLICT;
+        ctl.modal_focus = true;
+        return;
+    }
+    if (ctl.tab == 0) {
+        ctl.keys[row] = (SDL_Scancode)input;
+    } else {
+        *ctl_pad_slot(ctl.player, row, slot) = input;
+    }
+    ctl_say(false, "Binding updated. Apply to save.");
+}
+
+void ctl_clear() {
+    if (ctl.tab == 0) {
+        if (ctl.keys[ctl.row] == SDL_SCANCODE_UNKNOWN) {
+            ctl_say(false, "That slot is already empty.");
+            return;
+        }
+        ctl.keys[ctl.row] = SDL_SCANCODE_UNKNOWN;
+    } else {
+        pad_input* p = ctl_pad_slot(ctl.player, ctl.row, ctl.slot);
+        if (*p == PAD_NONE) {
+            ctl_say(false, "That slot is already empty.");
+            return;
+        }
+        *p = PAD_NONE;
+    }
+    ctl_say(false, "Binding cleared. Apply to save.");
+}
+
+void ctl_defaults() {
+    port_settings d;
+    settings_defaults(&d);
+    if (ctl.tab == 0) {
+        memcpy(ctl.keys, d.keys, sizeof ctl.keys);
+        ctl_say(false, "Keyboard defaults restored. Apply to save.");
+    } else {
+        memcpy(ctl.pad[ctl.player], d.pad[ctl.player], sizeof ctl.pad[0]);
+        memcpy(ctl.alt[ctl.player], d.pad_alt[ctl.player], sizeof ctl.alt[0]);
+        ctl_say(false, "Player %d's controller defaults restored. Apply to save.", ctl.player + 1);
+    }
+}
+
+/* The controller that plays as the editor's player now (input.c's list), or -1. */
+int ctl_pad_index() {
+    return port_input_player_pad_index(ctl.player);
+}
+
+/* Is this input held now (the table and the pad show it green)? */
+bool ctl_held(int row, int slot) {
+    if (ctl.tab == 0) {
+        int n = 0;
+        const bool* keys = SDL_GetKeyboardState(&n);
+        const SDL_Scancode sc = ctl.keys[row];
+        return keys != nullptr && sc > SDL_SCANCODE_UNKNOWN && (int)sc < n && keys[sc];
+    }
+    const int pad = ctl_pad_index();
+    const pad_input in = *ctl_pad_slot(ctl.player, row, slot);
+    return pad >= 0 && in != PAD_NONE && port_input_pad_input_down(pad, in);
+}
+
+bool ctl_row_held(int row) {
+    return ctl_held(row, 0) || (ctl.tab == 1 && ctl_held(row, 1));
+}
+
+/* Listening: armed once nothing is held; given up after 10 seconds. */
+void ctl_listen_tick() {
+    if (g.capture == CAPTURE_NONE) {
+        return;
+    }
+    if (SDL_GetTicks() - ctl.listen_ms > 10000) {
+        ctl_cancel("Nothing was pressed in time; binding unchanged.");
+        return;
+    }
+    if (ctl.armed) {
+        return;
+    }
+    bool held = false;
+    int n = 0;
+    const bool* keys = SDL_GetKeyboardState(&n);
+    for (int i = 0; keys != nullptr && i < n && !held; ++i) {
+        held = keys[i];
+    }
+    const int count = port_input_pad_count();
+    for (int p = 0; p < count && !held; ++p) {
+        for (int in = 0; in < SDL_GAMEPAD_BUTTON_COUNT && !held; ++in) {
+            held = port_input_pad_input_down(p, in);
+        }
+        for (int in = PAD_AXIS_FIRST; in < PAD_AXIS_END && !held; ++in) {
+            held = port_input_pad_input_down(p, in);
+        }
+    }
+    if (!held) {
+        ctl.armed = true;
+    }
+}
+
+/* The key or controller input pressed while the editor listens. True: the event was taken. */
+bool capture_event(const SDL_Event* e) {
+    switch (e->type) {
+        case SDL_EVENT_KEY_DOWN: {
+            if (e->key.repeat) {
+                return true;
+            }
+            const SDL_Scancode sc = e->key.scancode;
+            if (sc == SDL_SCANCODE_ESCAPE) {
+                ctl_cancel("Binding unchanged.");
+                return true;
+            }
+            if (!ctl.armed || g.capture != CAPTURE_KEY) {
+                return true;  /* still held from before, or waiting for the controller: only Esc counts */
+            }
+            const char* reserved = nullptr;
+            switch (sc) {
+                case SDL_SCANCODE_F1: reserved = "Reserved: opens the menus"; break;
+                case SDL_SCANCODE_F10: reserved = "Reserved: shows and hides the menu bar"; break;
+                case SDL_SCANCODE_F5:
+                case SDL_SCANCODE_F9: reserved = "Reserved: saves and loads a state"; break;
+                case SDL_SCANCODE_F12: reserved = "Reserved: marks a moment in a debug report"; break;
+                case SDL_SCANCODE_LCTRL:
+                case SDL_SCANCODE_RCTRL:
+                case SDL_SCANCODE_LALT:
+                case SDL_SCANCODE_RALT:
+                case SDL_SCANCODE_LSHIFT:
+                case SDL_SCANCODE_LGUI:
+                case SDL_SCANCODE_RGUI: reserved = "Modifier keys cannot be bound alone"; break;
+                default: break;
+            }
+            if (reserved != nullptr) {
+                ctl_say(true, "%s.", reserved);
+                return true;
+            }
+            int n = 0;
+            const bool* keys = SDL_GetKeyboardState(&n);
+            bool chord = (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0;
+            for (int i = 0; keys != nullptr && i < n && !chord; ++i) {
+                chord = keys[i] && i != (int)sc;
+            }
+            if (chord) {
+                ctl_say(true, "Key combinations cannot be bound. Release the keys and try again.");
+                return true;
+            }
+            /* only a key tg3000.ini can name (its name read back gives the same key) */
+            const char* name = SDL_GetScancodeName(sc);
+            if (name == nullptr || name[0] == '\0' || SDL_GetScancodeFromName(name) != sc) {
+                ctl_say(true, "This key has no name the settings file can keep.");
+                return true;
+            }
+            ctl_offer((int)sc);
+            return true;
+        }
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+            if (g.capture != CAPTURE_PAD || !ctl.armed) {
+                return true;
+            }
+            const int mine = ctl_pad_index();
+            const SDL_JoystickID which = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? e->gbutton.which : e->gaxis.which;
+            if (mine >= 0 && port_input_pad_id(mine) != which) {
+                return true;  /* another player's controller */
+            }
+            if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                if (e->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) {
+                    ctl_say(true, "Reserved: opens the menus.");
+                    return true;
+                }
+                g.pad_release_wait = e->gbutton.button;
+                ctl_offer(e->gbutton.button);
+                return true;
+            }
+            const int v = e->gaxis.value;
+            pad_input in = PAD_NONE;
+            switch (e->gaxis.axis) {
+                case SDL_GAMEPAD_AXIS_LEFTX: in = v < -16384 ? PAD_LEFTX_MINUS : (v > 16384 ? PAD_LEFTX_PLUS : PAD_NONE); break;
+                case SDL_GAMEPAD_AXIS_LEFTY: in = v < -16384 ? PAD_LEFTY_MINUS : (v > 16384 ? PAD_LEFTY_PLUS : PAD_NONE); break;
+                case SDL_GAMEPAD_AXIS_RIGHTX: in = v < -16384 ? PAD_RIGHTX_MINUS : (v > 16384 ? PAD_RIGHTX_PLUS : PAD_NONE); break;
+                case SDL_GAMEPAD_AXIS_RIGHTY: in = v < -16384 ? PAD_RIGHTY_MINUS : (v > 16384 ? PAD_RIGHTY_PLUS : PAD_NONE); break;
+                case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: in = v > 10923 ? PAD_LEFT_TRIGGER : PAD_NONE; break;
+                case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: in = v > 10923 ? PAD_RIGHT_TRIGGER : PAD_NONE; break;
+                default: break;
+            }
+            if (in != PAD_NONE) {
+                ctl_offer(in);
+            }
+            return true;
+        }
+        case SDL_EVENT_GAMEPAD_REMOVED: {
+            const int mine = ctl_pad_index();
+            if (g.capture == CAPTURE_PAD && (mine < 0 || port_input_pad_id(mine) == e->gdevice.which)) {
+                ctl_cancel("Controller disconnected; binding unchanged.");
+            }
+            return false;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            ctl_cancel("Binding unchanged.");
+            return true;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            ctl_cancel("Binding unchanged.");
+            return false;
+        default:
+            return false;  /* releases (the Enter that started it) and the rest go to ImGui */
+    }
+}
+
+/* ---- drawing ---- */
+
+/* A tab of the editor's head: its label, the chosen one on the page's colour with a blue line
+   under it. True when clicked. */
+bool ctl_tab(const char* label, bool on, bool enabled, float h) {
+    const float u = pu();
+    const float w = ImGui::CalcTextSize(label).x + roundf(28.0f * u);
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    char id[48];
+    snprintf(id, sizeof id, "##tab_%s", label);
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = flat_selectable(id, ImVec2(w, h));
+    const bool hover = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    ImGui::EndDisabled();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (on) {
+        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(k_ce_face));
+        dl->AddRectFilled(ImVec2(a.x, a.y + h - roundf(2.0f * u)), ImVec2(a.x + w, a.y + h), col(k_accent));
+    } else if (hover && enabled) {
+        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(k_ce_raised));
+    }
+    dl->AddText(ImVec2(a.x + roundf(14.0f * u), a.y + roundf((h - g_pf) * 0.5f)),
+                col(!enabled ? k_ce_faint : (on ? k_text : k_text_muted)), label);
+    return pressed && enabled;
+}
+
+/* A segment of the Player 1 | Player 2 switch. */
+bool ctl_segment(const char* label, bool on, float w, float h) {
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    char id[48];
+    snprintf(id, sizeof id, "##seg_%s", label);
+    const bool pressed = flat_selectable(id, ImVec2(w, h));
+    const bool hover = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(on ? k_accent : (hover ? k_ce_hot : k_ce_raised)));
+    const float tw = ImGui::CalcTextSize(label).x;
+    dl->AddText(ImVec2(roundf(a.x + (w - tw) * 0.5f), roundf(a.y + (h - g_pf) * 0.5f)), col(on ? k_white : k_text),
+                label);
+    return pressed;
+}
+
+/* The device string's GUID, and the GUID of connected controller i. */
+void ctl_guid_of(const char* device, char* out, size_t n) {
+    size_t i = 0;
+    while (device[i] != '\0' && device[i] != ' ' && i + 1 < n) {
+        out[i] = device[i];
+        ++i;
+    }
+    out[i] = '\0';
+}
+
+/* The player's controller choice: Automatic, None, or a device; its state at the right. */
+void ctl_controller_row(float row_h) {
+    const float u = pu();
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddText(ImVec2(a.x, a.y + roundf((row_h - g_pf) * 0.5f)), col(k_text_muted), "Controller");
+    const char* choice_now = ctl.controller[ctl.player];
+    const int count = port_input_pad_count();
+    char preview[128];
+    char guid_now[64];
+    ctl_guid_of(choice_now, guid_now, sizeof guid_now);
+    int connected_as = -1;
+    if (strcmp(choice_now, "auto") == 0) {
+        snprintf(preview, sizeof preview, "Automatic - first free controller");
+    } else if (strcmp(choice_now, "none") == 0) {
+        snprintf(preview, sizeof preview, "None - no controller for this player");
+    } else {
+        for (int i = 0; i < count && connected_as < 0; ++i) {
+            char guid[64];
+            port_input_pad_guid(i, guid, sizeof guid);
+            if (strcmp(guid, guid_now) == 0) {
+                connected_as = i;
+            }
+        }
+        if (connected_as >= 0) {
+            snprintf(preview, sizeof preview, "%s #%d", port_input_pad_name(connected_as), connected_as + 1);
+        } else {
+            const char* name = strchr(choice_now, ' ');
+            snprintf(preview, sizeof preview, "%s (not connected)", name != nullptr ? name + 1 : "Saved controller");
+        }
+    }
+    /* the state, as a pill at the right */
+    const char* state;
+    ImVec4 state_col;
+    const int playing = ctl_pad_index();
+    if (strcmp(choice_now, "none") == 0) {
+        state = "Switched off";
+        state_col = k_ce_faint;
+    } else if (playing >= 0) {
+        state = "Connected";
+        state_col = k_ce_good;
+    } else if (count == 0) {
+        state = "No controller found";
+        state_col = k_ce_warn;
+    } else {
+        state = "Not connected";
+        state_col = k_ce_warn;
+    }
+    const float pill_w = ImGui::CalcTextSize(state).x + roundf(20.0f * u);
+    const float pill_h = roundf(20.0f * u);
+    const ImVec2 p0(a.x + w - pill_w, a.y + roundf((row_h - pill_h) * 0.5f));
+    dl->AddRect(p0, ImVec2(p0.x + pill_w, p0.y + pill_h), col(state_col), pill_h * 0.5f, ImDrawFlags_None,
+                roundf(u) < 1.0f ? 1.0f : roundf(u));
+    dl->AddText(ImVec2(p0.x + roundf(10.0f * u), p0.y + roundf((pill_h - g_pf) * 0.5f)), col(state_col), state);
+    /* the choice: a dropdown of the reference's kind */
+    const float label_w = ImGui::CalcTextSize("Controller").x + roundf(12.0f * u);
+    const float combo_w = w - label_w - pill_w - roundf(12.0f * u);
+    ImGui::SetCursorScreenPos(ImVec2(a.x + label_w, a.y + roundf((row_h - ImGui::GetFrameHeight()) * 0.5f)));
+    ImGui::SetNextItemWidth(combo_w > 60.0f * u ? combo_w : 60.0f * u);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, k_ce_face);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, k_ce_raised);
+    ImGui::PushStyleColor(ImGuiCol_Button, k_ce_raised);
+    ImGui::PushStyleColor(ImGuiCol_Border, k_ce_edge);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, k_drop);
+    ImGui::PushStyleColor(ImGuiCol_Header, k_ce_hot);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, k_accent);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(8.0f * u), roundf(3.0f * u)));
+    if (ImGui::BeginCombo("##controller", preview)) {
+        const int other = 1 - ctl.player;
+        if (ImGui::Selectable("Automatic - first free controller", strcmp(choice_now, "auto") == 0)) {
+            snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "auto");
+        }
+        if (ImGui::Selectable("None - no controller for this player", strcmp(choice_now, "none") == 0)) {
+            snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "none");
+        }
+        char guid_other[64];
+        ctl_guid_of(ctl.controller[other], guid_other, sizeof guid_other);
+        for (int i = 0; i < count; ++i) {
+            char guid[64];
+            char label[160];
+            port_input_pad_guid(i, guid, sizeof guid);
+            const bool theirs = port_input_player_pad_index(other) == i || strcmp(guid, guid_other) == 0;
+            snprintf(label, sizeof label, "%s #%d%s##dev%d", port_input_pad_name(i), i + 1, theirs ? " (other player)" : "",
+                     i);
+            if (ImGui::Selectable(label, connected_as == i)) {
+                if (strcmp(guid, guid_other) == 0) {
+                    ctl_say(true, "That controller belongs to the other player. Release it there first.");
+                } else {
+                    snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "%s %s", guid,
+                             port_input_pad_name(i));
+                }
+            }
+        }
+        if (count == 0) {
+            ImGui::TextDisabled("No controller connected");
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(7);
+    ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + row_h));
+    ImGui::Dummy(ImVec2(w, 0.0f));
+}
+
+/* The SNES pad, drawn from plain shapes in a 1000 x 440 box scaled into `size`: the body, the
+   shoulders, the d-pad, the four face buttons, Select and Start. A held button is green, the
+   selected one ringed; a click selects its row, a double click rebinds it. */
+struct PadPart {
+    int row;          /* the SNES button (settings_buttons' order) */
+    float x0, y0, x1, y1;
+    bool round;       /* a disc (the face buttons) */
+    const char* label;
+};
+const PadPart k_pad_parts[] = {
+    {8, 70, 18, 330, 92, false, "L"},       {9, 670, 18, 930, 92, false, "R"},
+    {0, 200, 160, 262, 230, false, nullptr}, {1, 200, 290, 262, 360, false, nullptr},
+    {2, 130, 230, 200, 290, false, nullptr}, {3, 262, 230, 332, 290, false, nullptr},
+    {6, 728, 150, 812, 234, true, "X"},     {4, 812, 228, 896, 312, true, "A"},
+    {5, 728, 306, 812, 390, true, "B"},     {7, 644, 228, 728, 312, true, "Y"},
+    {11, 395, 262, 485, 296, false, nullptr}, {10, 515, 262, 605, 296, false, nullptr},
+};
+
+void ctl_pad_picture(ImVec2 a, ImVec2 size) {
+    const float u = pu();
+    const float k = size.x / 1000.0f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto P = [&](float x, float y) { return ImVec2(roundf(a.x + x * k), roundf(a.y + y * k)); };
+    const ImU32 edge = col(k_ce_edge);
+    /* the shoulders behind the body, then the body: a long rounded shape */
+    for (int i = 0; i < 2; ++i) {
+        const PadPart& s = k_pad_parts[i];
+        const bool sel = ctl.row == s.row;
+        const bool held = ctl_row_held(s.row);
+        dl->AddRectFilled(P(s.x0, s.y0), P(s.x1, s.y1), col(held ? k_ce_held : k_ce_face), 30.0f * k);
+        dl->AddRect(P(s.x0, s.y0), P(s.x1, s.y1), sel ? col(k_ce_ring) : edge, 30.0f * k, ImDrawFlags_None,
+                    sel ? roundf(3.0f * u) : 1.0f);
+        const ImVec2 t = ImGui::CalcTextSize(s.label);
+        dl->AddText(ImVec2(roundf(a.x + (s.x0 + s.x1) * 0.5f * k - t.x * 0.5f), roundf(a.y + 30.0f * k)),
+                    col(held ? k_ce_on_held : k_text_muted), s.label);
+    }
+    dl->AddRectFilled(P(40, 70), P(960, 436), col(k_ce_raised), 180.0f * k);
+    dl->AddRect(P(40, 70), P(960, 436), edge, 180.0f * k);
+    /* the d-pad's cross under its four arms */
+    dl->AddRectFilled(P(200, 160), P(262, 360), col(k_ce_face), 6.0f * k);
+    dl->AddRectFilled(P(130, 230), P(332, 290), col(k_ce_face), 6.0f * k);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    int hover = -1;
+    for (int i = 2; i < (int)(sizeof k_pad_parts / sizeof k_pad_parts[0]); ++i) {
+        const PadPart& s = k_pad_parts[i];
+        const ImVec2 q0 = P(s.x0, s.y0);
+        const ImVec2 q1 = P(s.x1, s.y1);
+        const bool sel = ctl.row == s.row;
+        const bool held = ctl_row_held(s.row);
+        const bool over = mouse.x >= q0.x && mouse.x < q1.x && mouse.y >= q0.y && mouse.y < q1.y;
+        if (over) {
+            hover = s.row;
+        }
+        if (s.round) {
+            const ImVec2 c((q0.x + q1.x) * 0.5f, (q0.y + q1.y) * 0.5f);
+            const float r = (q1.x - q0.x) * 0.5f;
+            dl->AddCircleFilled(c, r, col(held ? k_ce_held : k_ce_face));
+            dl->AddCircle(c, r, sel ? col(k_ce_ring) : (over ? col(k_text_muted) : edge), 0, sel ? roundf(3.0f * u) : 1.0f);
+            const ImVec2 t = ImGui::CalcTextSize(s.label);
+            dl->AddText(ImVec2(roundf(c.x - t.x * 0.5f), roundf(c.y - t.y * 0.5f)), col(held ? k_ce_on_held : k_text),
+                        s.label);
+        } else {
+            const float r = s.row >= 10 ? (q1.y - q0.y) * 0.5f : 0.0f;
+            if (held) {
+                dl->AddRectFilled(q0, q1, col(k_ce_held), r);
+            } else if (s.row >= 10) {
+                dl->AddRectFilled(q0, q1, col(k_ce_face), r);
+            }
+            if (sel || over) {
+                dl->AddRect(q0, q1, sel ? col(k_ce_ring) : col(k_text_muted), r, ImDrawFlags_None,
+                            sel ? roundf(3.0f * u) : 1.0f);
+            }
+        }
+    }
+    /* Select and Start's names under them */
+    const char* const names[2] = {"SELECT", "START"};
+    for (int i = 0; i < 2; ++i) {
+        const PadPart& s = k_pad_parts[10 + i];
+        ImGui::PushFont(nullptr, roundf(g_pf * 0.75f));
+        const ImVec2 t = ImGui::CalcTextSize(names[i]);
+        dl->AddText(ImVec2(roundf(a.x + (s.x0 + s.x1) * 0.5f * k - t.x * 0.5f), roundf(a.y + (s.y1 + 12.0f) * k)),
+                    col(k_text_muted), names[i]);
+        ImGui::PopFont();
+    }
+    /* the shoulders' and the rest's clicks: the whole picture is one item */
+    ImGui::SetCursorScreenPos(a);
+    ImGui::InvisibleButton("##pad_picture", size);
+    if (ImGui::IsItemHovered()) {
+        for (int i = 0; i < 2; ++i) {
+            const PadPart& s = k_pad_parts[i];
+            const ImVec2 q0 = P(s.x0, s.y0);
+            const ImVec2 q1 = P(s.x1, s.y1);
+            if (mouse.x >= q0.x && mouse.x < q1.x && mouse.y >= q0.y && mouse.y < q1.y) {
+                hover = s.row;
+            }
+        }
+    }
+    if (hover >= 0 && ImGui::IsItemClicked()) {
+        ctl.row = hover;
+        ctl.slot = 0;
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            ctl_listen(hover, 0);
+        }
+    }
+}
+
+/* One binding's cell. */
+void ctl_cell(int row, int slot, float w, float h) {
+    const float u = pu();
+    char id[24];
+    snprintf(id, sizeof id, "##c%d_%d", row, slot);
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const bool pressed = flat_selectable(id, ImVec2(w, h), ImGuiSelectableFlags_AllowDoubleClick);
+    const bool hover = ImGui::IsItemHovered();
+    const bool focused = ImGui::IsItemFocused();
+    if (focused && g.capture == CAPTURE_NONE) {
+        ctl.row = row;
+        ctl.slot = slot;
+        if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) {
+            ctl_clear();
+        }
+    }
+    if (pressed && g.capture == CAPTURE_NONE) {
+        ctl.row = row;
+        ctl.slot = slot;
+        if (!ImGui::IsItemClicked() || ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            ctl_listen(row, slot);  /* Enter / A, or a double click */
+        }
+    }
+    const bool selected = ctl.row == row && ctl.slot == slot;
+    const bool listening = g.capture != CAPTURE_NONE && g.capture_button == row && ctl.slot == slot;
+    const bool held = ctl_held(row, slot);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 b(a.x + w, a.y + h);
+    dl->AddRectFilled(a, b, col(held ? k_ce_held_cell : k_ce_face));
+    dl->AddRect(a, b, col(selected || listening ? k_accent : (hover ? k_text_muted : k_ce_edge)));
+    if (listening) {
+        const float i = roundf(2.0f * u);
+        dl->AddRect(ImVec2(a.x + i, a.y + i), ImVec2(b.x - i, b.y - i), col(k_accent));
+    }
+    char text[64];
+    ImU32 ink = col(held ? k_ce_on_held : k_text);
+    if (listening) {
+        const int left = 10 - (int)((SDL_GetTicks() - ctl.listen_ms) / 1000);
+        snprintf(text, sizeof text, "%s %ds", ctl.armed ? "press..." : "release...", left < 0 ? 0 : left);
+        ink = col(k_accent);
+    } else if (ctl.tab == 0) {
+        const SDL_Scancode sc = ctl.keys[row];
+        snprintf(text, sizeof text, "%s", sc == SDL_SCANCODE_UNKNOWN ? "Unbound" : key_name(sc));
+        if (sc == SDL_SCANCODE_UNKNOWN) {
+            ink = col(k_ce_faint);
         }
     } else {
-        para("Click a key or a button (or Enter / A on it), then press the new one. Applied at once. The left "
-             "stick is always the d-pad too.");
+        const pad_input in = *ctl_pad_slot(ctl.player, row, slot);
+        snprintf(text, sizeof text, "%s", pad_input_label(in));
+        if (in == PAD_NONE) {
+            ink = col(k_ce_faint);
+        }
     }
+    text_fit(dl, ImVec2(a.x + roundf(8.0f * u), a.y + roundf((h - g_pf) * 0.5f)), ink, text, w - roundf(16.0f * u));
+}
+
+/* The table: the column heads, then each group's heading and rows. */
+void ctl_table(float w) {
+    const float u = pu();
+    const float row_h = roundf(24.0f * u);
+    const float name_w = roundf(96.0f * u) < w * 0.3f ? roundf(96.0f * u) : roundf(w * 0.3f);
+    const float gap = roundf(6.0f * u);
+    const int slots = ctl.tab == 0 ? 1 : 2;
+    const float cell_w = floorf((w - name_w - gap * (float)slots) / (float)slots);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
     {
         const ImVec2 a = ImGui::GetCursorScreenPos();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddText(ImVec2(a.x + pad, a.y), col(k_heading), "SNES");
-        dl->AddText(ImVec2(a.x + pad + name_w + gap, a.y), col(k_heading), "Keyboard");
-        dl->AddText(ImVec2(a.x + pad + name_w + gap * 2.0f + cell_w, a.y), col(k_heading), "Controller");
-        ImGui::Dummy(ImVec2(w, f * 1.4f));
+        const float hh = roundf(22.0f * u);
+        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + hh), col(k_ce_raised));
+        ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
+        const float ty = a.y + roundf((hh - ImGui::GetFontSize()) * 0.5f);
+        dl->AddText(ImVec2(a.x + roundf(8.0f * u), ty), col(k_ce_faint), "SNES BUTTON");
+        if (ctl.tab == 0) {
+            dl->AddText(ImVec2(a.x + name_w + gap + roundf(8.0f * u), ty), col(k_ce_faint), "KEYBOARD KEY");
+        } else {
+            dl->AddText(ImVec2(a.x + name_w + gap + roundf(8.0f * u), ty), col(k_ce_faint), "BINDING");
+            dl->AddText(ImVec2(a.x + name_w + gap * 2.0f + cell_w + roundf(8.0f * u), ty), col(k_ce_faint), "ALTERNATE");
+        }
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(w, hh));
     }
-    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        ImGui::PushID(i);
+    for (const CtlGroup& grp : k_ctl_groups) {
         const ImVec2 a = ImGui::GetCursorScreenPos();
-        ImGui::GetWindowDrawList()->AddText(ImVec2(a.x + pad, a.y + (h - f) * 0.5f), col(k_text), k_button_label[i]);
-        ImGui::SetCursorScreenPos(ImVec2(a.x + pad + name_w + gap, a.y));
-        const bool waiting_key = g.capture == CAPTURE_KEY && g.capture_button == i;
-        if (bind_cell("##key", waiting_key ? "press a key..." : key_name(g.edit.keys[i]), waiting_key, cell_w, h)) {
-            g.capture = CAPTURE_KEY;
-            g.capture_button = i;
-            g.capture_message[0] = '\0';
+        const float gh = roundf(20.0f * u);
+        ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
+        const float tw = ImGui::CalcTextSize(grp.name).x;
+        dl->AddText(ImVec2(a.x + roundf(8.0f * u), a.y + roundf((gh - ImGui::GetFontSize()) * 0.5f)), col(k_ce_faint),
+                    grp.name);
+        ImGui::PopFont();
+        dl->AddRectFilled(ImVec2(a.x + roundf(16.0f * u) + tw, roundf(a.y + gh * 0.5f)), ImVec2(a.x + w, roundf(a.y + gh * 0.5f) + 1.0f),
+                          col(k_ce_edge));
+        ImGui::Dummy(ImVec2(w, gh));
+        for (int r = grp.first; r < grp.first + grp.count; ++r) {
+            const ImVec2 ra = ImGui::GetCursorScreenPos();
+            const bool sel = ctl.row == r;
+            const bool over = ImGui::IsMouseHoveringRect(ra, ImVec2(ra.x + w, ra.y + row_h));
+            if (sel) {
+                dl->AddRectFilled(ra, ImVec2(ra.x + w, ra.y + row_h), col(k_ce_hot));
+                dl->AddRectFilled(ra, ImVec2(ra.x + roundf(3.0f * u), ra.y + row_h), col(k_accent));
+            } else if (over) {
+                dl->AddRectFilled(ra, ImVec2(ra.x + w, ra.y + row_h), col(k_ce_raised));
+            }
+            text_fit(dl, ImVec2(ra.x + roundf(10.0f * u), ra.y + roundf((row_h - g_pf) * 0.5f)),
+                     col(ctl_row_held(r) ? k_ce_good : k_text), k_button_label[r], name_w - roundf(12.0f * u));
+            const float cy = ra.y + roundf(2.0f * u);
+            for (int s = 0; s < slots; ++s) {
+                ImGui::SetCursorScreenPos(ImVec2(ra.x + name_w + gap + (cell_w + gap) * (float)s, cy));
+                ctl_cell(r, s, cell_w, row_h - roundf(4.0f * u));
+            }
+            ImGui::SetCursorScreenPos(ImVec2(ra.x, ra.y + row_h));
+            ImGui::Dummy(ImVec2(w, 0.0f));
         }
-        ImGui::SameLine(0.0f, gap);
-        const bool waiting_pad = g.capture == CAPTURE_PAD && g.capture_button == i;
-        if (bind_cell("##pad", waiting_pad ? "press a button..." : pad_name(g.edit.pad[i]), waiting_pad, cell_w, h)) {
-            g.capture = CAPTURE_PAD;
-            g.capture_button = i;
-            g.capture_message[0] = '\0';
+    }
+}
+
+/* The ports' own keys, which no binding can take. */
+void ctl_fixed_keys() {
+    ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_Text, k_ce_faint);
+    ImGui::TextUnformatted("FIXED KEYS (not bindable)");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextWrapped("F1 menus   F10 menu bar   Alt+Enter fullscreen   F5 / F9 save and load a state   F12 mark a "
+                       "moment   Esc close   Guide, or Back + Start: the menus");
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+}
+
+/* The editor's head under the dialog's title: the tabs, the player switch; on the controller tab
+   the controller row. */
+void ctl_head() {
+    const float u = pu();
+    if (!ctl.taken) {
+        ctl_take();
+    }
+    ctl_listen_tick();
+    if (ctl.player == 1) {
+        ctl.tab = 1;  /* the keyboard plays as player 1 only */
+    }
+    const float tab_h = roundf(28.0f * u);
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(a.x, a.y + tab_h - 1.0f), ImVec2(a.x + w, a.y + tab_h),
+                                              col(k_ce_edge));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+    if (ctl_tab("Keyboard", ctl.tab == 0, ctl.player == 0, tab_h) && g.capture == CAPTURE_NONE) {
+        ctl.tab = 0;
+        ctl.slot = 0;
+    }
+    ImGui::SameLine();
+    if (ctl_tab("Controller", ctl.tab == 1, true, tab_h) && g.capture == CAPTURE_NONE) {
+        ctl.tab = 1;
+    }
+    /* Player 1 | Player 2 at the right */
+    const float seg_w = roundf(78.0f * u);
+    const float seg_h = roundf(22.0f * u);
+    const float sx = a.x + w - seg_w * 2.0f;
+    if (sx > ImGui::GetCursorScreenPos().x + roundf(8.0f * u)) {
+        ImGui::SetCursorScreenPos(ImVec2(sx, a.y + roundf((tab_h - seg_h) * 0.5f)));
+        if (ctl_segment("Player 1", ctl.player == 0, seg_w, seg_h) && g.capture == CAPTURE_NONE) {
+            ctl.player = 0;
         }
-        ImGui::Dummy(ImVec2(0.0f, f * 0.15f));
-        ImGui::PopID();
+        ImGui::SameLine();
+        if (ctl_segment("Player 2", ctl.player == 1, seg_w, seg_h) && g.capture == CAPTURE_NONE) {
+            ctl.player = 1;
+            ctl.tab = 1;
+        }
+    }
+    ImGui::PopStyleVar();
+    ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + tab_h + roundf(6.0f * u)));
+    const float row_h = roundf(28.0f * u);
+    if (ctl.tab == 1) {
+        ctl_controller_row(row_h);
+    } else {
+        const ImVec2 b = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddText(ImVec2(b.x, b.y + roundf((row_h - g_pf) * 0.5f)), col(k_text_muted),
+                                            "Keyboard bindings always play as player 1.");
+        ImGui::Dummy(ImVec2(w, row_h));
+    }
+}
+
+/* The page: the pad's picture beside the table (a wide box), above it (a narrow, tall one), or
+   left out (a small one); the selected binding's line with Clear and Rebind; the status. */
+void ctl_page() {
+    const float u = pu();
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float h = ImGui::GetContentRegionAvail().y;
+    const float line_h = roundf(26.0f * u);
+    const float status_h = roundf(20.0f * u);
+    const float list_h = h - line_h - status_h - roundf(6.0f * u);
+    const bool side = w >= roundf(560.0f * u);
+    const bool above = !side && list_h >= roundf(300.0f * u);
+    if (side) {
+        float pw = roundf(w * 0.4f);
+        pw = pw > roundf(360.0f * u) ? roundf(360.0f * u) : pw;
+        ImGui::BeginChild("##ctl_left", ImVec2(pw, list_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddText(a, col(k_text_muted), "SNES pad");
+        ImGui::Dummy(ImVec2(pw, g_pf + roundf(4.0f * u)));
+        ctl_pad_picture(ImGui::GetCursorScreenPos(), ImVec2(pw, roundf(pw * 0.44f)));
+        ImGui::Dummy(ImVec2(pw, roundf(10.0f * u)));
+        ctl_fixed_keys();
+        ImGui::EndChild();
+        ImGui::SameLine(0.0f, roundf(16.0f * u));
+    }
+    ImGui::BeginChild("##ctl_list", ImVec2(0.0f, list_h), ImGuiChildFlags_NavFlattened);
+    const float tw = ImGui::GetContentRegionAvail().x;
+    if (above) {
+        float pw = tw < roundf(300.0f * u) ? tw : roundf(300.0f * u);
+        ctl_pad_picture(ImVec2(ImGui::GetCursorScreenPos().x + roundf((tw - pw) * 0.5f), ImGui::GetCursorScreenPos().y),
+                        ImVec2(pw, roundf(pw * 0.44f)));
+        ImGui::Dummy(ImVec2(tw, roundf(6.0f * u)));
+    }
+    ctl_table(tw);
+    if (!side) {
+        ImGui::Dummy(ImVec2(tw, roundf(8.0f * u)));
+        ctl_fixed_keys();
+    }
+    ImGui::EndChild();
+    /* the selected binding, Clear and Rebind */
+    {
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        const char* group = "";
+        for (const CtlGroup& grp : k_ctl_groups) {
+            if (ctl.row >= grp.first && ctl.row < grp.first + grp.count) {
+                group = grp.name;
+            }
+        }
+        char what[64];
+        if (ctl.tab == 0) {
+            snprintf(what, sizeof what, "%s", ctl.keys[ctl.row] == SDL_SCANCODE_UNKNOWN ? "Unbound" : key_name(ctl.keys[ctl.row]));
+        } else {
+            snprintf(what, sizeof what, "%s", pad_input_label(*ctl_pad_slot(ctl.player, ctl.row, ctl.slot)));
+        }
+        char line[160];
+        if (ctl.tab == 0) {
+            snprintf(line, sizeof line, "%s / %s: %s", group, k_button_label[ctl.row], what);
+        } else {
+            snprintf(line, sizeof line, "%s / %s (%s): %s", group, k_button_label[ctl.row], k_slot_name[ctl.slot], what);
+        }
+        const char* rebind = g.capture != CAPTURE_NONE ? "Stop" : "Rebind";
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(12.0f * u), roundf(3.0f * u)));
+        const float bw1 = ImGui::CalcTextSize("Clear").x + roundf(24.0f * u);
+        const float bw2 = ImGui::CalcTextSize("Rebind").x + roundf(24.0f * u);
+        const float bh = ImGui::GetFrameHeight();
+        text_fit(ImGui::GetWindowDrawList(), ImVec2(a.x, a.y + roundf((line_h - g_pf) * 0.5f)), col(k_text), line,
+                 w - bw1 - bw2 - roundf(20.0f * u));
+        ImGui::SetCursorScreenPos(ImVec2(a.x + w - bw1 - bw2 - roundf(6.0f * u), a.y + roundf((line_h - bh) * 0.5f)));
+        if (choice("Clear", false, ImVec2(bw1, 0.0f)) && g.capture == CAPTURE_NONE) {
+            ctl_clear();
+        }
+        ImGui::SameLine(0.0f, roundf(6.0f * u));
+        if (choice(rebind, g.capture != CAPTURE_NONE, ImVec2(bw2, 0.0f))) {
+            if (g.capture != CAPTURE_NONE) {
+                ctl_cancel("Binding unchanged.");
+            } else {
+                ctl_listen(ctl.row, ctl.slot);
+            }
+        }
+        ImGui::PopStyleVar();
+        ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + line_h));
+    }
+    /* the countdown while listening, or the last message */
+    {
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        char text[200];
+        ImVec4 c = ctl.status_warn ? k_ce_warn : k_text_muted;
+        if (g.capture != CAPTURE_NONE) {
+            const int left = 10 - (int)((SDL_GetTicks() - ctl.listen_ms) / 1000);
+            if (!ctl.armed) {
+                snprintf(text, sizeof text, "Release everything you are holding, then press the input you want.");
+            } else {
+                snprintf(text, sizeof text, "Listening for %s%s%s - %d seconds left. Esc cancels.",
+                         k_button_label[ctl.row], ctl.tab == 1 ? (ctl.slot == 0 ? " (main)" : " (alternate)") : "",
+                         "", left < 0 ? 0 : left);
+            }
+            if (ctl.status_warn) {
+                snprintf(text, sizeof text, "%s", ctl.status);
+            } else {
+                c = k_accent;
+            }
+        } else {
+            snprintf(text, sizeof text, "%s", ctl.status);
+        }
+        text_fit(ImGui::GetWindowDrawList(), ImVec2(a.x, a.y + roundf(3.0f * u)), col(c), text, w);
+        ImGui::Dummy(ImVec2(w, status_h));
+    }
+}
+
+/* The footer: Restore defaults at the left; Cancel, Apply, OK at the right. */
+void ctl_footer() {
+    const float u = pu();
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float gap = roundf(8.0f * u);
+    const float cw = ImGui::CalcTextSize("Cancel").x + st.FramePadding.x * 2.0f;
+    const float aw = ImGui::CalcTextSize("Apply").x + st.FramePadding.x * 2.0f;
+    const float ow = ImGui::CalcTextSize("OK").x + st.FramePadding.x * 2.0f + roundf(18.0f * u);
+    const char* restore = w > cw + aw + ow + gap * 3.0f + ImGui::CalcTextSize("Restore defaults").x + st.FramePadding.x * 2.0f
+                              ? "Restore defaults"
+                              : "Defaults";
+    const float x0 = ImGui::GetCursorPosX();
+    if (choice(restore, false) && g.capture == CAPTURE_NONE) {
+        ctl.modal = CTL_DEFAULTS;
+        ctl.modal_focus = true;
+    }
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(x0 + w - ow - aw - cw - gap * 2.0f);
+    if (choice("Cancel", false, ImVec2(cw, 0.0f))) {
+        ctl_request_close();
+    }
+    ImGui::SameLine(0.0f, gap);
+    const bool dirty = ctl_dirty();
+    ImGui::BeginDisabled(!dirty);
+    ImGui::PushStyleColor(ImGuiCol_Border, dirty ? k_accent : k_drop_edge);
+    if (choice("Apply", false, ImVec2(aw, 0.0f))) {
+        ctl_apply();
+    }
+    ImGui::PopStyleColor();
+    ImGui::EndDisabled();
+    ImGui::SameLine(0.0f, gap);
+    if (choice("OK", true, ImVec2(ow, 0.0f))) {
+        ctl_apply();
+        ctl_close();
+    }
+}
+
+/* The editor's own dialogs, over it: a conflict, Restore defaults, closing with unsaved changes. */
+void ctl_modal() {
+    if (ctl.modal == CTL_NONE) {
+        return;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    const float u = pu();
+    char body[256];
+    const char* title = "";
+    const char* buttons[3] = {};
+    int count = 2;
+    switch (ctl.modal) {
+        case CTL_CONFLICT: {
+            title = "Input already in use";
+            const char* input = ctl.tab == 0 ? key_name((SDL_Scancode)ctl.input) : pad_input_label(ctl.input);
+            if (ctl.tab == 0) {
+                snprintf(body, sizeof body, "%s is already bound to %s. Move it to %s instead?", input,
+                         k_button_label[ctl.from_row], k_button_label[ctl.to_row]);
+            } else {
+                snprintf(body, sizeof body, "%s is already bound to %s (%s). Move it to %s (%s) instead?", input,
+                         k_button_label[ctl.from_row], k_slot_name[ctl.from_slot], k_button_label[ctl.to_row],
+                         k_slot_name[ctl.to_slot]);
+            }
+            buttons[0] = "Cancel";
+            buttons[1] = "Move binding";
+            break;
+        }
+        case CTL_DEFAULTS:
+            title = "Restore defaults";
+            if (ctl.tab == 0) {
+                snprintf(body, sizeof body, "Restore the default keyboard bindings? The controllers are not touched.");
+            } else {
+                snprintf(body, sizeof body,
+                         "Restore player %d's default controller bindings? The other player and the keyboard are not "
+                         "touched.",
+                         ctl.player + 1);
+            }
+            buttons[0] = "Cancel";
+            buttons[1] = "Restore";
+            break;
+        default:
+            title = "Unsaved changes";
+            snprintf(body, sizeof body, "Save your new bindings before closing?");
+            buttons[0] = "Keep editing";
+            buttons[1] = "Discard";
+            buttons[2] = "Apply";
+            count = 3;
+            break;
+    }
+    float w = roundf(460.0f * u);
+    w = w > io.DisplaySize.x - roundf(40.0f * u) ? io.DisplaySize.x - roundf(40.0f * u) : w;
+    ImGui::SetNextWindowPos(ImVec2(roundf(io.DisplaySize.x * 0.5f), roundf(io.DisplaySize.y * 0.5f)), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
+    if (ctl.modal_focus) {
+        ImGui::SetNextWindowFocus();
+        ctl.modal_focus = false;
+    }
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, k_drop);
+    ImGui::PushStyleColor(ImGuiCol_Border, k_accent);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, roundf(u) < 1.0f ? 1.0f : roundf(u));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    int chosen = -1;
+    if (ImGui::Begin("##ctl_modal", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+                         | ImGuiWindowFlags_AlwaysAutoResize)) {
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        const float th = roundf(30.0f * u);
+        const float pad = roundf(16.0f * u);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + th), col(k_ce_raised));
+        dl->AddText(ImVec2(a.x + pad, a.y + roundf((th - g_pf) * 0.5f)), col(k_title), title);
+        ImGui::Dummy(ImVec2(w, th + roundf(12.0f * u)));
+        ImGui::SetCursorPosX(pad);
+        ImGui::PushTextWrapPos(w - pad);
+        ImGui::TextUnformatted(body);
+        ImGui::PopTextWrapPos();
+        ImGui::Dummy(ImVec2(w, roundf(14.0f * u)));
+        /* the buttons at the right: the last one acts; Keep editing alone at the left */
+        float bw[3];
+        float total = 0.0f;
+        for (int i = 0; i < count; ++i) {
+            bw[i] = ImGui::CalcTextSize(buttons[i]).x + roundf(28.0f * u);
+            total += bw[i] + roundf(8.0f * u);
+        }
+        const float y = ImGui::GetCursorPosY();
+        float x = w - pad - total + roundf(8.0f * u);
+        for (int i = 0; i < count; ++i) {
+            if (count == 3 && i == 0) {
+                ImGui::SetCursorPos(ImVec2(pad, y));
+            } else {
+                ImGui::SetCursorPos(ImVec2(x, y));
+            }
+            if (choice(buttons[i], i == count - 1, ImVec2(bw[i], 0.0f))) {
+                chosen = i;
+            }
+            if (!(count == 3 && i == 0)) {
+                x += bw[i] + roundf(8.0f * u);
+            } else {
+                x += bw[i] + roundf(8.0f * u);
+            }
+            if (i == count - 1) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::Dummy(ImVec2(w, roundf(14.0f * u)));
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    if (chosen < 0) {
+        return;
+    }
+    const int modal = ctl.modal;
+    ctl.modal = CTL_NONE;
+    if (modal == CTL_CONFLICT && chosen == 1) {
+        if (ctl.tab == 0) {
+            ctl.keys[ctl.from_row] = SDL_SCANCODE_UNKNOWN;
+            ctl.keys[ctl.to_row] = (SDL_Scancode)ctl.input;
+        } else {
+            *ctl_pad_slot(ctl.player, ctl.from_row, ctl.from_slot) = PAD_NONE;
+            *ctl_pad_slot(ctl.player, ctl.to_row, ctl.to_slot) = ctl.input;
+        }
+        ctl_say(false, "Binding moved. Apply to save.");
+    } else if (modal == CTL_CONFLICT) {
+        ctl_say(false, "Binding unchanged.");
+    } else if (modal == CTL_DEFAULTS && chosen == 1) {
+        ctl_defaults();
+    } else if (modal == CTL_CLOSE && chosen == 1) {
+        ctl_close();  /* Discard */
+    } else if (modal == CTL_CLOSE && chosen == 2) {
+        ctl_apply();
+        ctl_close();
+    }
+}
+
+/* Captures (--menu-capture): the editor's states, set without a keyboard or a controller. */
+void ctl_capture_state(int state) {
+    ctl_take();
+    ctl.player = 0;
+    ctl.tab = state == 1 ? 0 : 1;
+    ctl.row = 5;
+    ctl.slot = 0;
+    switch (state) {
+        case 2:  /* listening */
+            ctl_listen(4, 1);
+            ctl.armed = true;
+            break;
+        case 3:  /* a conflict: the B button's input offered to A's alternate */
+            ctl.row = 4;
+            ctl.slot = 1;
+            ctl_offer(ctl.pad[0][5]);
+            break;
+        case 4:  /* closing with a change not applied */
+            ctl.alt[0][8] = PAD_LEFT_TRIGGER;
+            ctl.modal = CTL_CLOSE;
+            break;
+        case 5:
+            ctl.modal = CTL_DEFAULTS;
+            break;
+        default:
+            break;
     }
 }
 
@@ -1724,6 +2737,11 @@ const char* dialog_title(int d) {
 
 /* The dialog shown: a framed box centred over the dimmed area below the bar. */
 void draw_dialog(float top) {
+    static int shown_before = DIALOG_NONE;
+    if (g.dialog == DIALOG_CONTROLS && shown_before != DIALOG_CONTROLS) {
+        ctl.taken = false;  /* opened now: a fresh copy of the settings */
+    }
+    shown_before = g.dialog;
     const ImGuiIO& io = ImGui::GetIO();
     const float area_h = io.DisplaySize.y - top;
     /* the font follows the window's height: 13 units, a unit being the area's height / 440
@@ -1736,7 +2754,7 @@ void draw_dialog(float top) {
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, top), io.DisplaySize, k_dim);
 
     const float margin = roundf(8.0f * u);
-    float w = roundf((g.dialog == DIALOG_CONTROLS ? 520.0f : 480.0f) * u);
+    float w = roundf((g.dialog == DIALOG_CONTROLS ? 760.0f : 480.0f) * u);
     float h = roundf(31.0f * f);
     w = w > io.DisplaySize.x - margin * 2.0f ? io.DisplaySize.x - margin * 2.0f : w;
     h = h > area_h - margin * 2.0f ? area_h - margin * 2.0f : h;
@@ -1764,19 +2782,27 @@ void draw_dialog(float top) {
         /* the title line: the name in gold, the game's state at the right */
         {
             const ImVec2 a = ImGui::GetCursorScreenPos();
-            const char* sub = g.paused ? "Game paused" : "Game running";
+            const bool controls = g.dialog == DIALOG_CONTROLS;
+            const bool unsaved = controls && ctl.taken && ctl_dirty();
+            const char* sub = controls ? (unsaved ? "Unsaved changes" : "") : (g.paused ? "Game paused" : "Game running");
             const float sw = ImGui::CalcTextSize(sub).x;
             const float right = wp.x + w - st.WindowPadding.x;
-            wdl->AddText(ImVec2(right - sw, a.y), col(g.paused ? k_title : k_text_muted), sub);
+            wdl->AddText(ImVec2(right - sw, a.y), col(unsaved ? k_ce_warn : (g.paused ? k_title : k_text_muted)), sub);
             text_fit(wdl, a, col(k_title), dialog_title(g.dialog), right - sw - roundf(16.0f * u) - a.x);
             ImGui::Dummy(ImVec2(0.0f, f + roundf(5.0f * u)));
+        }
+        const bool modal = g.dialog == DIALOG_CONTROLS && ctl.modal != CTL_NONE;
+        ImGui::BeginDisabled(modal);  /* the editor's own dialog has the keys and the mouse */
+        if (g.dialog == DIALOG_CONTROLS) {
+            ctl_head();
         }
         const float footer_h = ImGui::GetFrameHeight() + roundf(8.0f * u);
         const float body_h = ImGui::GetContentRegionAvail().y - footer_h;
         /* flattened: the arrows and the d-pad go from cell to cell */
-        ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_NavFlattened);
+        ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_NavFlattened,
+                          g.dialog == DIALOG_CONTROLS ? ImGuiWindowFlags_NoScrollbar : 0);
         switch (g.dialog) {
-            case DIALOG_CONTROLS: dialog_controls(); break;
+            case DIALOG_CONTROLS: ctl_page(); break;
             case DIALOG_RECORDS: dialog_records(); break;
             default: dialog_about(); break;
         }
@@ -1799,8 +2825,17 @@ void draw_dialog(float top) {
         }
         ImGui::EndChild();
 
-        /* the footer: the keys in grey (as many as fit), or the last save; Close in blue */
+        /* the footer: the keys in grey (as many as fit), or the last save; Close in blue (the
+           controls editor: its own buttons) */
         ImGui::Dummy(ImVec2(0.0f, roundf(5.0f * u)));
+        if (g.dialog == DIALOG_CONTROLS) {
+            ctl_footer();
+            ImGui::EndDisabled();
+            if (modal) {
+                wdl->AddRectFilled(wp, ImVec2(wp.x + w, wp.y + h), IM_COL32(0, 0, 0, 100));
+            }
+        } else {
+        ImGui::EndDisabled();
         const char* close_label = "Close";
         const float cw = ImGui::CalcTextSize(close_label).x + st.FramePadding.x * 2.0f;
         const float room = ImGui::GetContentRegionAvail().x - cw - st.ItemSpacing.x;
@@ -1829,8 +2864,12 @@ void draw_dialog(float top) {
         if (choice(close_label, true, ImVec2(cw, 0.0f))) {
             g.dialog = DIALOG_NONE;
         }
+        }
     }
     ImGui::End();
+    if (g.dialog == DIALOG_CONTROLS) {
+        ctl_modal();  /* over the editor, in the same font */
+    }
     ImGui::PopStyleVar(10);
     ImGui::PopStyleColor(2);
     ImGui::PopFont();
@@ -1843,6 +2882,10 @@ void draw_dialog(float top) {
    and the controller on it (the bar drawn over the picture for it while hidden); again, or with
    a dropdown or a dialog open, everything closes. */
 void toggle_menus() {
+    if (g.dialog == DIALOG_CONTROLS) {
+        ctl_request_close();  /* asks first when there are unsaved changes */
+        return;
+    }
     if (g.popup_open || g.dialog != DIALOG_NONE || g_force_menu >= 0) {
         g_close_menus = true;
         g_force_menu = -1;
@@ -1973,6 +3016,8 @@ extern "C" bool overlay_event(const SDL_Event* e) {
         if (!e->key.repeat) {
             if (g.popup_open) {
                 ImGui_ImplSDL3_ProcessEvent(e);  /* ImGui closes the dropdown */
+            } else if (g.dialog == DIALOG_CONTROLS) {
+                ctl_request_close();
             } else if (g.dialog != DIALOG_NONE) {
                 close_dialog();
             } else if (g.paused) {
@@ -2020,10 +3065,10 @@ extern "C" void overlay_sync(void) {
         apply_window(*file, g.edit);
         *file = g.edit;
         /* the ones the game never sees apply now; the pacing waits for the next start */
-        for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-            now->keys[i] = g.edit.keys[i];
-            now->pad[i] = g.edit.pad[i];
-        }
+        memcpy(now->keys, g.edit.keys, sizeof now->keys);
+        memcpy(now->pad, g.edit.pad, sizeof now->pad);
+        memcpy(now->pad_alt, g.edit.pad_alt, sizeof now->pad_alt);
+        memcpy(now->controller, g.edit.controller, sizeof now->controller);
         now->window_scale = g.edit.window_scale;
         now->fullscreen = g.edit.fullscreen;
         now->show_menu = g.edit.show_menu;
@@ -2120,31 +3165,37 @@ struct CaptureStep {
     const char* path[2];   /* the sub-menus to open in it */
     int dialog;            /* DIALOG_* when menu is -1 */
     int downs;
+    int editor;            /* the controls editor's state (ctl_capture_state), or -1 */
     const char* name;
 };
 const CaptureStep k_capture_steps[] = {
-    {0, {}, 0, 0, "menu_game"},
-    {1, {}, 0, 0, "menu_video"},
-    {1, {"Window scale"}, 0, 0, "menu_video_scale"},
-    {1, {"Picture filter"}, 0, 0, "menu_video_filter"},
-    {1, {"Internal resolution"}, 0, 0, "menu_video_internal"},
-    {1, {"Renderer"}, 0, 0, "menu_video_renderer"},
-    {2, {}, 0, 0, "menu_sound"},
-    {2, {"Music"}, 0, 0, "menu_sound_music"},
-    {2, {"Sound effects"}, 0, 0, "menu_sound_effects"},
-    {3, {}, 0, 2, "menu_race"},
-    {3, {"Speed units"}, 0, 0, "menu_race_units"},
-    {3, {"Race pacing"}, 0, 0, "menu_race_pacing"},
-    {4, {}, 0, 0, "menu_extras"},
-    {4, {"Secret bonuses"}, 0, 0, "menu_extras_bonuses"},
-    {4, {"Codes"}, 0, 0, "menu_extras_codes"},
-    {4, {"Passwords"}, 0, 0, "menu_extras_passwords"},
-    {4, {"Cheats"}, 0, 0, "menu_extras_cheats"},
-    {5, {}, 0, 0, "menu_controls"},
-    {6, {}, 0, 0, "menu_help"},
-    {-1, {}, DIALOG_CONTROLS, 2, "dialog_controls"},
-    {-1, {}, DIALOG_RECORDS, 0, "dialog_records"},
-    {-1, {}, DIALOG_ABOUT, 0, "dialog_about"},
+    {0, {}, 0, 0, -1, "menu_game"},
+    {1, {}, 0, 0, -1, "menu_video"},
+    {1, {"Window scale"}, 0, 0, -1, "menu_video_scale"},
+    {1, {"Picture filter"}, 0, 0, -1, "menu_video_filter"},
+    {1, {"Internal resolution"}, 0, 0, -1, "menu_video_internal"},
+    {1, {"Renderer"}, 0, 0, -1, "menu_video_renderer"},
+    {2, {}, 0, 0, -1, "menu_sound"},
+    {2, {"Music"}, 0, 0, -1, "menu_sound_music"},
+    {2, {"Sound effects"}, 0, 0, -1, "menu_sound_effects"},
+    {3, {}, 0, 2, -1, "menu_race"},
+    {3, {"Speed units"}, 0, 0, -1, "menu_race_units"},
+    {3, {"Race pacing"}, 0, 0, -1, "menu_race_pacing"},
+    {4, {}, 0, 0, -1, "menu_extras"},
+    {4, {"Secret bonuses"}, 0, 0, -1, "menu_extras_bonuses"},
+    {4, {"Codes"}, 0, 0, -1, "menu_extras_codes"},
+    {4, {"Passwords"}, 0, 0, -1, "menu_extras_passwords"},
+    {4, {"Cheats"}, 0, 0, -1, "menu_extras_cheats"},
+    {5, {}, 0, 0, -1, "menu_controls"},
+    {6, {}, 0, 0, -1, "menu_help"},
+    {-1, {}, DIALOG_CONTROLS, 0, 0, "dialog_controls"},
+    {-1, {}, DIALOG_CONTROLS, 0, 1, "dialog_controls_keyboard"},
+    {-1, {}, DIALOG_CONTROLS, 0, 2, "dialog_controls_listening"},
+    {-1, {}, DIALOG_CONTROLS, 0, 3, "dialog_controls_conflict"},
+    {-1, {}, DIALOG_CONTROLS, 0, 4, "dialog_controls_close"},
+    {-1, {}, DIALOG_CONTROLS, 0, 5, "dialog_controls_defaults"},
+    {-1, {}, DIALOG_RECORDS, 0, -1, "dialog_records"},
+    {-1, {}, DIALOG_ABOUT, 0, -1, "dialog_about"},
 };
 const int k_capture_step_count = (int)(sizeof k_capture_steps / sizeof k_capture_steps[0]);
 
@@ -2186,6 +3237,8 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
         }
     } else if (step == 1) {
         g_capture_downs = c.downs;
+    } else if (step == 2 && c.menu < 0 && c.editor >= 0) {
+        ctl_capture_state(c.editor);
     } else if (step == 5) {
         capture_save(c.name);
     }
