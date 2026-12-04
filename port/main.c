@@ -4,6 +4,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "mixer.h"
+#include "cheats.h"
 #include "crash.h"
 #include "gpu_present.h"
 #include "overlay.h"
@@ -136,7 +137,8 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--password-trace] [--records-trace] [--speed-units game|kph|mph] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--bonus-trace] [--password-trace] [--records-trace] [--speed-units game|kph|mph] "
+            "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--state-test SAVE_FRAME LOAD_FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
@@ -187,6 +189,7 @@ int main(int argc, char* argv[]) {
     int renderer_opt = -1;             /* --renderer; -1: the settings file's */
     int picture_filter_opt = -1;       /* --picture-filter; -1: the settings file's */
     bool crt_curvature_opt = false;    /* --crt-curvature */
+    bool shop_unlock_opt = false;      /* --cheat-shop-unlock: over the settings file's [cheats] shop_unlock */
 
     crash_handler_install();  /* a fault prints its frame and place (crash.c) */
 
@@ -324,6 +327,10 @@ int main(int argc, char* argv[]) {
                 print_usage(argv[0]);
                 return 1;
             }
+        } else if (strcmp(argv[i], "--cheat-shop-unlock") == 0) {
+            shop_unlock_opt = true;  /* the shop unlock cheat (cheats.h; docs/DECISIONS.md) */
+        } else if (strcmp(argv[i], "--cheat-trace") == 0) {
+            cheats_set_trace(true);  /* tests: each shop the unlock raises and gives back */
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
@@ -506,6 +513,9 @@ int main(int argc, char* argv[]) {
     }
     if (crt_curvature_opt) {
         cfg->crt_curvature = true;
+    }
+    if (shop_unlock_opt) {
+        cfg->cheat_shop_unlock = true;
     }
 
     if (menu_capture_dir != NULL) {

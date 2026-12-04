@@ -286,7 +286,9 @@ seções; os itens "... settings" dos menus também abrem.
   Guardadas em `passwords.txt` ao lado do programa, para nenhuma senha se perder.
 * **Cheats:** a seleção de pista do próprio jogo (Select na corrida) e nunca ser eliminado, as
   chaves que os códigos secretos ligam, e dinheiro; só valem na sessão e ficam anotados no
-  relatório de depuração.
+  relatório de depuração. E a loja toda liberada: da próxima loja em diante, todas as peças e
+  melhorias que um campeonato chega a oferecer, pelo preço normal, sem mudar o seu progresso
+  (guardado em `tg3000.ini`, `[cheats] shop_unlock`; desligado por padrão).
 * **About:** versão, licença.
 * **Esc:** fecha um menu ou o painel, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.
 

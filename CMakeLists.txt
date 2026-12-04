@@ -798,6 +798,82 @@ set_tests_properties(game_state_test_race game_state_test_race_to_race game_stat
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The shop unlock cheat (docs/DECISIONS.md, "The shop unlock cheat"; --cheat-shop-unlock). The
+# local movie notes/movies/shop_unlock_buy.txt is shop_lvl5.txt (medium difficulty) to its second
+# shop (MERAK's second track, 170,000 won), Jump bought there. With the cheat the shop gets lists
+# 1-10's most (6 6 6 6 6 1 1 1 1 0) for the game's 4 4 4 4 4 0 0 0 0 0; Jump costs its 159,000
+# and is owned (level byte $0398 = 1); the counts, the track, the results slot and the difficulty
+# are the game's again once the shop's two tasks end, before the race.
+add_test(NAME game_cheat_shop_unlock_buy
+  COMMAND tg3000 --movie notes/movies/shop_unlock_buy.txt --fast --frames 12400 --cheat-shop-unlock --cheat-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_cheat_shop_unlock_buy PROPERTIES
+  PASS_REGULAR_EXPRESSION "cheat: shop unlocked frame 9220 lists 4 4 4 4 4 0 0 0 0 0 -> 6 6 6 6 6 1 1 1 1 0 [|] track 1 slot 0 mode 0110 money 00170000 upgrades 00 00 00 00 00\ncheat: shop given back frame 11733 lists 4 4 4 4 4 0 0 0 0 0 [|] track 1 slot 0 mode 0110 money 00011000 upgrades 01 00 00 00 00"
+)
+# Its pictures: the second shop's lists (Jump, Attractor and Warp below Boost), Jump bought
+# (Credits 11000), the cursor on EXIT below Infra-red.
+foreach(_s "lists;10400;e06ff8db417163eb" "bought;11000;21f9cb6ffe3601d7" "exit;11690;4344df313da562d9")
+  list(GET _s 0 _n)
+  list(GET _s 1 _f)
+  list(GET _s 2 _h)
+  math(EXPR _f1 "${_f} + 1")
+  add_test(NAME game_picture_shop_unlock_${_n}
+    COMMAND tg3000 --movie notes/movies/shop_unlock_buy.txt --fast --frames ${_f1} --shot ${_f} - --cheat-shop-unlock
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_picture_shop_unlock_${_n} PROPERTIES
+    PASS_REGULAR_EXPRESSION "frame ${_f} picture hash ${_h} brightness 15 drawn shop"
+  )
+endforeach()
+# Off (the default): the same shop in shop_lvl5.txt, the game's own lists, nothing raised; its
+# picture of port frame 10400 shows the lists to Boost, then EXIT.
+add_test(NAME game_cheat_shop_unlock_off
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 10401 --shot 10400 - --cheat-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_cheat_shop_unlock_off PROPERTIES
+  PASS_REGULAR_EXPRESSION "cheat: shop entered [(]unlock off[)] frame 9220 lists 4 4 4 4 4 0 0 0 0 0 .*frame 10400 picture hash 926f4fd691a3e83a brightness 15 drawn shop"
+)
+# The walk of the ROM's tables against the game's own counts: the hard difficulty at KRAZ (track
+# $2A, the last list opened) already has every list at its most, so the cheat changes nothing
+# there and shop_buy_jump's picture is the same.
+add_test(NAME game_cheat_shop_unlock_hard
+  COMMAND tg3000 --movie notes/movies/shop_buy_jump.txt --movie-offset 150 --fast --frames 9297 --shot 9296 - --cheat-shop-unlock --cheat-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_cheat_shop_unlock_hard PROPERTIES
+  PASS_REGULAR_EXPRESSION "cheat: shop unlocked frame 8102 lists 6 6 6 6 6 1 1 1 1 0 -> 6 6 6 6 6 1 1 1 1 0 .*frame 9296 picture hash e379b74147d748d3 brightness 15 drawn shop"
+)
+# Save states with the cheat on: saved before the first shop and loaded inside it (the raised
+# counts given back as the second task ends, raised again at the split), and saved in the first
+# race and loaded after the second shop.
+add_test(NAME game_state_test_shop_unlock_in_shop
+  COMMAND tg3000 --movie notes/movies/shop_unlock_buy.txt --fast --frames 1500 --cheat-shop-unlock
+    --state-test 1150 1300 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_shop_unlock_in_shop.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_state_test_shop_unlock_in_shop PROPERTIES
+  PASS_REGULAR_EXPRESSION "its second task ended at frame 1300.*state test: PASS, frames 1150-1299 "
+)
+add_test(NAME game_state_test_shop_unlock_past_shop
+  COMMAND tg3000 --movie notes/movies/shop_unlock_buy.txt --fast --frames 11900 --cheat-shop-unlock
+    --state-test 8000 11800 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_shop_unlock_past_shop.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_state_test_shop_unlock_past_shop PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 8000-11799 "
+)
+set_tests_properties(game_cheat_shop_unlock_buy game_picture_shop_unlock_lists game_picture_shop_unlock_bought
+  game_picture_shop_unlock_exit game_cheat_shop_unlock_off game_cheat_shop_unlock_hard
+  game_state_test_shop_unlock_in_shop game_state_test_shop_unlock_past_shop PROPERTIES
+  FAIL_REGULAR_EXPRESSION "state test: FAIL|FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+set_tests_properties(game_cheat_shop_unlock_off PROPERTIES
+  FAIL_REGULAR_EXPRESSION "cheat: shop unlocked|FATAL|unported"
+)
 # Testers' shop sessions (local, notes/movies/shop_<report>.txt): the level pictures of Gearbox,
 # Armor and Boost at level 4 (rows of the lists' tables at $81:BC16.., shop_item_icon_1-5), each
 # stopped once as "an item picture not measured"; each runs past its stop, the shop drawn.

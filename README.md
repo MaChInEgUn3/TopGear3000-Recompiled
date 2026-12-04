@@ -283,6 +283,9 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   `passwords.txt` next to the program, so a password is never lost.
 * **Cheats:** the game's own track select (Select in a race) and never failing to qualify, the
   switches its secret codes set, and money; for the session only, and noted in a debug report.
+  And the whole shop unlocked: from the next shop on, every part and upgrade a championship ever
+  offers, at its normal price, your progress unchanged (kept in `tg3000.ini`, `[cheats]
+  shop_unlock`; off by default).
 * **About:** version, licence.
 * **Esc:** closes a dropdown or the panel, or ends a pause; with nothing open it quits, as before.
 
