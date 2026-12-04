@@ -127,6 +127,7 @@ add_executable(tg3000
   port/platform/ignored.c
   port/platform/video_events.c
   port/platform/input.c
+  port/platform/bonus_helper.c
   port/platform/frame.c
   port/platform/report.c
   port/platform/settings.c
@@ -565,6 +566,19 @@ add_test(NAME game_split_smooth_runs
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_split_smooth_runs PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The secret-bonus helper (docs/DECISIONS.md, "The secret bonuses"): a tester's race (local
+# shop_lvl5.txt) won with the nitro still burning and no object hit, but with cars and the road
+# touched (bits 0 and 3): the helper's prize from the race's end state is what the game pays.
+add_test(NAME game_bonus_helper_prize
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --bonus-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_bonus_helper_prize PROPERTIES
+  PASS_REGULAR_EXPRESSION "bonus: paid frame 9037 player 1 place 1 bits 0009 predicted 170000 paid 170000"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

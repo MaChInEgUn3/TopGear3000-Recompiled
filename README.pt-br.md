@@ -122,6 +122,7 @@ race_refreshes=2
 window_scale=3
 fullscreen=false
 show_menu=true
+bonus_helper=true
 
 [keys]
 up=Up
@@ -155,7 +156,8 @@ select=back
 * `[game]`: `split_smooth` é o mesmo que `--split-smooth`, `race_refreshes` é o mesmo que
   `--race-refreshes` (2 ou 3), `window_scale` deixa a janela com 256x224 vezes esse número (de 1
   a 8), `fullscreen` (tela cheia) é `true` ou `false`, `show_menu` mostra a barra do menu acima da
-  imagem (`true` ou `false`).
+  imagem (`true` ou `false`), `bonus_helper` mostra os bônus secretos nessa barra durante a
+  corrida (`true` ou `false`).
 * `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas.
 * `[pad]` usa os nomes de botão do SDL, que chamam os botões da frente pela posição num controle
@@ -215,8 +217,29 @@ Controls, About) por cima do jogo escurecido; os itens "... settings" dos menus 
   nova tecla ou o novo botão (Esc cancela; F1, F10 e F12 ficam reservados). Vale na hora. Uma
   tecla que já estava em uso passa para o botão de onde você a tirou. As abas do painel trocam com
   L1/R1 no controle ou Ctrl+PgUp/PgDn.
+* **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra.
 * **About:** versão, licença.
 * **Esc:** fecha um menu ou o painel, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.
+
+### Bônus secretos
+
+Depois de cada corrida o jogo paga o prêmio da colocação e mais alguns bônus escondidos, que ele
+nunca explica. Durante a corrida a barra mostra cada um: **verde** ainda é seu, **vermelho** perdido
+nesta corrida, **amarelo** nitro queimando na última volta (cruze a linha agora), e quanto eles
+pagam do jeito que estão. Passe o mouse num nome para ver a regra. As regras foram lidas no código
+do jogo (os valores vêm do seu cartucho):
+
+| Bônus | Créditos | Como manter |
+|---|---|---|
+| NITRO | 30.000 | Cruzar a chegada da última volta com um nitro ainda queimando |
+| CARS | 70.000 | Nunca bater na traseira de outro carro (levar batida ou encostar de lado não tira) |
+| OBJECTS | 40.000 | Nunca bater num objeto da beira da pista |
+| ROAD | 20.000 | Nunca sair da pista |
+
+Eles são pagos em qualquer colocação. Uma quinta linha da tabela de prêmios (50.000) nunca é dada
+por nada no jogo. **Códigos de estrela:** o nome de uma estrela na tela de senha leva direto ao
+sistema dela, e quando o campeonato começa os dois jogadores ganham 75.000 créditos por sistema
+pulado. O ajudante só lê a memória do jogo: nunca muda o que o jogo faz.
 
 Cada mudança é salva no `tg3000.ini` na hora (o menu reescreve o arquivo inteiro, então
 comentários que você escreveu à mão não ficam). Com `--debug-report`, cada mudança também fica

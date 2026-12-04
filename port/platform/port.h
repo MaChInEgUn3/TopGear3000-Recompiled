@@ -56,6 +56,8 @@ bool port_set_race_refreshes(int n);
 /* QoL (off: the original's pacing): mode 1's views take one refresh each, the HUD one every other
    step (about 24 pictures a second per view instead of 15; the console's about 12). */
 void port_set_split_smooth(bool on);
+/* Test only (--bonus-trace): print the secret-bonus helper's race ends and prizes (bonus_helper.h). */
+void port_set_bonus_trace(bool on);
 /* Test only: the refresh count of each race step from a recording of the original (one count
    per line, step 1 first; --race-refresh-replay). False when the file cannot be opened. */
 bool port_set_race_refresh_replay(const char* path);

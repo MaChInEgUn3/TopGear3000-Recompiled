@@ -11,6 +11,7 @@
 
 #include "assets.h"
 #include "boot.h"
+#include "bonus_helper.h"
 #include "ending.h"
 #include "frame.h"
 #include "misc.h"
@@ -52,6 +53,8 @@ static unsigned long g_shots_last = 0;
 static const char* g_shots_dir = NULL;
 static unsigned long g_shots_every = 1;
 static unsigned long g_wram_out_frame = 0;
+/* --bonus-trace (tests): the secret-bonus helper's end-of-race state and prizes (bonus_helper.c). */
+static bool g_bonus_trace = false;
 static const char* g_wram_out_path = NULL;
 /* --wram-at, repeatable (test only): the original's memory handed over at these refreshes */
 #define WRAM_AT_MAX 2048
@@ -508,6 +511,9 @@ static void pump_events_and_input(void) {
         printf("game memory handed over at frame %lu\n", g_frame_count);
         g_wram_at_path[wa] = NULL;
     }
+    if (g_bonus_trace) {
+        bonus_helper_trace(g_frame_count);
+    }
     if (g_wram_out_path != NULL && g_frame_count == g_wram_out_frame) {
         FILE* wf = fopen(g_wram_out_path, "wb");
         if (wf == NULL || fwrite(g_ram, 1, sizeof(g_ram), wf) != sizeof(g_ram)) {
@@ -910,6 +916,10 @@ static unsigned g_split_flags = 0;
 
 void port_set_split_smooth(bool on) {
     g_split_smooth = on;
+}
+
+void port_set_bonus_trace(bool on) {
+    g_bonus_trace = on;
 }
 
 void platform_view_flagged(uint16_t bit) {

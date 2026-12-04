@@ -27,6 +27,7 @@ typedef struct {
     int window_scale;    /* [game] window_scale: the window is 256x224 times this */
     bool fullscreen;     /* [game] fullscreen */
     bool show_menu;      /* [game] show_menu: the in-game menu's bar above the picture (overlay.cpp) */
+    bool bonus_helper;   /* [game] bonus_helper: the secret bonuses' state on the bar in a race */
     SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order */
     SDL_GamepadButton pad[SETTINGS_BUTTONS]; /* [pad], by settings_buttons' order */
 } port_settings;

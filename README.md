@@ -122,6 +122,7 @@ race_refreshes=2
 window_scale=3
 fullscreen=false
 show_menu=true
+bonus_helper=true
 
 [keys]
 up=Up
@@ -154,7 +155,8 @@ select=back
 
 * `[game]`: `split_smooth` is the same as `--split-smooth`, `race_refreshes` is `--race-refreshes`
   (2 or 3), `window_scale` makes the window 256x224 times that (1 to 8), `fullscreen` is `true`
-  or `false`, `show_menu` shows the in-game menu's bar above the picture (`true` or `false`).
+  or `false`, `show_menu` shows the in-game menu's bar above the picture (`true` or `false`),
+  `bonus_helper` shows the secret bonuses on that bar during a race (`true` or `false`).
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
   `Left Shift`, `Keypad 8`, ...), in any case.
 * `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
@@ -215,8 +217,28 @@ the dropdowns' "... settings" items open it too. **Alt+Enter** switches fullscre
   press the new key or button (Esc cancels; F1, F10 and F12 are kept for the port). Applied at
   once. A key already in use moves to the button you took it from. The panel's tabs change with
   L1/R1 on a controller or Ctrl+PgUp/PgDn.
+* **Bonus:** the secret bonuses (see below); show or hide them on the bar.
 * **About:** version, licence.
 * **Esc:** closes a dropdown or the panel, or ends a pause; with nothing open it quits, as before.
+
+### Secret bonuses
+
+After every race the game pays the place prize, then a few hidden bonuses that it never explains.
+During a race the bar shows each one: **green** still yours, **red** lost for this race, **yellow**
+a nitro burning on the last lap (cross the line now), and what they pay as they stand. Point at a
+name for its rule. The rules, read from the game's code (the amounts come from your cartridge):
+
+| Bonus | Credits | How to keep it |
+|---|---|---|
+| NITRO | 30,000 | Cross the line of the last lap with a nitro still burning |
+| CARS | 70,000 | Never run into another car from behind (being hit or rubbing side by side does not cost it) |
+| OBJECTS | 40,000 | Never hit an object beside the track |
+| ROAD | 20,000 | Never leave the road |
+
+They are paid whatever your place. A fifth entry of the prize table (50,000) is never awarded by
+anything in the game. **Star codes:** a star's name on the password screen takes you straight to
+that star's system, and when the championship starts both players get 75,000 credits for each
+system skipped. The helper only reads the game's memory: it never changes what the game does.
 
 Every change is saved to `tg3000.ini` at once (the menu rewrites the whole file, so comments you
 added by hand are not kept). With `--debug-report`, each change is also noted in `inputs.txt`

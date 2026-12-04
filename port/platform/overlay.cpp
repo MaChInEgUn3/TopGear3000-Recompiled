@@ -34,6 +34,7 @@
 #include <stdio.h>
 
 extern "C" {
+#include "bonus_helper.h"
 #include "port.h"
 #include "settings.h"
 }
@@ -185,8 +186,8 @@ const char* const k_button_label[SETTINGS_BUTTONS] = {
 };
 
 enum Capture { CAPTURE_NONE, CAPTURE_KEY, CAPTURE_PAD };
-enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_ABOUT, TAB_COUNT };
-const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "About"};
+enum Tab { TAB_VIDEO, TAB_GAME, TAB_CONTROLS, TAB_BONUS, TAB_ABOUT, TAB_COUNT };
+const char* const k_tab_label[TAB_COUNT] = {"Video", "Game", "Controls", "Bonus", "About"};
 
 /* Queued notes for the debug report (one line each). */
 const int k_notes_max = 32;
@@ -479,6 +480,14 @@ void menu_game() {
     if (ImGui::MenuItem(g.paused ? "Resume game" : "Pause game", "Esc resumes")) {
         g.want_pause = g.paused ? 0 : 1;
     }
+    bool helper = g.edit.bonus_helper;
+    if (ImGui::MenuItem("Secret bonuses on the bar", nullptr, &helper)) {
+        g.edit.bonus_helper = helper;
+        changed("bonus_helper=%s", helper ? "true" : "false");
+    }
+    if (ImGui::MenuItem("How the secret bonuses work...")) {
+        open_panel(TAB_BONUS);
+    }
     ImGui::Separator();
     ImGui::TextDisabled("Next start (saved now):");
     bool smooth = g.edit.split_smooth;
@@ -554,6 +563,149 @@ void menu_help() {
     ImGui::EndMenu();
 }
 
+/* ---- the secret bonuses (bonus_helper.h) ---- */
+
+const ImVec4 k_lost = rgb(220, 70, 70);
+
+/* Credits with thousands separators (four rotating buffers, for one line's use). */
+const char* credits(uint32_t v) {
+    static char buf[4][16];
+    static int n = 0;
+    char* out = buf[n++ & 3];
+    char digits[12];
+    const int len = snprintf(digits, sizeof digits, "%lu", (unsigned long)v);
+    int o = 0;
+    for (int i = 0; i < len; ++i) {
+        if (i > 0 && (len - i) % 3 == 0) {
+            out[o++] = ',';
+        }
+        out[o++] = digits[i];
+    }
+    out[o] = 0;
+    return out;
+}
+
+enum BonusState { BS_KEPT, BS_LOST, BS_PENDING, BS_ARMED };
+
+struct BonusTag {
+    int bit;
+    const char* name;   /* on the bar, one player */
+    const char* letter; /* on the bar, two players */
+    const char* rule;
+};
+
+const BonusTag k_tags[] = {
+    {BONUS_NITRO, "NITRO", "N", "Cross the line of the last lap with a nitro still burning."},
+    {BONUS_NO_RAM, "CARS", "C", "Never run into another car from behind (being hit, or rubbing side by side, "
+                                "does not cost it)."},
+    {BONUS_NO_OBJECT, "OBJECTS", "O", "Never hit an object beside the track."},
+    {BONUS_ON_ROAD, "ROAD", "R", "Never leave the road."},
+};
+
+BonusState bonus_state(const BonusCar& c, int bit) {
+    const bool set = (c.bits >> bit) & 1;
+    if (bit != BONUS_NITRO) {
+        return set ? BS_KEPT : BS_LOST;
+    }
+    if (set) {
+        return BS_KEPT;
+    }
+    if (c.finished || bonus_helper_laps_left(&c) == 0) {
+        return BS_LOST;
+    }
+    return c.nitro_timer != 0 && bonus_helper_laps_left(&c) == 1 ? BS_ARMED : BS_PENDING;
+}
+
+ImVec4 bonus_colour(BonusState st) {
+    switch (st) {
+        case BS_KEPT: return k_green;
+        case BS_LOST: return k_lost;
+        case BS_ARMED: return k_yellow;
+        default: return k_text_muted;
+    }
+}
+
+const char* bonus_state_text(BonusState st, int bit) {
+    switch (st) {
+        case BS_KEPT: return bit == BONUS_NITRO ? "won" : "still yours";
+        case BS_LOST: return "lost for this race";
+        case BS_ARMED: return "nitro burning on the last lap: cross the line now";
+        default: return "not yet: needs a nitro burning at the finish";
+    }
+}
+
+/* The credits the car's bonuses pay as they stand (the nitro's only once won). */
+uint32_t bonus_total(const BonusCar& c) {
+    uint32_t v = 0;
+    for (const BonusTag& t : k_tags) {
+        if (bonus_state(c, t.bit) == BS_KEPT) {
+            v += bonus_helper_value(t.bit);
+        }
+    }
+    return v;
+}
+
+void bonus_tooltip(const BonusCar& c, const BonusTag& t) {
+    if (!ImGui::IsItemHovered()) {
+        return;
+    }
+    const BonusState st = bonus_state(c, t.bit);
+    ImGui::BeginTooltip();
+    ImGui::PushStyleColor(ImGuiCol_Text, k_green);
+    ImGui::Text("%s bonus: %s credits", t.name, credits(bonus_helper_value(t.bit)));
+    ImGui::PopStyleColor();
+    ImGui::TextUnformatted(t.rule);
+    ImGui::PushStyleColor(ImGuiCol_Text, bonus_colour(st));
+    ImGui::TextUnformatted(bonus_state_text(st, t.bit));
+    ImGui::PopStyleColor();
+    ImGui::EndTooltip();
+}
+
+/* One car's tags and total, as text pieces; draw = false only measures. */
+float bonus_line(const BonusCar& c, const char* who, bool letters, bool draw) {
+    const float sp = ImGui::GetStyle().ItemSpacing.x;
+    float w = 0.0f;
+    auto piece = [&](const char* text, ImVec4 colour) {
+        if (draw) {
+            ImGui::PushStyleColor(ImGuiCol_Text, colour);
+            ImGui::TextUnformatted(text);
+            ImGui::PopStyleColor();
+        }
+        w += ImGui::CalcTextSize(text).x + sp;
+    };
+    if (who != nullptr) {
+        piece(who, k_text);
+    }
+    for (const BonusTag& t : k_tags) {
+        piece(letters ? t.letter : t.name, bonus_colour(bonus_state(c, t.bit)));
+        if (draw) {
+            bonus_tooltip(c, t);
+        }
+    }
+    char total[24];
+    snprintf(total, sizeof total, "+%luk", (unsigned long)(bonus_total(c) / 1000u));
+    piece(total, k_yellow);
+    return w;
+}
+
+/* The bar's right end in a race: the bonuses (both cars when the screen is split). */
+float bonus_bar(const BonusStatus& b, bool draw) {
+    const bool two = b.players == 2;
+    float w = 0.0f;
+    if (!two) {
+        w += bonus_line(b.car[0], "BONUS", false, draw);
+    } else {
+        w += bonus_line(b.car[0], "P1", true, draw);
+        w += ImGui::GetStyle().ItemSpacing.x;
+        if (draw) {
+            ImGui::Dummy(ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
+            ImGui::SameLine();
+        }
+        w += bonus_line(b.car[1], "P2", true, draw);
+    }
+    return w;
+}
+
 void draw_bar() {
     if (!ImGui::BeginMainMenuBar()) {
         return;
@@ -568,8 +720,12 @@ void draw_bar() {
     /* the right end: the pause, or the keys */
     const ImGuiStyle& st = ImGui::GetStyle();
     const char* hint = "F1 settings    F10 hide bar";
+    BonusStatus bonus;
+    const bool show_bonus = !g.paused && settings_current()->bonus_helper && bonus_helper_read(&bonus);
     float right_w;
-    if (g.paused) {
+    if (show_bonus) {
+        right_w = bonus_bar(bonus, false);
+    } else if (g.paused) {
         right_w = ImGui::CalcTextSize("PAUSED").x + st.ItemSpacing.x + ImGui::CalcTextSize("Resume").x
                   + st.FramePadding.x * 2.0f;
     } else {
@@ -586,6 +742,8 @@ void draw_bar() {
         if (choice("Resume", true)) {
             g.want_pause = 0;
         }
+    } else if (show_bonus) {
+        bonus_bar(bonus, true);
     } else {
         ImGui::TextDisabled("%s", hint);
     }
@@ -786,6 +944,68 @@ void tab_controls() {
     }
 }
 
+void bonus_rule_row(const char* name, uint32_t value, const char* rule) {
+    ImGui::TableNextRow();
+    ImGui::TableSetColumnIndex(0);
+    ImGui::PushStyleColor(ImGuiCol_Text, k_green);
+    ImGui::TextUnformatted(name);
+    ImGui::PopStyleColor();
+    ImGui::TableSetColumnIndex(1);
+    ImGui::TextUnformatted(credits(value));
+    ImGui::TableSetColumnIndex(2);
+    ImGui::TextWrapped("%s", rule);
+}
+
+void tab_bonus(float column) {
+    const float f = ImGui::GetFontSize();
+    section("On the bar");
+    row_label("In a race", column);
+    if (choice("Shown##bh", g.edit.bonus_helper, ImVec2(f * 4.0f, 0.0f)) && !g.edit.bonus_helper) {
+        g.edit.bonus_helper = true;
+        changed("bonus_helper=true");
+    }
+    ImGui::SameLine();
+    if (choice("Hidden##bh", !g.edit.bonus_helper, ImVec2(f * 4.0f, 0.0f)) && g.edit.bonus_helper) {
+        g.edit.bonus_helper = false;
+        changed("bonus_helper=false");
+    }
+    muted_wrapped("Green: still yours. Red: lost for this race. Yellow: a nitro burning on the last lap "
+                  "(cross the line now). The number is what they pay as they stand. Point at a name for its rule.");
+
+    section("After every race");
+    muted_wrapped("The game pays the place prize, then each of these still held, whatever the place. "
+                  "Read from the game's code (the tg3000-decomp project); the amounts come from your cartridge.");
+    if (ImGui::BeginTable("##rules", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("bonus", ImGuiTableColumnFlags_WidthFixed, f * 5.5f);
+        ImGui::TableSetupColumn("credits", ImGuiTableColumnFlags_WidthFixed, f * 4.0f);
+        ImGui::TableSetupColumn("rule", ImGuiTableColumnFlags_WidthStretch);
+        for (const BonusTag& t : k_tags) {
+            bonus_rule_row(t.name, bonus_helper_value(t.bit), t.rule);
+        }
+        bonus_rule_row("(unused)", bonus_helper_value(BONUS_UNUSED),
+                       "In the game's prize table, but nothing in the game ever awards it.");
+        ImGui::EndTable();
+    }
+    ImGui::TextDisabled("Place prizes: 1st %s, 2nd %s, 3rd %s.", credits(bonus_helper_place_prize(0)),
+                        credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
+
+    section("Star codes");
+    ImGui::TextWrapped("On the password screen, a star's name takes you straight to that star's system. When "
+                       "the championship then starts, both players get %s credits for each system skipped: "
+                       "the farther the star, the more money.",
+                       credits(bonus_helper_skip_value()));
+
+    BonusStatus b;
+    if (bonus_helper_read(&b)) {
+        section("This race");
+        for (int p = 0; p < b.players; ++p) {
+            const BonusCar& c = b.car[p];
+            ImGui::Text("Player %d: laps left %u, nitros left %u, bonuses so far %s credits", p + 1,
+                        (unsigned)bonus_helper_laps_left(&c), (unsigned)c.nitro_left, credits(bonus_total(c)));
+        }
+    }
+}
+
 void tab_about() {
     section("What this is");
     ImGui::TextWrapped("A native PC port of the SNES game Top Gear 3000. Not an emulator: the game's logic "
@@ -873,6 +1093,7 @@ void draw_panel(float top) {
                     case TAB_VIDEO: tab_video(column); break;
                     case TAB_GAME: tab_game(column); break;
                     case TAB_CONTROLS: tab_controls(); break;
+                    case TAB_BONUS: tab_bonus(column); break;
                     default: tab_about(); break;
                 }
                 ImGui::EndChild();
@@ -1049,6 +1270,7 @@ extern "C" void overlay_sync(void) {
         now->window_scale = g.edit.window_scale;
         now->fullscreen = g.edit.fullscreen;
         now->show_menu = g.edit.show_menu;
+        now->bonus_helper = g.edit.bonus_helper;
         g.bar = g.edit.show_menu;
         if (!g.bar && g.paused) {
             set_pause(false);  /* no pause the player cannot see */

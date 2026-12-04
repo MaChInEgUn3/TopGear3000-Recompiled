@@ -3191,3 +3191,42 @@ drawn from frame 253 to 2806.
     the window is 768x707 (a 35-pixel bar) and the picture 768x672 just below it; the menu has
     no input with only the bar shown and takes it with the panel open. A real window, the mouse,
     the dropdowns and a controller are not checked by the agent.
+
+## The secret bonuses (QoL: the bonus helper, 2026-12-03)
+
+**The rules, from the decomp** (pinned 7fe5708; asm and C):
+- **The word:** each human car's `+$7C` (`$027C`, player 2 `$032F`; the car records are D = `$0200`
+  and `$02B3`) is `$001C` at the race's start (`race_state_reset`). `race_wrapper_tail` copies it to
+  `$03AB`/`$03DA`; `prize_money_award` ($84:A388) pays the place prize (`$84:A2B3` + place x 4,
+  decimal) and then, for each bit i still set, `$84:A2DB` + 4i, **whatever the place**.
+- **Bit 0 (30000): won** in `car_lap_check` ($83:F9D1) when the last lap is counted with `+$31` != 0.
+  `+$31` is the nitro's timer: set from `$1EB6` when `$1E9C` bit 4 (the item button with the nitro
+  chosen, `$86:DD59`/`$86:DD63`) finds it at 0 and a charge left (`+$4E`), counted down each step.
+- **Bit 1 (50000): never set.** No write turns it on: the asm's every `$7C` write in the race banks
+  (`trb` $83:F0A0 and $83:FE19, `ora` $83:F9ED), every `$027C`/`$032F`/`$03AB`/`$03DA` access, and no
+  word write at `+$7B`. (`ldy #$027C` at $81:E9B2 is object 12's offset, 12 x $35, not this word.)
+- **Bit 2 (70000): lost** in `car_pair_contact` ($81:F252) by the car in the `x` role, the one behind
+  (`y` is at least $60 ahead in `$FAC1`), unless its `+$44` bit 2 is set. Beside each other (closer
+  than $60) the car is pushed aside and keeps it; the car run into keeps it.
+- **Bit 3 (40000): lost** in `track_object_hit` ($83:FD8A): a solid object beside the track.
+- **Bit 4 (20000): lost** in the race step at $83:F05B when off the road's width (`$1F28`).
+- **Star codes (75000 per system):** `password_code_track` sets `$0444` and D+$52; the options set
+  `$03DC` bit 12; `championship` → `track_snap` calls `money_skip_bonus` ($8A:C355: ADC #$5000,
+  ADC #$0007, decimal, both players) for each entry of the difficulty's list below `$0444`. Checked
+  in the port: KRAZ on normal (31 entries below 42) gave 2,325,000 credits.
+
+**The helper** (`port/platform/bonus_helper.c`, the bar and the Bonus tab in `overlay.cpp`): reads
+`+$7C`, `+$35` (laps, `$FFFF` before the line), `$1F06`, `+$31`, `+$4E`, `+$44` bit 0, only in a
+championship race (`race_screen_active` and not VS: VS clears both words and pays nothing); both
+cars when the screen is split (`$03DC & 3` != 0, `contact_slot`'s test; the two-player championship
+is mode 1 with `$03DC` = `$0131`). The amounts are read from the ROM (`$84:A2DB`, `$84:A2B3`, the
+immediates at `$8A:C363`/`$8A:C36F`), never written in the port. It never writes game memory.
+- **Shown:** on the bar's right end in a race (instead of the keys' hint): NITRO, CARS, OBJECTS,
+  ROAD (P1/P2 and their letters when split), green kept, red lost, yellow a nitro burning on the
+  last lap, grey the nitro not yet won; the total they pay as they stand; each name's rule on
+  hover. `[game] bonus_helper` (default true; GAME menu or the Bonus tab), applied at once.
+- **Measured:** `$027C` is cleared before the prize is paid (at the payment it reads 0), so
+  `--bonus-trace` predicts from the bits as the race left them. Test `game_bonus_helper_prize`
+  (local shop_lvl5.txt): bits `$0009` (nitro won, no object hit), 1st place, predicted 170000 =
+  paid 170000 (player 2's unused record, bits `$001C`, place 10: 130000 = 130000).
+- **Not checked on the console:** the 70000's "from behind" reading comes from the code alone.
