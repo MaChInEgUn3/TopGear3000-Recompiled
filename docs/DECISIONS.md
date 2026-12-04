@@ -3245,7 +3245,8 @@ so they never reach a filter. Plain SDL renderer calls, no shaders:
 - **crt:** sharp, the picture again bilinear and added at 56/255 (a faint glow), the scanlines at
   150/255, and from k = 3 a 3 x 1 red/green/blue mask multiplied over it.
 Checked by window captures at 3x (offscreen driver, sound off, a temporary probe removed before
-the commit).
+the commit). On the GPU renderer the same four filters are fragment shaders ("The GPU renderer and
+the filters as shaders", below); this file's way stays the classic renderer's.
 
 **Open (2026-12-03):** `game_tester_vs_race` crashed once (SegFault) in a full Windows run with 6
 tests at once; it passed 3 times alone, 16 times as 8 copies at once on Windows, and 96 times as 8
@@ -3750,6 +3751,14 @@ title. Phase 1.5, still in memory and for the session only:
   load (task 2 resumed on a stack other tasks had written since); a save and load inside the same
   shop (1300 -> 1500) still passed that way, since a task waiting in the same loop leaves the same
   frames, which is why the test loads after other two-task screens ran.
+- **With main's QoL and GPU work (merged the same day):** none of their state is in a save. The
+  password vault, the track records, the speed units and the game names are `port/platform` files
+  the linker scripts do not list; `gpu_present.c` (port/video) is not listed either; the mixer's
+  player volumes (`g_music_gain`, `g_effects_gain`, mixer.c is saved by wildcard) are now
+  `PORT_UNSAVED`, so F9 never brings back an old volume. The records: a load ends the timing of
+  the race running (`track_records_note_load`): the race is taken again from the loaded state
+  and timed only from a start line crossed after it, so no lap or race time made across a load
+  becomes a record (a save-state retry is not a record).
 - **Not checked:** the Linux build (`savestate_elf.ld` lists bonus_mod.c like the PE script; the
   coroutine's x86-64 code is the same, the TEB part is Windows only), a real key press of F5-F9 and
   a menu click (the menu's capture, `--menu-capture` with a temporary build that saved at three
@@ -3831,3 +3840,215 @@ with a jump or a warp active** (all `jump 0 warp 0`). The movies that buy the JU
   (tester sessions and probes, run with the offset their header names, else 150): SCAN2_PLACEHOLDER
 - **Not checked:** the paying case with a real jump or warp (no movie has one), the two-player
   race, the "refresh before" leniency on a real warp's end.
+
+## The GPU renderer and the filters as shaders (QoL, 2026-12-04)
+
+**The owner's goal:** the port must run on weak machines, so the graphics card should draw as much
+as it can and the CPU only run the game. The 256x224 CPU picture stays the reference (every test
+reads it) and the fallback. This step: phases 1 and 2 (the renderer, the filters as shaders); the
+road drawn by a shader (phase 3) is not done.
+
+- **The renderer** (`port/video/gpu_present.c`, `[game] renderer` = auto | gpu | classic, default
+  auto, `--renderer`, Video > Renderer, applied at the next start, recorded in the `--debug-report`
+  header as `# renderer: SETTING (in use: ...)`): a player's window asks for SDL's GPU renderer
+  (`SDL_GPU_RENDERER`, saying our shaders come as SPIR-V and DXIL) and makes the four filters'
+  shaders and render states at once, then **draws every filter once** into a 4x4 target and reads
+  it back (sharp must give the texels back exactly, the others must draw): a shader the driver
+  takes but cannot link fails only when its pipeline is made, at the first draw, and SDL then drops
+  the draw silently (a black game), so this is where it is caught. Any failure (no renderer, no
+  device, a shader or a state refused, a probe wrong) destroys it and makes SDL's default renderer,
+  the **classic** one (Direct3D 11 on this PC), exactly as before, with present_filter.c's filters. Tests and headless runs
+  (`TG3000_HEADLESS`, the dummy video driver) are untouched: SDL's software renderer, no GPU driver
+  loaded ("A crash's last words"), so no hash changes. SDL picks the backend: Direct3D 12 first on
+  Windows, then Vulkan (`SDL_GPU_DRIVER` chooses).
+- **The menu** (Dear ImGui's SDL_Renderer backend) works unchanged on the GPU renderer: the custom
+  state is set only around the game's draw (`SDL_SetGPURenderState(renderer, NULL)` right after),
+  so everything else uses SDL's own shaders. Seen: the bar and all seven sections captured on both
+  backends are identical, pixel for pixel, to the classic renderer's (768x760); the new rows (CRT
+  curvature, Renderer with "Now: gpu (vulkan)") are below that page's fold, so they were seen by
+  scrolling the page in a one-off capture (the text fits and wraps).
+- **The shaders** (`port/video/shaders/present_filters.hlsl`, ours; SDL's sample was read for the
+  API only): one entry point per filter, reading only the finished picture (256x224, or the
+  internal resolution's 256k x 224k) and two uniforms (the texture's and the picture's sizes, k,
+  the curvature):
+  - **sharp:** each texel fetched whole (`Load`, no sampler): the same pixels as before;
+  - **smooth:** the sampler's bilinear filtering;
+  - **scanlines:** sharp, with present_filter.c's own pattern over each game line's k rows (the
+    lower third darker down to 120/255, a quarter as dark above it from k = 4);
+  - **crt:** the game's 224 lines as beams (a Gaussian per line, wider where the line is
+    brighter, the two lines around each pixel added), columns kept crisp (soft only over the last
+    window pixel of a texel), a soft glow (four bilinear taps 0.8 game pixel away, added at 0.16),
+    an aperture mask (red, green, blue columns in window pixels, the other two colours at 0.72,
+    from k = 3), the corners darker (`(16 x(1-x) y(1-y))^0.12`) and a gain of 1.22; the light mixed
+    as squares of the colour values. `[game] crt_curvature` (off by default; Video > CRT curvature,
+    applied at once) bends the glass (0.045), black outside. The scanlines follow the game's lines
+    whatever the texture's size.
+  No model of any chip: these only present the picture the port already drew.
+- **Build:** DXC (Microsoft's DirectXShaderCompiler release, v1.10.2611 here) in the git-ignored
+  `tools/dxc/`; `tools/shaders.sh` compiles each entry point to SPIR-V (`-spirv`, entry named main,
+  interface kept) and DXIL (signed by `dxil.dll`, validator 1.0, Shader Model 6.0), written as C
+  arrays to `port/video/shaders/present_filters_blobs.h` (in git: the build needs no DXC).
+  **Found on the way:** SDL's own vertex shaders reach DXIL through SPIRV-Cross, which names every
+  output `TEXCOORD<location>`; a pixel shader taking `COLOR0` does not link on Direct3D 12
+  (`CreateGraphicsPipelineState` E_INVALIDARG, "Semantic COLOR not provided", read from the D3D12
+  debug layer). Ours take the colour as `TEXCOORD0` and the position as `TEXCOORD1` (locations 0
+  and 1 for Vulkan). SDL logs the failed pipeline only with `SDL_RENDER_GPU_DEBUG`; otherwise the
+  draw is silently dropped (a black picture).
+- **Checked** (shop_lvl5.txt, frame 5000, a race; 768x760 window, the picture at 3x;
+  `--menu-capture` with `--shot` at the same frame):
+  - sharp on Direct3D 12 and on Vulkan: the window's picture equals the 256x224 picture as 3x3
+    blocks, 0 pixels differing; and the classic renderer's capture, 0 pixels;
+  - with `--internal-scale 3` (the race's road at 3x): sharp on both backends equals the classic
+    renderer's capture, 0 pixels (the larger picture is the one shown: it differs from the plain
+    one in 2565 pixels);
+  - smooth: 0 pixels against the classic one on both; scanlines: 5610 of 516096 pixels 1 level
+    apart (the classic one blends a black texture, the shader multiplies);
+  - crt, and crt with the curvature, looked at (the race and the HUD): Vulkan and Direct3D 12 give
+    the same picture but for 3 pixels 1 level apart;
+  - fallback: `SDL_GPU_DRIVER=nosuchdriver` with `auto` prints "GPU renderer unavailable ...; the
+    classic renderer draws" and runs on Direct3D 11 with the classic filters; the filters' failure
+    (forced once by a temporary switch) destroys the GPU renderer and the classic one on the same
+    window shows the picture exactly (0 pixels); and blobs rebuilt with the old `COLOR0` input on
+    Direct3D 12 print "the sharp filter does not draw on this device" and fall back the same way.
+- **Captures:** `--menu-capture` now opens a hidden window. SDL's Vulkan backend draws nothing for a
+  hidden window (no swapchain image; its read-back then fails: a crash in SDL's fence wait, seen),
+  so on Vulkan the capture window is shown off every screen (-32000, -32000) instead, before the
+  start-up probe reads back (gpu_present_create; a player's window is never hidden). Sound is off
+  as before.
+- **Measured** (`--present-timing 5000 250`: the main thread's wall time per picture in each part,
+  and the process's CPU time per refresh over the same pictures; shop_lvl5 race frames 5000-5249,
+  `--fast`, no vsync, a 2048x1900 window with the picture at 8x (measured: 2048 wide, 1792 tall),
+  an RTX 3080, other programs running). The capture windows: hidden on Direct3D 11 and 12, shown
+  off-screen on Vulkan. `--fast` with SDL GPU's one frame in flight makes `present` wait for the
+  graphics card, so wall time there is partly waiting, not CPU. Three runs each (ranges):
+
+  | internal 8x, sharp | upload | present | total (wall) | process CPU a refresh |
+  |---|---|---|---|---|
+  | classic (Direct3D 11) | 2.2-2.5 | 0.6-0.9 | 2.9-3.5 ms | 17.8-20.6 ms |
+  | GPU, Direct3D 12 | 4.5-18.4 | 1.4-13.8 | 6.0-32.4 ms | 18.0-21.6 ms |
+  | GPU, Vulkan | 3.5-4.0 | 1.3-3.6 | 4.9-7.6 ms | 19.4-21.5 ms |
+
+  (draw and menu: 0.01 and 0.06-0.08 ms in all but one Direct3D 12 run.) One run each besides: 8x
+  crt on Direct3D 12, total 9.0 ms, CPU 19.4 ms; 1x (no internal resolution, the 256x224 texture)
+  crt in the same window, classic 0.61 ms and CPU 2.9 ms, Direct3D 12 1.09 ms and CPU 2.1 ms.
+
+  So far the GPU renderer does **not** save CPU time: the CPU a refresh is about the same on all
+  three (most of it the larger road drawn on the CPU, "Internal resolution": about 19 ms a picture
+  at 8x), and the main thread spends longer in the present path (the 14 MB picture goes through SDL
+  GPU's transfer buffer, a copy more than Direct3D 11's update, then waits for the previous frame);
+  Direct3D 12's wall time varied fivefold between runs (its CPU time did not), so it is mostly
+  waiting. The gain is for phase 3: the road drawn by a shader, no large upload.
+- **Not checked:** a weak or integrated GPU, an old Windows 10's Direct3D 12, Linux (Vulkan there;
+  gpu_present.c not yet compiled on Linux), a window that is minimised or resized while on the GPU
+  renderer, the scanlines filter at k >= 4 against the classic one (seen at 3x only), a player's
+  session by hand (input, sound, vsync-paced play) on the GPU renderer, why Direct3D 12's present
+  path waits so long in some runs.
+
+## The password vault (QoL, 2026-12-04)
+
+The game has no save: at the end of each system it shows a password. The port keeps each one
+(`port/platform/password_vault.c`), read from the game's memory; it never writes it.
+- **Where the password is, from the decomp** (pinned 7fe5708): `password_show` ($8A:BE2E) opens
+  with `$0008` = `$8934`; its text step (`password_show_text`) sets the menus' NMI (`$0008` =
+  `$FC5F`), packs the progress (`password_pack`: the fields of `$8A:CF61`, which are `$03DC` bits
+  0, 5 and 8-9, the parts `$0393-$039C` and their player-2 copies, 13 bits of the money, `$0444`),
+  writes the letters at `$0D40` (`password_encode`, the 32-letter alphabet at `$8A:BC5F`) and a copy
+  with a space after every fourth letter at `$0D60` (`string_space_fours`), which it prints. No
+  frame passes between these writes.
+- **When it counts:** `$0D40` is also the password entry's typed text and a race's line table
+  (`LINES_B`), so a password is taken only while the port recognises the password display
+  (`menu_screen_active` names it `password_show`, which needs `$0008` = `$FC5F`: after the text
+  step) and only when `$0D60` is `$0D40` spaced, every letter from the alphabet read from the
+  cartridge. Once per display.
+- **Kept with it:** the date and time; where it continues: `$0444` (the top loop's `track_next` has
+  run, so it is the next system's first track) and that track's system (`$84:A240` + track), both
+  named from the cartridge (`port/platform/game_names.c`: `$86:CEA7` and `$86:CEBF`, the race's
+  pre-start names); player 1's money as the display left it (`$038E/$0390`, decimal); the difficulty
+  (`$03DC` bits 8-9: the OPTIONS screen's EASY, MEDIUM, HARD).
+- **The file:** `passwords.txt` next to the program (UTF-8, `fopen_utf8`), one line per password
+  appended (`date | password | where | money | difficulty`), read back at the start. Only a
+  player's session (no `--frames`, no `--movie`) reads or writes it; git-ignored.
+- **The menu:** a Passwords section, newest first; a click (Enter / A) copies the password, as
+  shown, to the clipboard (`SDL_SetClipboardText`). The port does not type it for the player.
+- **Tests:** `--password-trace` prints each password (no date, no file). `game_password_vault_session`
+  (local `shop_2ae0.txt`, a tester's session on the hard level: MERAK's three races, then the
+  password `CSY9 LFR1 ZH19 B6RZ L26` at port frame 33979 for ZOSMAR's HAAHE, the letters on the
+  picture of frame 34060) and `game_password_vault_wram` (the original's memory before the
+  display, as `game_picture_password_show`: `CSY9 LFR1 MH?J B6R1 V16`, MEDIUM, 380,000 credits).
+- **The files checked** (a temporary probe turning the files on in a replay, removed): shop_2ae0
+  to 34000 twice: the first run wrote passwords.txt and records.txt, the second read them back (no
+  lap or race printed as a new best) and appended the password again (a line per display).
+- **Not checked:** typing a kept password back on the PASSWORD screen; the clipboard.
+
+## Track records (QoL, 2026-12-04)
+
+Player 1's best lap and best race per track (`port/platform/track_records.c`), timed by the game's
+own race clock, read only.
+- **The clock** (race_frame.c, `nmi_race_full`; mode 1 and VS the same on `$5A`): `$5A` hundredths
+  and `$5B` seconds in decimal, `$5C` minutes (a plain byte, read alone: its word overlaps player 2's
+  clock at `$5D`). The NMI adds 2, 2, 1 hundredths over three refreshes while the car's `$0244` bit 3
+  is set and the race is not paused (`$0026` bit 4); `race_track_build` clears it; `car_lap_check`
+  clears bit 3 at the finish, so the clock stops on the race's time. The HUD prints it.
+- **The laps:** the game keeps no lap times. The car's `+$35` (`$0235`) is `$FFFF` before the start
+  line and goes up by one at each line (`car_lap_check`); `$1F06` is the race's laps (`$83:9515` by
+  track); `+$44` bit 0 is the finish. A lap's time is the clock when `+$35` reaches n less the clock
+  when it reached n - 1, the first from the start line (`+$35` = 0), taken at the refresh the count
+  changes; the race's time is the stopped clock, so it also holds the run from the grid to the start
+  line (player 1 starts at the back: 3-5 seconds). Measured: shop_lvl5's first race, start line at
+  0:05.14, laps 26.16 + 25.64 + 22.56 + 20.34, race 1:39.84, the HUD's 1'39"84 on the pictures.
+  A count that does not step by one (the track select cheat) stops the timing of that race.
+- **The track:** `$047B` (`top_race_prep`: the race's track). Only championship races (one view or
+  the split screen); not VS (`assets_race_vs`), not the title's demo (`$03DC` bit 13).
+- **Per pacing:** the clock is the game's, scaled by its own step time (`$1E9E`), but the drive is
+  not exactly the same at every pacing ("Experimental: 60 pictures a second": 0.5-1% apart), so the
+  records are kept per pacing: 2 or 3 refreshes a step, 60 pictures a second, the split race plain
+  or smoother. The Records section shows the table of the pacing in effect.
+- **The file:** `records.txt` next to the program, rewritten at each new record (`[track N]`,
+  `lap.<pacing>=M:SS.hh date`, `race.<pacing>=...`); a player's session only; git-ignored.
+- **The menu:** a Records section: this race's laps (a best in yellow) and the best times.
+- **Tests:** `--records-trace` prints the start line, each lap and the finish. `game_track_records_race`
+  (shop_lvl5.txt to 8200, the lines above).
+- **Not done:** player 2's times (the split race's second car is the computer in 1 PLAYER SPLIT);
+  a display on the bar (its right end is the bonuses' in a race).
+
+## Speed units for both players (QoL, 2026-12-04)
+
+The owner's question (player 2 in MPH beside player 1's KPH): the unit is one byte per player,
+`$03A7` and `$03D6` (`$03A7` + the player's `$2F`, D+`$94`), non-zero for KPH. The championship
+menu's SPEED panel writes it (menus.c, `menu_gears_frame`: down 1, up 0); the race reads it for the
+speedometer's scale (`race_hud_digits`, `mode1_hud_digits`: `$4D3B` for KPH against `$3000`) and for
+the KPH badge drawn with the HUD's markers at the race's start (`hud_markers_put`,
+`mode1_hud_markers`). It is not in the password (`$8A:CF61`). VS does not read it. In 1 PLAYER SPLIT
+the second view is player 2's record, whose byte nobody sets, so it stays MPH.
+- `[game] speed_units` (`game`, the default: nothing written; `kph`; `mph`; also `--speed-units`),
+  the Game section's "Speed units". `port/platform/speed_units.c` writes the two bytes (`wr8`: `$03A8`
+  is the place word) only from `overlay_sync`, as the cheats, never in tests or replays; only
+  outside a race (`race_screen_active`: the badge is drawn at the start, the digits every frame, so
+  a change half way would mismatch them) and outside the championship menu (`champ_screen_active`:
+  its SPEED panel shows the player's own choice); again at each sync while chosen (a new game or a
+  reset rewrites them).
+- **Checked** (`--menu-capture`, offscreen driver, silent; pictures: the captures' bar):
+  kph_split.txt with `--speed-units kph`: in the split race both views read KPH, player 2's badge
+  included (the decomp notes that badge as never run on the console; the port draws it with no
+  stop); with `--speed-units mph`: both views MPH although player 1 chose KPH in the championship
+  menu (a sync falls between that menu and the race's markers); shop_lvl5.txt with
+  `--speed-units kph`: the one-view race in KPH with its badge.
+- **Debug report:** the header has `# menu settings: speed_units=...`; a replay (`--movie`) runs no
+  menu, so it shows the game's own units (the race itself is the same: only the HUD's digits and
+  badge differ).
+
+## Separate volumes (QoL, 2026-12-04)
+
+`[sound] music` and `effects` (0 to 100, default 100) and `mute_unfocused` (default false), the
+Sound section; applied at once.
+- **The mixer** (`port/sound/mixer.c`): each voice is music or an effect, and each kind has its own
+  gain, applied to the voice's output before the mix and the echo's send (so the echo follows the
+  music). The sequencer says which at each step (`mixer_set_voice_effect`, after the step's starts):
+  an effect's voice (`effect_start`), and the race's engine voice (the message's engine byte) as an
+  effect too. At 100% (and in every test) the gain is not applied at all, and no sequencer event is
+  added: the event fingerprints and the WAVs are unchanged.
+- **Mute in the background:** SDL's window focus events (`overlay_event`), applied to the audio
+  device's stream only (`SDL_SetAudioStreamGain`), never to a `--sound-wav` file.
+- **Checked** (a temporary probe, removed): race_win.txt to 8500 into WAVs, RMS over the race
+  (port 7000-8500): all 4004, music off 3041 (engine and effects), effects off 2587 (the music);
+  the menus' clicks stay with the effects.

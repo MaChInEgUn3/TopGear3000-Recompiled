@@ -5,6 +5,8 @@
   C++17 only for the in-game menu (`port/platform/overlay.cpp`) and Dear ImGui.
 - **Build:** CMake (>= 3.24) + Ninja.
 - **Platform / Window / Audio:** SDL3 (`release-3.4.16`, static in-tree from `deps/SDL3` or system via `-DTG3000_SYSTEM_SDL=ON`).
+  A player's window is drawn by SDL's GPU renderer (Vulkan or Direct3D 12) by default, SDL's default
+  renderer as the fallback (`port/video/gpu_present.c`); tests by SDL's software renderer.
 - **In-game menu:** Dear ImGui v1.93.1 (MIT), vendored in `deps/imgui` (in git), with its SDL3
   and SDL_Renderer3 backends and the Roboto font (Apache 2.0, `deps/imgui/fonts`, embedded at
   configure time as `build*/generated/overlay_font.cpp`); library target `tg3000_imgui`.
@@ -37,9 +39,16 @@
   "Save states, phase 1.5"), `coroutine.c` + `coroutine.h` (the two-task screens' second task on
   a 128 KB stack in frame.c's globals, on the main thread, switched with `__builtin_setjmp` /
   `__builtin_longjmp`: saved with the state; crash.c's vectored handler reports a fault there),
-  `bonus_mod.c` + `bonus_mod.h` (Bonus B, a MOD not in the original game, off by default:
+  the QoL modules that only read game memory (frame.c calls them once a refresh, before the
+  frame code; files only in a player's session, a `--...-trace` print for tests):
+  `password_vault.c` (each password shown, `passwords.txt`), `track_records.c` (the race
+  clock's laps, `records.txt`), `game_names.c` (track and system names from the cartridge),
+  `bonus_helper.c`; and the only ones that write it, from `overlay_sync` alone: `cheats.c`,
+  `speed_units.c` (both players' `$03A7`/`$03D6`),
+  and `bonus_mod.c` + `bonus_mod.h` (Bonus B, a MOD not in the original game, off by default:
   `[game] bonus_b_mod` or `--bonus-b-mod`; sets bit 1 of a car's bonus word at the refresh's
-  sync point when the last lap is counted with a jump or a warp active; a saved module),
+  sync point, beside `overlay_sync`, when the last lap is counted with a jump or a warp active;
+  a saved module),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
@@ -49,11 +58,19 @@
   1)"): `convert_audio.c` (every sound conversion, at load: BRR -> PCM, envelope codes ->
   seconds/levels, pitch values -> Hz, volume scale -> gains), `sequencer.c` (the game's songs
   and effects with named state, one step per game message, calls the mixer), `mixer.c` (our
-  own voices, interpolation, envelope curves, echo delay line and one fixed output headroom; SDL3 audio stream and/or WAV,
+  own voices, interpolation, envelope curves, echo delay line and one fixed output headroom; the
+  player's music and effects volumes per voice, the sequencer telling which is which, 1 = untouched; SDL3 audio stream and/or WAV,
   one game frame at a time from the main thread).
 - `port/video/` — `convert.c` (every format conversion), `assets.c` (named cartridge blocks,
   recognised when the game uploads them; for the race also the track's tile sets and the road's
-  block `$98:9FEB`, unpacked at start-up), `palette.c` (the screen's colours as the game sets them).
+  block `$98:9FEB`, unpacked at start-up), `palette.c` (the screen's colours as the game sets them),
+  `present_filter.c` (the picture filters with plain SDL renderer calls: the classic renderer's),
+  `gpu_present.c` (a player's window on SDL's GPU renderer, Vulkan or Direct3D 12: `[game] renderer`
+  auto|gpu|classic, any failure falls back to the classic renderer; the filters as our own fragment
+  shaders, `shaders/present_filters.hlsl`, compiled into `shaders/present_filters_blobs.h` by
+  `tools/shaders.sh`; and the developers' `--present-timing`). Presentation only: tests and
+  headless runs keep SDL's software renderer (main.c); docs/DECISIONS.md, "The GPU renderer and the
+  filters as shaders".
 - `port/screens/` — one drawing function per kind of screen: `menu_screen.c` (the menus' text
   screens: title card, password display, options menu with its two per-line effects, and VS
   screen), `results_screen.c` (the results screen with 3D starfield sprites and `$0D00`
@@ -73,7 +90,8 @@
   driven by tables of measured facts per screen. `screens.h` holds the
   shared brightness scaling (the bench's measured rule, `(c * ((b << 16) / 15)) >> 16`).
 - `docs/proposals/` — accepted design proposals (`video-layer.md`, `sound.md`).
-- `tools/` — helper CMake scripts (`fetch_deps.cmake`).
+- `tools/` — helper CMake scripts (`fetch_deps.cmake`), `shaders.sh` (DXC: the HLSL to SPIR-V and
+  DXIL C arrays; DXC itself goes in the git-ignored `tools/dxc/`, BUILDING.md "Shaders").
 - `deps/` — third-party dependencies: `deps/SDL3` (fetched, git-ignored) and `deps/imgui`
   (Dear ImGui, vendored in git; `deps/imgui/VERSION.txt`).
 - `input/` — default user ROM location (`input/TG3000.sfc`, git-ignored).
@@ -127,6 +145,11 @@ CLI modes:
 - `--race-60` (setting, experimental, off; `[game] race_60`): one refresh a race step (the split
   race as `--split-smooth`); `--race-trace` (test): one line per loop step (game time, clock, the
   players' records, the cars' progress) to measure the pacing settings against each other.
+- `--renderer auto|gpu|classic`, `--picture-filter NAME`, `--crt-curvature` (settings, as
+  `[game] renderer`, `picture_filter`, `crt_curvature`): a player's window only; `--menu-capture DIR F W
+  H` (developers) saves the window from frame F in a hidden window (on SDL's Vulkan backend, which
+  draws nothing for a hidden window, a shown one off every screen), sound off; `--present-timing F N`
+  (developers) prints the main thread's time for each part of the present over N pictures from F.
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).
 - `--state-test SAVE LOAD` (tests): save a state at the top of refresh SAVE, load it at the top of
   refresh LOAD, then check that refreshes SAVE..LOAD-1 run again exactly as the first time

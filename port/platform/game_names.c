@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/* Track and system names from the player's cartridge: see game_names.h. Reads the ROM only. */
+
+#include "game_names.h"
+
+#include "tg3000.h"
+
+static void rom_string(uint32_t pointer_at, char* buf, size_t n) {
+    if (n == 0) {
+        return;
+    }
+    const uint32_t str = 0x860000u | bus_rd16(pointer_at);
+    size_t i = 0;
+    for (; i + 1 < n && i < 32; ++i) {
+        const uint8_t c = bus_rd8((str & 0xFF0000u) | (uint16_t)(str + i));
+        if (c == 0 || c < 0x20 || c >= 0x7F) {
+            break;
+        }
+        buf[i] = (char)c;
+    }
+    buf[i] = '\0';
+}
+
+int game_track_system(unsigned track) {
+    if (track >= GAME_TRACKS) {
+        return -1;
+    }
+    const unsigned s = bus_rd8(0x84A240u + track);
+    return s < GAME_SYSTEMS ? (int)s : -1;
+}
+
+void game_track_name(unsigned track, char* buf, size_t n) {
+    if (track >= GAME_TRACKS) {
+        if (n > 0) {
+            buf[0] = '\0';
+        }
+        return;
+    }
+    rom_string(0x86CEBFu + 2u * track, buf, n);
+}
+
+void game_system_name(unsigned system, char* buf, size_t n) {
+    if (system >= GAME_SYSTEMS) {
+        if (n > 0) {
+            buf[0] = '\0';
+        }
+        return;
+    }
+    rom_string(0x86CEA7u + 2u * system, buf, n);
+}
+
+const char* game_difficulty_name(unsigned difficulty) {
+    switch (difficulty) {
+        case 0: return "Easy";
+        case 1: return "Medium";
+        case 2: return "Hard";
+        default: return "?";
+    }
+}

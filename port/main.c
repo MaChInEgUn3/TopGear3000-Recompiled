@@ -6,14 +6,19 @@
 #include "mixer.h"
 #include "bonus_mod.h"
 #include "crash.h"
+#include "gpu_present.h"
 #include "overlay.h"
+#include "password_vault.h"
 #include "port.h"
+#include "present_filter.h"
 #include "rom.h"
 #include "savestate.h"
 #include "sequencer.h"
 #include "settings.h"
 #include "sha1.h"
+#include "speed_units.h"
 #include "tg3000.h"
+#include "track_records.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -132,8 +137,9 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--bonus-b-mod] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--records-trace] [--speed-units game|kph|mph] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--state-test SAVE_FRAME LOAD_FRAME] "
+            "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -178,7 +184,11 @@ int main(int argc, char* argv[]) {
     int internal_scale_opt = 0;  /* --internal-scale K; 0: the settings file's */
     bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
+    int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
     bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
+    int renderer_opt = -1;             /* --renderer; -1: the settings file's */
+    int picture_filter_opt = -1;       /* --picture-filter; -1: the settings file's */
+    bool crt_curvature_opt = false;    /* --crt-curvature */
 
     crash_handler_install();  /* a fault prints its frame and place (crash.c) */
 
@@ -270,10 +280,54 @@ int main(int argc, char* argv[]) {
             /* tests: save at one refresh, load at a later one, the replay checked (savestate.h) */
             const unsigned long save_frame = strtoul(argv[++i], NULL, 10);
             savestate_set_test(save_frame, strtoul(argv[++i], NULL, 10));
+        } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
+            /* what draws a player's window (gpu_present.h); tests and headless runs: software */
+            const char* v = argv[++i];
+            for (int r = 0; r < RENDERER_SETTING_COUNT; ++r) {
+                if (strcmp(v, gpu_present_renderer_names[r]) == 0) {
+                    renderer_opt = r;
+                }
+            }
+            if (renderer_opt < 0) {
+                print_usage(argv[0]);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--picture-filter") == 0 && i + 1 < argc) {
+            const char* v = argv[++i];  /* sharp, smooth, scanlines, crt (present_filter.h) */
+            for (int f = 0; f < PICTURE_FILTER_COUNT; ++f) {
+                if (strcmp(v, present_filter_names[f]) == 0) {
+                    picture_filter_opt = f;
+                }
+            }
+            if (picture_filter_opt < 0) {
+                print_usage(argv[0]);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--crt-curvature") == 0) {
+            crt_curvature_opt = true;
+        } else if (strcmp(argv[i], "--present-timing") == 0 && i + 2 < argc) {
+            /* developers: the time putting each picture on the window takes (gpu_present.c) */
+            const unsigned long first = strtoul(argv[++i], NULL, 10);
+            present_timing_start(first, strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--hd-check") == 0 && i + 1 < argc) {
             port_set_hd_check(atoi(argv[++i]));  /* tests: the race's internal resolution */
         } else if (strcmp(argv[i], "--bonus-b-mod") == 0) {
             bonus_b_mod_opt = true;  /* tests: bonus B, a mod (bonus_mod.h); never on in tests otherwise */
+        } else if (strcmp(argv[i], "--password-trace") == 0) {
+            password_vault_set_trace(true);  /* tests: each password the game shows (password_vault.c) */
+        } else if (strcmp(argv[i], "--records-trace") == 0) {
+            track_records_set_trace(true);  /* tests: the race clock's laps (track_records.c) */
+        } else if (strcmp(argv[i], "--speed-units") == 0 && i + 1 < argc) {
+            const char* u = argv[++i];  /* QoL: both players' speed units (speed_units.h; the menu applies it) */
+            for (int k = 0; k < SPEED_UNITS_COUNT; ++k) {
+                if (strcmp(u, speed_units_names[k]) == 0) {
+                    speed_units_opt = k;
+                }
+            }
+            if (speed_units_opt < 0) {
+                print_usage(argv[0]);
+                return 1;
+            }
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
@@ -424,6 +478,11 @@ int main(int argc, char* argv[]) {
     port_settings* cfg = settings_current();
     if (!frames_given && movie_path == NULL) {
         settings_load_file(cfg);
+        password_vault_use_file();  /* a player's passwords.txt and records.txt, next to the program */
+        track_records_use_file();
+    }
+    if (speed_units_opt >= 0) {
+        cfg->speed_units = speed_units_opt;
     }
     if (race_refreshes != 0) {
         cfg->race_refreshes = race_refreshes;
@@ -448,6 +507,15 @@ int main(int argc, char* argv[]) {
         cfg->race_60 = true;
     }
     port_set_race_60(cfg->race_60);
+    if (renderer_opt >= 0) {
+        cfg->renderer = renderer_opt;
+    }
+    if (picture_filter_opt >= 0) {
+        cfg->picture_filter = picture_filter_opt;
+    }
+    if (crt_curvature_opt) {
+        cfg->crt_curvature = true;
+    }
 
     if (menu_capture_dir != NULL) {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");  /* a developer's capture never plays sound */
@@ -460,7 +528,8 @@ int main(int argc, char* argv[]) {
 
     SDL_Window* window = SDL_CreateWindow(
         "Top Gear 3000", 256 * cfg->window_scale, 224 * cfg->window_scale,
-        SDL_WINDOW_RESIZABLE | (cfg->fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+        SDL_WINDOW_RESIZABLE | (cfg->fullscreen ? SDL_WINDOW_FULLSCREEN : 0)
+            | (menu_capture_dir != NULL ? SDL_WINDOW_HIDDEN : 0));  /* a developer's capture: never shown */
     if (window == NULL) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
@@ -470,11 +539,16 @@ int main(int argc, char* argv[]) {
 
     /* Tests and headless runs draw with SDL's software renderer: no graphics driver is loaded
        (several runs at once each starting the GPU's driver crashed inside it now and then:
-       docs/DECISIONS.md, "A crash's last words"). A player's window takes SDL's default. */
+       docs/DECISIONS.md, "A crash's last words"). A player's window takes SDL's GPU renderer
+       with the filters as shaders ([game] renderer auto or gpu, gpu_present.c), else, or on any
+       failure there, SDL's default (classic). */
     const char* early_driver = SDL_GetCurrentVideoDriver();
     const bool no_gpu = getenv("TG3000_HEADLESS") != NULL
                         || (early_driver != NULL && SDL_strcasecmp(early_driver, "dummy") == 0);
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, no_gpu ? "software" : NULL);
+    SDL_Renderer* renderer = no_gpu ? NULL : gpu_present_create(window, cfg->renderer);
+    if (renderer == NULL) {
+        renderer = SDL_CreateRenderer(window, no_gpu ? "software" : NULL);
+    }
     if (renderer == NULL) {
         fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(window);
@@ -483,6 +557,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    gpu_present_note_renderer(renderer);
     SDL_SetRenderLogicalPresentation(renderer, 256, 224, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
     /* The in-game menu (F10, overlay.cpp): for a player only. Never in tests or replays
@@ -499,6 +574,7 @@ int main(int argc, char* argv[]) {
             SDL_SetWindowSize(window, menu_capture_w, menu_capture_h);
         }
         overlay_capture_start(menu_capture_dir, menu_capture_frame);
+        printf("menu capture: renderer %s\n", gpu_present_in_use());
     }
 
     /* Sound: the device only outside headless runs (tests); the test outputs on request. */
@@ -534,6 +610,8 @@ int main(int argc, char* argv[]) {
     int rc = port_run(renderer, screen, frame_limit);
 
     overlay_shutdown();
+    gpu_present_shutdown();
+    present_filter_shutdown();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
