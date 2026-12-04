@@ -568,11 +568,34 @@ void drop_tip(const char* tip, float row_top) {
     if (tip == nullptr || tip[0] == '\0') {
         return;
     }
-    ImGui::SetNextWindowPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x + roundf(4.0f * g_u), row_top),
-                            ImGuiCond_Always);
+    /* right of the dropdown when it fits, else left of it, else under the row against the window's
+       right edge; never past the window's bottom */
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    const float pad = roundf(10.0f * g_u);
+    const float gap = roundf(4.0f * g_u);
+    float wrap = ImGui::GetFontSize() * 24.0f;
+    if (wrap > disp.x - 2.0f * pad - 4.0f) {
+        wrap = disp.x - 2.0f * pad - 4.0f;  /* a narrow window: never wider than it */
+    }
+    const ImVec2 text = ImGui::CalcTextSize(tip, nullptr, false, wrap);
+    const float tw = text.x + 2.0f * pad + 2.0f;
+    const float th = text.y + 2.0f * roundf(8.0f * g_u) + 2.0f;
+    const float left = ImGui::GetWindowPos().x;
+    const float right = left + ImGui::GetWindowSize().x;
+    ImVec2 at(right + gap, row_top);
+    if (at.x + tw > disp.x) {
+        at.x = left - gap - tw >= 0.0f ? left - gap - tw : (disp.x - tw > 0.0f ? disp.x - tw : 0.0f);
+        if (left - gap - tw < 0.0f) {
+            at.y = row_top + drop_row_h() + gap;  /* under the row */
+        }
+    }
+    if (at.y + th > disp.y) {
+        at.y = disp.y - th > 0.0f ? disp.y - th : 0.0f;
+    }
+    ImGui::SetNextWindowPos(at, ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(10.0f * g_u), roundf(8.0f * g_u)));
     if (ImGui::BeginTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+        ImGui::PushTextWrapPos(wrap);
         ImGui::TextUnformatted(tip);
         ImGui::PopTextWrapPos();
         ImGui::EndTooltip();
@@ -1997,13 +2020,16 @@ void ctl_controller_row(float row_h) {
     }
     const float pill_w = ImGui::CalcTextSize(state).x + roundf(20.0f * u);
     const float pill_h = roundf(20.0f * u);
-    const ImVec2 p0(a.x + w - pill_w, a.y + roundf((row_h - pill_h) * 0.5f));
+    const float label_w = ImGui::CalcTextSize("Controller").x + roundf(12.0f * u);
+    /* a narrow box: the state on a line of its own under the choice */
+    const bool stack = w - label_w - pill_w - roundf(12.0f * u) < roundf(140.0f * u);
+    const ImVec2 p0 = stack ? ImVec2(a.x + label_w, a.y + row_h + roundf(2.0f * u))
+                            : ImVec2(a.x + w - pill_w, a.y + roundf((row_h - pill_h) * 0.5f));
     dl->AddRect(p0, ImVec2(p0.x + pill_w, p0.y + pill_h), col(state_col), pill_h * 0.5f, ImDrawFlags_None,
                 roundf(u) < 1.0f ? 1.0f : roundf(u));
     dl->AddText(ImVec2(p0.x + roundf(10.0f * u), p0.y + roundf((pill_h - g_pf) * 0.5f)), col(state_col), state);
     /* the choice: a dropdown of the reference's kind */
-    const float label_w = ImGui::CalcTextSize("Controller").x + roundf(12.0f * u);
-    const float combo_w = w - label_w - pill_w - roundf(12.0f * u);
+    const float combo_w = stack ? w - label_w : w - label_w - pill_w - roundf(12.0f * u);
     ImGui::SetCursorScreenPos(ImVec2(a.x + label_w, a.y + roundf((row_h - ImGui::GetFrameHeight()) * 0.5f)));
     ImGui::SetNextItemWidth(combo_w > 60.0f * u ? combo_w : 60.0f * u);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, k_ce_face);
@@ -2048,7 +2074,7 @@ void ctl_controller_row(float row_h) {
     }
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(7);
-    ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + row_h));
+    ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + row_h + (stack ? pill_h + roundf(4.0f * u) : 0.0f)));
     ImGui::Dummy(ImVec2(w, 0.0f));
 }
 
@@ -2273,14 +2299,16 @@ void ctl_table(float w) {
     }
 }
 
-/* The ports' own keys, which no binding can take. */
+/* The port's own keys, which no binding can take. */
+const char* const k_fixed_keys = "F1 menus   F10 menu bar   Alt+Enter fullscreen   F5 / F9 save and load a state   "
+                                 "F12 mark a moment   Esc close   Guide, or Back + Start: the menus";
+
 void ctl_fixed_keys() {
     ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
     ImGui::PushStyleColor(ImGuiCol_Text, k_ce_faint);
     ImGui::TextUnformatted("FIXED KEYS (not bindable)");
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextWrapped("F1 menus   F10 menu bar   Alt+Enter fullscreen   F5 / F9 save and load a state   F12 mark a "
-                       "moment   Esc close   Guide, or Back + Start: the menus");
+    ImGui::TextWrapped("%s", k_fixed_keys);
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
     ImGui::PopFont();
@@ -2311,12 +2339,21 @@ void ctl_head() {
     if (ctl_tab("Controller", ctl.tab == 1, true, tab_h) && g.capture == CAPTURE_NONE) {
         ctl.tab = 1;
     }
-    /* Player 1 | Player 2 at the right */
-    const float seg_w = roundf(78.0f * u);
+    const float tabs_end = ImGui::GetItemRectMax().x;
+    /* Player 1 | Player 2 at the right of the tabs, or on a line of its own when there is no room */
+    float seg_w = roundf(78.0f * u);
     const float seg_h = roundf(22.0f * u);
-    const float sx = a.x + w - seg_w * 2.0f;
-    if (sx > ImGui::GetCursorScreenPos().x + roundf(8.0f * u)) {
-        ImGui::SetCursorScreenPos(ImVec2(sx, a.y + roundf((tab_h - seg_h) * 0.5f)));
+    float sx = a.x + w - seg_w * 2.0f;
+    float sy = a.y + roundf((tab_h - seg_h) * 0.5f);
+    float extra = 0.0f;
+    if (sx < tabs_end + roundf(8.0f * u)) {
+        seg_w = floorf(w * 0.5f) < seg_w ? floorf(w * 0.5f) : seg_w;
+        sx = a.x + w - seg_w * 2.0f;
+        sy = a.y + tab_h + roundf(4.0f * u);
+        extra = seg_h + roundf(4.0f * u);
+    }
+    {
+        ImGui::SetCursorScreenPos(ImVec2(sx, sy));
         if (ctl_segment("Player 1", ctl.player == 0, seg_w, seg_h) && g.capture == CAPTURE_NONE) {
             ctl.player = 0;
         }
@@ -2327,14 +2364,14 @@ void ctl_head() {
         }
     }
     ImGui::PopStyleVar();
-    ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + tab_h + roundf(6.0f * u)));
+    ImGui::SetCursorScreenPos(ImVec2(a.x, a.y + tab_h + extra + roundf(6.0f * u)));
     const float row_h = roundf(28.0f * u);
     if (ctl.tab == 1) {
         ctl_controller_row(row_h);
     } else {
         const ImVec2 b = ImGui::GetCursorScreenPos();
-        ImGui::GetWindowDrawList()->AddText(ImVec2(b.x, b.y + roundf((row_h - g_pf) * 0.5f)), col(k_text_muted),
-                                            "Keyboard bindings always play as player 1.");
+        text_fit(ImGui::GetWindowDrawList(), ImVec2(b.x, b.y + roundf((row_h - g_pf) * 0.5f)), col(k_text_muted),
+                 "Keyboard bindings always play as player 1.", w);
         ImGui::Dummy(ImVec2(w, row_h));
     }
 }
@@ -2347,7 +2384,10 @@ void ctl_page() {
     const float h = ImGui::GetContentRegionAvail().y;
     const float line_h = roundf(26.0f * u);
     const float status_h = roundf(20.0f * u);
-    const float list_h = h - line_h - status_h - roundf(6.0f * u);
+    float list_h = h - line_h - status_h - roundf(6.0f * u);
+    if (list_h < roundf(150.0f * u)) {
+        list_h = roundf(150.0f * u);  /* a small window: the dialog's page scrolls instead */
+    }
     const bool side = w >= roundf(560.0f * u);
     const bool above = !side && list_h >= roundf(300.0f * u);
     if (side) {
@@ -2357,7 +2397,19 @@ void ctl_page() {
         const ImVec2 a = ImGui::GetCursorScreenPos();
         ImGui::GetWindowDrawList()->AddText(a, col(k_text_muted), "SNES pad");
         ImGui::Dummy(ImVec2(pw, g_pf + roundf(4.0f * u)));
-        ctl_pad_picture(ImGui::GetCursorScreenPos(), ImVec2(pw, roundf(pw * 0.44f)));
+        /* the picture as wide as the column, or smaller so the fixed keys fit under it */
+        ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
+        const float keys_h = ImGui::GetTextLineHeightWithSpacing()
+                             + ImGui::CalcTextSize(k_fixed_keys, nullptr, false, pw).y + roundf(6.0f * u);
+        ImGui::PopFont();
+        float pic_w = pw;
+        const float room = list_h - (g_pf + roundf(4.0f * u)) - roundf(10.0f * u) - keys_h;
+        if (pic_w * 0.44f > room) {
+            pic_w = room > 0.0f ? floorf(room / 0.44f) : 0.0f;
+        }
+        if (pic_w > 0.0f) {
+            ctl_pad_picture(ImGui::GetCursorScreenPos(), ImVec2(pic_w, roundf(pic_w * 0.44f)));
+        }
         ImGui::Dummy(ImVec2(pw, roundf(10.0f * u)));
         ctl_fixed_keys();
         ImGui::EndChild();
@@ -2447,6 +2499,14 @@ void ctl_page() {
     }
 }
 
+/* The footer's lines: one, or two in a narrow box (Restore defaults above the rest). */
+int ctl_footer_lines(float w) {
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float need = ImGui::CalcTextSize("CancelApplyOKDefaults").x + st.FramePadding.x * 8.0f
+                       + roundf(18.0f * pu()) + roundf(8.0f * pu()) * 3.0f;
+    return w >= need ? 1 : 2;
+}
+
 /* The footer: Restore defaults at the left; Cancel, Apply, OK at the right. */
 void ctl_footer() {
     const float u = pu();
@@ -2456,7 +2516,9 @@ void ctl_footer() {
     const float cw = ImGui::CalcTextSize("Cancel").x + st.FramePadding.x * 2.0f;
     const float aw = ImGui::CalcTextSize("Apply").x + st.FramePadding.x * 2.0f;
     const float ow = ImGui::CalcTextSize("OK").x + st.FramePadding.x * 2.0f + roundf(18.0f * u);
-    const char* restore = w > cw + aw + ow + gap * 3.0f + ImGui::CalcTextSize("Restore defaults").x + st.FramePadding.x * 2.0f
+    const bool two = ctl_footer_lines(w) == 2;
+    const char* restore = two || w > cw + aw + ow + gap * 3.0f + ImGui::CalcTextSize("Restore defaults").x
+                                         + st.FramePadding.x * 2.0f
                               ? "Restore defaults"
                               : "Defaults";
     const float x0 = ImGui::GetCursorPosX();
@@ -2464,7 +2526,9 @@ void ctl_footer() {
         ctl.modal = CTL_DEFAULTS;
         ctl.modal_focus = true;
     }
-    ImGui::SameLine();
+    if (!two) {
+        ImGui::SameLine();
+    }
     ImGui::SetCursorPosX(x0 + w - ow - aw - cw - gap * 2.0f);
     if (choice("Cancel", false, ImVec2(cw, 0.0f))) {
         ctl_request_close();
@@ -2572,8 +2636,12 @@ void ctl_modal() {
         }
         const float y = ImGui::GetCursorPosY();
         float x = w - pad - total + roundf(8.0f * u);
+        const bool stacked = total - roundf(8.0f * u) > w - 2.0f * pad;  /* a narrow window: one a line */
         for (int i = 0; i < count; ++i) {
-            if (count == 3 && i == 0) {
+            if (stacked) {
+                bw[i] = w - 2.0f * pad;
+                ImGui::SetCursorPos(ImVec2(pad, y + (float)i * (ImGui::GetFrameHeight() + roundf(6.0f * u))));
+            } else if (count == 3 && i == 0) {
                 ImGui::SetCursorPos(ImVec2(pad, y));
             } else {
                 ImGui::SetCursorPos(ImVec2(x, y));
@@ -2793,16 +2861,19 @@ void draw_dialog(float top) {
         }
         const bool modal = g.dialog == DIALOG_CONTROLS && ctl.modal != CTL_NONE;
         ImGui::BeginDisabled(modal);  /* the editor's own dialog has the keys and the mouse */
-        if (g.dialog == DIALOG_CONTROLS) {
-            ctl_head();
-        }
-        const float footer_h = ImGui::GetFrameHeight() + roundf(8.0f * u);
+        const float footer_h = ImGui::GetFrameHeight() * (g.dialog == DIALOG_CONTROLS
+                                                              ? (float)ctl_footer_lines(ImGui::GetContentRegionAvail().x)
+                                                              : 1.0f)
+                               + roundf(8.0f * u);
         const float body_h = ImGui::GetContentRegionAvail().y - footer_h;
         /* flattened: the arrows and the d-pad go from cell to cell */
         ImGui::BeginChild("##page", ImVec2(0.0f, body_h), ImGuiChildFlags_NavFlattened,
-                          g.dialog == DIALOG_CONTROLS ? ImGuiWindowFlags_NoScrollbar : 0);
+                          0);
         switch (g.dialog) {
-            case DIALOG_CONTROLS: ctl_page(); break;
+            case DIALOG_CONTROLS:
+                ctl_head();  /* inside the page: a small window scrolls the whole editor */
+                ctl_page();
+                break;
             case DIALOG_RECORDS: dialog_records(); break;
             default: dialog_about(); break;
         }
