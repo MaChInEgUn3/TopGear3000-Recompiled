@@ -3558,9 +3558,15 @@ their normal prices and their own code (the same rows the hard championship uses
   already 6 6 6 6 6 1 1 1 1 0: nothing changes, the picture is the existing test's), and two
   `--state-test` runs (loaded inside the shop; saved in the first race, loaded after the second
   shop). Also walked by hand (not a test): every item of lists 1-9 opened in that shop (each
-  list's sixth item included), no stop.
-- **Not checked:** the races with the items a difficulty never sells (Warp or Infra-red on easy);
-  their code is the hard championship's.
+  list's sixth item included), no stop; Infra-red bought there instead (160,000, `$039C` = 1)
+  and its race (MERAK's second, medium) run about 3,200 frames, no stop. The whole game memory after
+  the first shop (port 1500, the cheat's run against shop_lvl5.txt's) is the same in `$0366-$045A`
+  and in the sealed copy `$7E:FA3B-$FAB4`; what differs is the shop's own scratch (its D page
+  `$0148-$01F0`, the object buffers `$0900`/`$0D00`, `$1B24-$1B36`, `$0642`), the movies' first
+  shop leaving from EXIT at row 10 instead of row 6.
+- **Not checked:** the races with the items a difficulty never sells beyond that one (Warp on
+  easy, Attractor and Jump in the first system's other tracks); their code is the hard
+  championship's. The addresses (`$8C21`, the tables) are the USA cartridge's.
 
 ## The cartridge picked at the first start (2026-12-04)
 
