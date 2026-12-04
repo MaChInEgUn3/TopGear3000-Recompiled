@@ -3249,7 +3249,10 @@ the commit).
 
 **Open (2026-12-03):** `game_tester_vs_race` crashed once (SegFault) in a full Windows run with 6
 tests at once; it passed 3 times alone, 16 times as 8 copies at once on Windows, and 96 times as 8
-at once on Linux. Its log was overwritten by the reruns; not reproduced yet.
+at once on Linux. Its log was overwritten by the reruns; not reproduced yet. Two more sightings
+(2026-12-04, Windows, code without `--race-60`): `game_star_race_KAJAM` (SegFault in a full run, 6
+tests at once; passed 3 times alone), and a track-46 run from `wram_track46.bin` with 12 runs at once
+(exit 139 before any output; passed alone).
 
 ## Experimental: 60 pictures a second in the race (`--race-60`, 2026-12-03)
 
