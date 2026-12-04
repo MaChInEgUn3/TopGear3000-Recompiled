@@ -3557,3 +3557,10 @@ repeated one (nothing to gain); on a turned or scaled one it is the picture at m
   3.4 ms (9.6 ms in a second run: the machine's noise); at 8x the title 13.7 ms, the intro 12.1 ms,
   the ticker 20.6 ms (the race in the same runs: 3.7 ms and 19.1 ms). The colours are taken at
   the picture's brightness once a picture, not per pixel.
+- **The Japanese release (Planet's Champ TG 3000) agrees** (the DSP-4 decomp session, 2026-12-04,
+  static evidence from a USA->JP map of every executed USA instruction, JP not yet difftested):
+  the prize table is the same 20 bytes at `$84:A2DB`; `prize_money_award`, `car_lap_check`,
+  `car_pair_contact` and `race_wrapper_tail` are the same instructions (only ROM operands moved);
+  `race_state_reset` still starts the word at `$001C`; a byte scan of the JP ROM for stores to `$7C`,
+  `$027C`, `$032F`, `$03AB`, `$03DA` finds only USA-identical code, data, and one STZ that clears.
+  Bonus B is dead in both releases.

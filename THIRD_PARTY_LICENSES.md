@@ -1,0 +1,17 @@
+# Third-party software in Top Gear 3000 Recompiled
+
+The program itself is GPL-3.0-or-later (see `LICENSE`). It is built with these libraries and this
+font; their licences travel with every release package, in its `licenses/` folder (copied from
+`deps/` by the release build):
+
+| Component | Used for | Licence | File in the package |
+|---|---|---|---|
+| [SDL3](https://libsdl.org) 3.4.16 | window, input, sound, drawing | zlib | `licenses/SDL3-LICENSE.txt` |
+| [Dear ImGui](https://github.com/ocornut/imgui) (see `deps/imgui/VERSION.txt`) | the in-game menu | MIT | `licenses/imgui-LICENSE.txt` |
+| [Roboto](https://fonts.google.com/specimen/Roboto) Medium | the in-game menu's font | Apache 2.0 | `licenses/Roboto-LICENSE.txt` |
+
+The game's logic is the C of the tg3000-decomp project (GPL-3.0-or-later), built into the program.
+
+No game data is included: the program reads your own copy of the Top Gear 3000 cartridge (USA).
+Top Gear 3000 is (c) 1994 Kemco / Gremlin Graphics; this is an unofficial fan project, not
+affiliated with or endorsed by them or Nintendo.
