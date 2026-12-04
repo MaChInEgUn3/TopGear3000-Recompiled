@@ -60,9 +60,9 @@ Each is written to stderr once (`release Japan: ...`).
     entry's other facts, not measured on the cartridge).
   - The European boot screen (`europe_boot_screen`, power-on, before the title card; EU-only
     places `$81:CB81`, `$85:CE7E`, `$85:D436`, colours `$85:D4E1`) is not drawn natively: its
-    blocks and colours are none the port knows, so it stays black for its 3 seconds (its colours
-    are kept and the fact noted once; a colour block the USA ROM has not stops the port only on
-    the USA ROM).
+    blocks and colours are none the port knows, so it is expected to stay black for its 3 seconds
+    (not observed; its colours are kept and the fact noted once; a colour block the USA ROM has
+    not stops the port only on the USA ROM).
 - **The native screens whose routines the releases changed otherwise mirror the USA's**; where the
   release's picture differs (the Japanese text screens and menus, the password entry, the shop's
   lists, the results, the VS title) the picture can be wrong or the port can stop with a
@@ -73,10 +73,11 @@ Each is written to stderr once (`release Japan: ...`).
     wait_one_frame; in pieces: money_skip_bonus, ticker_draw.
   - EU: oam_finish_near, title_card_show, title_card_text; in pieces: menu_bar_draw,
     money_skip_bonus.
-  - The decomp says where one map cannot answer: a USA place used at two sites that the release
-    splits (JP's shop graphics at `$9E:8000` while the intro keeps `$8E:8000`, the USA's
-    `$8D:8000`; also `$88:FEC3`, `$8A:CC45`). Until the decomp has per-release code, the JP intro's
-    text and shop are approximate.
+  - The decomp says where one map cannot answer (jp-2, still so in the map at a974313): a USA
+    place used at two sites that the release splits (JP's shop graphics at `$9E:8000` while the
+    intro keeps `$8E:8000`, the USA's `$8D:8000`; also `$88:FEC3`), and two places that stay wrong
+    (jp-4: `$8A:CC45`, `$88:F87F`, read only by code JP changed). The JP intro's text and shop are
+    approximate there, in the decomp and so in the port.
 - **Blocks whose packed bytes are not the USA's** (the port then holds the release's own block,
   read where the decomp's load reads it, and recognises the game's upload by those bytes; its
   USA-measured slicing may not fit): on JP 21 blocks (MENU_BG_DRAWINGS, MENU_BG_ARRANGEMENT,
@@ -85,6 +86,12 @@ Each is written to stderr once (`release Japan: ...`).
   TICKER_M7_TILES, RACE_HUD_FONT, RACE_HUD_MAP, RACE_TRACK_SET_6, RACE_OBJ_TILES, RACE_HUD_MAP_M1,
   VS_HUD_MAP, CREDITS_BG1_TILES; measured: each block's packed length on the USA ROM against the
   map's data ranges). On EU none. Each is noted at start.
+- **Blocks the decomp still loads by their USA address** on every release (a974313: the race's
+  objects `$9D:9F2A`, race.c/mode1.c; the VS screen `$8D:F696`, vs.c; `$88:8601` by
+  results_screen_load, though the password, ticker and ending loads map it): the port unpacks the
+  first two from the same address as the decomp (`asset_place`), so the race's object drawings
+  it holds are what the game sends (a mismatch there stops the port: "an announced objects'
+  drawing not sent as unpacked"); for `$88:8601` it follows the mapped loads.
 - **USA-measured facts at start** (`assets_init`: the 77 race object blocks, the pre-race and title
   packs' sizes): on the USA ROM a miss still stops the port; on JP/EU it is noted and the port goes
   on (memory-safe: the buffers are fixed). The shop is not drawn natively if its measured picture
@@ -119,6 +126,10 @@ Each is written to stderr once (`release Japan: ...`).
   `input/TG3000_JP.sfc` / `input/TG3000_EU.sfc` exist (exit 77, skipped, otherwise; label
   `release_jp_eu`). They pass when the port says `release: Japan` / `release: Europe` and stops on
   nothing. Not yet run anywhere.
+- `game_release_identity_title_card`, `game_release_identity_ticker_after_race`: the USA ROM with
+  `TG3000_TEST_IDENTITY_MAP=1` (a map of the whole ROM to itself), so every branch the port takes
+  on another release runs while every place stays the USA's; the two pictures must keep the USA
+  tests' hashes.
 
 ## Next
 

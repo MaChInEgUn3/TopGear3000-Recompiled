@@ -3910,7 +3910,8 @@ the decomp's run-time map (jp-2..jp-4/eu-1, pin a974313: `src/release.c`, `map/j
   text, so a packaged build needs no `extern/`), read strictly (order, overlap, bounds, the exact
   kind word), its `# fnv1a` checked against the ROM, the header's region byte as a cross-check;
   then `g_rom_pieces` / `g_release` set. The USA ROM sets nothing: every map function is the
-  identity, so the USA game cannot change (the whole suite, 205 tests, before and after).
+  identity, so the USA game cannot change (the whole suite: 205/205 at 014e54f on the unmodified
+  port; then the merged tree at a974313 with main's QoL, 213 tests).
 - **One rule for the port's own ROM reads: mirror the decomp's routine that reads the same
   place.** A place the code names goes through `tg3000_rom(BASE)` and is then indexed; a pointer
   out of ROM or work RAM is used raw; a code word read back is compared through `code_us`. Where

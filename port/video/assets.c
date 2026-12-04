@@ -328,6 +328,21 @@ static void init_note_same(uint32_t us, uint16_t start, uint16_t end, const char
     }
 }
 
+/* Where a catalogue block is unpacked from: where the decomp's load reads it. Most loads name the
+   place through tg3000_rom; two still name the USA address on every release (decomp a974313:
+   race.c/mode1.c decompress_to_vram(DP, 0x9D, 0x9F2A, ...), vs.c (DP, 0x8D, 0xF696, ...)), so
+   the port holds what those loads unpack. ($88:8601 is named both ways: through tg3000_rom by the
+   password, ticker and ending loads, raw by results_screen_load; the port follows the first.) */
+static uint32_t asset_place(uint32_t us) {
+    static const uint32_t k_raw[] = {0x9D9F2Au, 0x8DF696u};
+    for (size_t i = 0; i < sizeof k_raw / sizeof k_raw[0]; ++i) {
+        if (us == k_raw[i]) {
+            return us;
+        }
+    }
+    return tg3000_rom(us);
+}
+
 static void race_obj_blocks_init(void) {
     g_race_obj_block_count = 0;
     /* the table where the decomp's track_setup_load reads it (road.c: $86:AE36 and $86:0000 by
@@ -528,8 +543,8 @@ void assets_init(void) {
             continue;
         }
 
-        /* the place the decomp's load names (tg3000_rom; the bank moves too on another release) */
-        const uint32_t at = tg3000_rom(g_assets[i].rom_bus);
+        /* the place the decomp's load names (asset_place; the bank moves too on another release) */
+        const uint32_t at = asset_place(g_assets[i].rom_bus);
         uint8_t bank = (uint8_t)(at >> 16);
         uint16_t addr = (uint16_t)(at & 0xFFFFu);
         uint16_t src_end = 0;
@@ -537,7 +552,9 @@ void assets_init(void) {
         if (len == 0) {
             port_fatal("assets_init: decompressed block has zero length");
         }
-        init_note_same(g_assets[i].rom_bus, addr, src_end, g_assets[i].name);
+        if (at == tg3000_rom(g_assets[i].rom_bus)) {
+            init_note_same(g_assets[i].rom_bus, addr, src_end, g_assets[i].name);
+        }
 
         uint8_t* buf = (uint8_t*)malloc(len);
         if (buf == NULL) {

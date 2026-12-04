@@ -21,10 +21,10 @@ Você precisa fornecer sua própria cópia legal da ROM **Top Gear 3000 (USA)**:
 * **JP/EU: experimental.** Os cartuchos japonês (título no header `PLANETS CHAMP TG3000`, SHA-1
   `3e7f10e13065424a28c93871b4a1e458817d754c`) e europeu (título no header `TOP GEAR 3000`, SHA-1
   `777d8732023a300a2c566f2d48bc354e0aa1da7e`, sem o header de copier) também são aceitos, pelos
-  mapas dessas ROMs feitos pelo decomp. As telas que essas versões mudaram (o texto dos menus
-  japoneses, o cartão de título europeu e outras) ainda rodam a lógica da versão americana, e
-  alguns ajudantes ficam desligados nelas: veja [docs/releases-jp-eu.md](docs/releases-jp-eu.md).
-  Ainda não testado em nenhum dos dois cartuchos.
+  mapas dessas ROMs feitos pelo decomp e pelo seu primeiro código por versão. Algumas telas que
+  essas versões mudaram ainda são desenhadas como as da versão americana (as telas de texto e os
+  menus japoneses, entre outras), e alguns ajudantes ficam desligados nelas: veja
+  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Ainda não testado em nenhum dos dois cartuchos.
 * Coloque o arquivo em `input/TG3000.sfc` (ignorado pelo git) ou passe o caminho pela linha de comando.
   Ou só abra o jogo: se ele não achar o cartucho, pede o arquivo uma vez (uma janela de abrir
   arquivo), confere e guarda no `tg3000.ini` (`[game] rom`).

@@ -436,9 +436,14 @@ int main(int argc, char* argv[]) {
     }
 
     g_rom = rom_data;
+    if (g_rom_release == TG3000_USA && getenv("TG3000_TEST_IDENTITY_MAP") != NULL) {
+        rom_release_identity_for_tests();  /* tests: the other releases' branches, the USA's places */
+        printf("release: USA with an identity map (test)\n");
+        fflush(stdout);
+    }
     if (g_rom_release != TG3000_USA) {
-        printf("release: %s (experimental: the decomp's map, %d ranges; the screens that release "
-               "changed still run the USA's logic, docs/releases-jp-eu.md)\n",
+        printf("release: %s (experimental: the decomp's map, %d ranges; some screens still drawn "
+               "as the USA version's, docs/releases-jp-eu.md)\n",
                rom_release_name(g_rom_release), g_rom_piece_count);
         fflush(stdout);
     }

@@ -1730,3 +1730,27 @@ foreach(rel JP EU)
     LABELS "release_jp_eu"
   )
 endforeach()
+# The other releases' branches run on the USA ROM (TG3000_TEST_IDENTITY_MAP: a map of the whole ROM
+# to itself, every place the USA's): two pictures that must stay the USA's, the title card and the
+# ticker after race1.txt's first race (the hashes of game_picture_title_card and
+# game_picture_ticker_after_race).
+add_test(NAME game_release_identity_title_card
+  COMMAND tg3000 --screen title_card --frames 125 --shot 119 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_identity_title_card PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 119 picture hash 7c3658674cf68a42 brightness 15 drawn title_card"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1;TG3000_TEST_IDENTITY_MAP=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_release_identity_ticker_after_race
+  COMMAND tg3000 --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --frames 16082 --shot 16080 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_identity_ticker_after_race PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 16080 picture hash df657edd8a49de65 brightness 11 drawn ticker"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1;TG3000_TEST_IDENTITY_MAP=1"
+  SKIP_RETURN_CODE 77
+)

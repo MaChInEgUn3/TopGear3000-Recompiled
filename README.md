@@ -21,10 +21,10 @@ You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
 * **JP/EU: experimental.** The Japanese (header title `PLANETS CHAMP TG3000`, SHA-1
   `3e7f10e13065424a28c93871b4a1e458817d754c`) and European (header title `TOP GEAR 3000`, SHA-1
   `777d8732023a300a2c566f2d48bc354e0aa1da7e`, without its copier header) cartridges are accepted
-  too, through the decomp's maps of those ROMs. The screens those releases changed (the Japanese
-  menus' text, the European title card, and others) still run the USA's logic, and a few helpers
-  are off there: see [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Not yet tested on either
-  cartridge.
+  too, through the decomp's maps of those ROMs and its first per-release code. Some screens those
+  releases changed are still drawn as the USA version's (the Japanese text screens and menus,
+  among others), and a few helpers are off there: see
+  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Not yet tested on either cartridge.
 * Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line. Or just
   start the game: when it finds no cartridge it asks for the file once (an open-file window),
   checks it, and remembers it in `tg3000.ini` (`[game] rom`).

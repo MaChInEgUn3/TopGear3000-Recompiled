@@ -47,6 +47,11 @@ int rom_map_parse(const char* text, size_t len, TgRomPiece* out, int max, uint32
    another ROM; the USA state is left then. */
 bool rom_release_apply(const uint8_t* rom, TgRelease release, char* err, size_t err_size);
 
+/* Tests only (TG3000_TEST_IDENTITY_MAP): on the USA ROM, a map of one range, the whole ROM to
+   itself, so every branch the port takes on another release runs while every place stays the
+   USA's: the pictures must not change. */
+void rom_release_identity_for_tests(void);
+
 /* The release last applied (TG3000_USA before any). */
 TgRelease rom_release_current(void);
 

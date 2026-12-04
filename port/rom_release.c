@@ -236,3 +236,9 @@ uint32_t rom_release_key(uint32_t src, const uint32_t* keys, size_t n) {
     }
     return src;
 }
+
+void rom_release_identity_for_tests(void) {
+    static const TgRomPiece whole = {0u, ROM_BYTES, 0, true};
+    g_rom_pieces = &whole;
+    g_rom_piece_count = 1;
+}
