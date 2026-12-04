@@ -97,6 +97,9 @@ The items below are **goals, not promises** — none of them are implemented yet
   the secret-bonus helper, the picture filters, quick save states inside one session, the password
   vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
+* An experimental 3D mode, after the first release: the race drawn as a real 3D road from the
+  track and car positions the game already computes (the game itself unchanged, the cars as the
+  game's own pictures standing in the scene; a renderer for TG3000 only, no emulation)
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
 
