@@ -6,12 +6,15 @@
 #include "mixer.h"
 #include "crash.h"
 #include "overlay.h"
+#include "password_vault.h"
 #include "port.h"
 #include "rom.h"
 #include "sequencer.h"
 #include "settings.h"
 #include "sha1.h"
+#include "speed_units.h"
 #include "tg3000.h"
+#include "track_records.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -130,7 +133,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--bonus-trace] [--password-trace] [--records-trace] [--speed-units game|kph|mph] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -174,6 +177,7 @@ int main(int argc, char* argv[]) {
     int menu_capture_w = 0, menu_capture_h = 0;
     int internal_scale_opt = 0;  /* --internal-scale K; 0: the settings file's */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
+    int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
     bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
 
     crash_handler_install();  /* a fault prints its frame and place (crash.c) */
@@ -264,6 +268,21 @@ int main(int argc, char* argv[]) {
             }
         } else if (strcmp(argv[i], "--hd-check") == 0 && i + 1 < argc) {
             port_set_hd_check(atoi(argv[++i]));  /* tests: the race's internal resolution */
+        } else if (strcmp(argv[i], "--password-trace") == 0) {
+            password_vault_set_trace(true);  /* tests: each password the game shows (password_vault.c) */
+        } else if (strcmp(argv[i], "--records-trace") == 0) {
+            track_records_set_trace(true);  /* tests: the race clock's laps (track_records.c) */
+        } else if (strcmp(argv[i], "--speed-units") == 0 && i + 1 < argc) {
+            const char* u = argv[++i];  /* QoL: both players' speed units (speed_units.h; the menu applies it) */
+            for (int k = 0; k < SPEED_UNITS_COUNT; ++k) {
+                if (strcmp(u, speed_units_names[k]) == 0) {
+                    speed_units_opt = k;
+                }
+            }
+            if (speed_units_opt < 0) {
+                print_usage(argv[0]);
+                return 1;
+            }
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
@@ -414,6 +433,11 @@ int main(int argc, char* argv[]) {
     port_settings* cfg = settings_current();
     if (!frames_given && movie_path == NULL) {
         settings_load_file(cfg);
+        password_vault_use_file();  /* a player's passwords.txt and records.txt, next to the program */
+        track_records_use_file();
+    }
+    if (speed_units_opt >= 0) {
+        cfg->speed_units = speed_units_opt;
     }
     if (race_refreshes != 0) {
         cfg->race_refreshes = race_refreshes;

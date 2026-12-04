@@ -140,6 +140,7 @@ static uint8_t g_effect_volume;  /* the message's effect volume, doubled (8 bits
 static long g_song_step = -1;    /* steps since the song started (events and tests) */
 static bool g_echo_told;         /* the mixer has this set's echo settings */
 static int g_echo_out_volume;    /* the echo volume last told, on the chip's scale */
+static int g_engine_voice = -1;  /* the race's engine voice (the effects' volume), or -1 */
 
 /* ---- events (tests) ------------------------------------------------------------------------ */
 
@@ -203,6 +204,7 @@ void sequencer_new_set(void) {
     g_request = -1;
     g_song_step = -1;
     g_echo_told = false;
+    g_engine_voice = -1;
     g_set.songs = NULL;
     g_set.songs_size = 0;
     g_set.have_instruments = false;
@@ -594,6 +596,7 @@ void sequencer_message(const uint8_t msg[16]) {
        engine's offset, every step the game asks for it. */
     if (flags & FLAG_ENGINE) {
         voice* e = &g_v[msg[MSG_ENGINE_VOICE] & ENGINE_VOICE_MASK];
+        g_engine_voice = msg[MSG_ENGINE_VOICE] & ENGINE_VOICE_MASK;
         e->volume = msg[MSG_ENGINE_VOICE] & ENGINE_VOLUME_MASK;
         e->engine = (uint16_t)(msg[MSG_ENGINE_PITCH_LO] | (msg[MSG_ENGINE_PITCH_HI] & 0x7Fu) << 8);
     }
@@ -612,6 +615,9 @@ void sequencer_message(const uint8_t msg[16]) {
     for (int n = 0; n < VOICES; ++n) {
         if (g_v[n].start_pending) voice_start(n);
     }
+    /* The player's volumes: each voice music or an effect (the engine counts as an effect). Not
+       an event: the mixer's events and its output at full volume are unchanged. */
+    for (int n = 0; n < VOICES; ++n) mixer_set_voice_effect(n, g_v[n].effect || n == g_engine_voice);
 
     /* 7. The song's ticks: T/197 a step on average, by an accumulator. */
     g_tempo_acc -= g_tempo;

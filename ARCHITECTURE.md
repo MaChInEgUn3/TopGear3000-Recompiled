@@ -27,6 +27,12 @@
   says (below the bar; the logical presentation when the menu is not running), calls
   `overlay_frame` just before the present, and holds the loop while it is paused; see
   `docs/DECISIONS.md`, "The in-game menu (F10)"),
+  the QoL modules that only read game memory (frame.c calls them once a refresh, before the
+  frame code; files only in a player's session, a `--...-trace` print for tests):
+  `password_vault.c` (each password shown, `passwords.txt`), `track_records.c` (the race
+  clock's laps, `records.txt`), `game_names.c` (track and system names from the cartridge),
+  `bonus_helper.c`; and the only ones that write it, from `overlay_sync` alone: `cheats.c`,
+  `speed_units.c` (both players' `$03A7`/`$03D6`),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the
@@ -36,7 +42,8 @@
   1)"): `convert_audio.c` (every sound conversion, at load: BRR -> PCM, envelope codes ->
   seconds/levels, pitch values -> Hz, volume scale -> gains), `sequencer.c` (the game's songs
   and effects with named state, one step per game message, calls the mixer), `mixer.c` (our
-  own voices, interpolation, envelope curves, echo delay line and one fixed output headroom; SDL3 audio stream and/or WAV,
+  own voices, interpolation, envelope curves, echo delay line and one fixed output headroom; the
+  player's music and effects volumes per voice, the sequencer telling which is which, 1 = untouched; SDL3 audio stream and/or WAV,
   one game frame at a time from the main thread).
 - `port/video/` — `convert.c` (every format conversion), `assets.c` (named cartridge blocks,
   recognised when the game uploads them; for the race also the track's tile sets and the road's

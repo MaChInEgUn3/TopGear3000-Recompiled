@@ -50,6 +50,7 @@ typedef struct {
     float decay_keep;   /* per output sample */
     float sustain_keep; /* per output sample; 1 = stays */
     float cut_sub;      /* per output sample */
+    bool effect;        /* an effect or the engine: the effects' volume (else the music's) */
 } mix_voice;
 
 static mix_voice g_voice[MIXER_VOICES];
@@ -60,6 +61,8 @@ static uint32_t g_wav_frames;
 static float g_peak;          /* the loudest sample before the clamp, full scale = 1 */
 static uint32_t g_clipped;    /* samples the clamp cut */
 static double g_frame_carry;
+static float g_music_gain = 1.0f;    /* the player's volumes (1: as the game plays it) */
+static float g_effects_gain = 1.0f;
 
 /* The echo's delay line (stereo, interleaved), its length in output samples and gains. */
 static float g_echo_line[2 * ECHO_MAX_SAMPLES];
@@ -120,6 +123,19 @@ void mixer_stop_all(void) {
 }
 
 void mixer_set_master(float gain) { g_master = gain; }
+
+void mixer_set_voice_effect(int voice, bool effect) {
+    if (voice_ok(voice)) g_voice[voice].effect = effect;
+}
+
+void mixer_set_volumes(float music, float effects) {
+    g_music_gain = music;
+    g_effects_gain = effects;
+}
+
+void mixer_set_device_gain(float gain) {
+    if (g_stream != NULL) SDL_SetAudioStreamGain(g_stream, gain);
+}
 
 void mixer_set_echo(float delay_s, float feedback, float volume) {
     int len = (int)lrint((double)delay_s * OUT_RATE);
@@ -190,6 +206,7 @@ static void render(float* out, int frames) {
         mix_voice* m = &g_voice[v];
         if (m->phase == ENV_OFF || m->sample == NULL) continue;
         const converted_sample* s = m->sample;
+        const float kind = m->effect ? g_effects_gain : g_music_gain;
         for (int i = 0; i < frames; ++i) {
             long n = (long)m->pos;
             float t = (float)(m->pos - (double)n);
@@ -199,6 +216,10 @@ static void render(float* out, int frames) {
                                                        t * (3.0f * (p1 - p2) + p3 - p0)));
             float e = envelope_next(m);
             float l = y * e * m->left, r = y * e * m->right;
+            if (kind != 1.0f) {  /* the player's volume (1: the game's mix, untouched) */
+                l *= kind;
+                r *= kind;
+            }
             out[2 * i] += l;
             out[2 * i + 1] += r;
             if (m->echo) {

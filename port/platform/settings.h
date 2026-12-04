@@ -32,6 +32,10 @@ typedef struct {
     char rom_path[512];  /* [game] rom: the cartridge file the player chose at the first start */
     int internal_scale;  /* [game] internal_scale: 1 (the original) to 8, the race's road and the Mode 7 screens drawn at more lines */
     int picture_filter;  /* [game] picture_filter: present_filter.h's PICTURE_* (sharp, smooth, scanlines, crt) */
+    int speed_units;     /* [game] speed_units: speed_units.h's SPEED_UNITS_* (game, kph, mph) */
+    int music_volume;    /* [sound] music: 0 to 100 (%), the songs */
+    int effects_volume;  /* [sound] effects: 0 to 100 (%), the sound effects and the race's engine */
+    bool mute_unfocused; /* [sound] mute_unfocused: silent while the window is not in front */
     SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order */
     SDL_GamepadButton pad[SETTINGS_BUTTONS]; /* [pad], by settings_buttons' order */
 } port_settings;
