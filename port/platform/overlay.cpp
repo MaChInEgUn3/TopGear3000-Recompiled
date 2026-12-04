@@ -632,15 +632,16 @@ void drop_shadow() {
     const ImVec2 p = ImGui::GetWindowPos();
     const ImVec2 s = ImGui::GetWindowSize();
     ImDrawList* bg = ImGui::GetBackgroundDrawList();
-    const int n = (int)roundf(6.0f * g_u);
-    const float u = g_u < 1.0f ? 1.0f : g_u;
-    for (int i = n; i > 0; --i) {
-        int a = 10 + (int)((float)((n - i) * 8) / u);
-        a = a > 255 ? 255 : a;
-        const ImU32 c = IM_COL32(0, 0, 0, a);
-        bg->AddRectFilled(ImVec2(p.x + s.x, p.y + (float)i), ImVec2(p.x + s.x + (float)i, p.y + s.y), c);
-        bg->AddRectFilled(ImVec2(p.x + (float)i, p.y + s.y), ImVec2(p.x + s.x, p.y + s.y + (float)i), c);
-    }
+    const float n = roundf(6.0f * g_u);  /* how far it reaches */
+    const float x0 = p.x + s.x;
+    const float y0 = p.y + s.y;
+    const ImU32 dark = IM_COL32(0, 0, 0, 110);
+    const ImU32 none = IM_COL32(0, 0, 0, 0);
+    /* two gradient strips fading away from the edges, and the corner between them fading from its
+       inner corner; both start a little in from the dropdown's own corners */
+    bg->AddRectFilledMultiColor(ImVec2(x0, p.y + n * 0.5f), ImVec2(x0 + n, y0), dark, none, none, dark);
+    bg->AddRectFilledMultiColor(ImVec2(p.x + n * 0.5f, y0), ImVec2(x0, y0 + n), dark, dark, none, none);
+    bg->AddRectFilledMultiColor(ImVec2(x0, y0), ImVec2(x0 + n, y0 + n), dark, none, none, none);
 }
 
 /* The padding of the dropdown opened next: 3 units at the sides, 4 above the first row. */
@@ -1937,6 +1938,8 @@ extern "C" bool overlay_game_rect(SDL_FRect* dst) {
 
 const char* g_capture_dir = nullptr;
 unsigned long g_capture_start = 0;
+int g_capture_downs = 0;   /* Down presses to give ImGui, one a refresh */
+int g_capture_paused = 0;  /* paused refreshes before the paused bar is saved */
 
 void capture_save(const char* name) {
     SDL_Surface* sf = SDL_RenderReadPixels(g.renderer, nullptr);
@@ -1964,36 +1967,46 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
         return;
     }
     const unsigned long k = frame - g_capture_start;
+    if (g_capture_paused > 0) {
+        return;  /* the paused bar is next (overlay_frame) */
+    }
     if (k == 0) {
         capture_save("bar");
         open_panel(0);
         return;
     }
-    const unsigned long t = (k - 1) / 2;
+    /* every section, six refreshes apart; in odd ones the cursor is moved down twice first (the
+       row it stands on shows lit) */
+    const unsigned long t = (k - 1) / 6;
     if (t >= (unsigned long)TAB_COUNT) {
-        /* then each dropdown of the bar, View's first sub-menu open too, three refreshes apart
-           (a dropdown measures itself the refresh it opens and shows the next) */
-        const unsigned long m = k - 1 - 2 * (unsigned long)TAB_COUNT;
+        /* then each dropdown of the bar, View's first sub-menu open too, four refreshes apart
+           (a dropdown measures itself the refresh it opens and shows the next); the cursor moved
+           down twice in the second one; and last the bar with the game paused */
+        const unsigned long m = k - 1 - 6 * (unsigned long)TAB_COUNT;
         if (m == 0) {
             close_panel();
             g_force_menu = 0;
             g_force_sub = true;
-        } else if (m % 3 == 0) {
-            const int i = (int)(m / 3) - 1;
+        } else if (m % 4 == 0 && m / 4 <= (unsigned long)k_bar_menu_count) {
+            const int i = (int)(m / 4) - 1;
             char name[48];
             snprintf(name, sizeof name, "menu%d_%s", i, k_bar_menus[i].label);
             capture_save(name);
             if (i + 1 < k_bar_menu_count) {
                 g_force_menu = i + 1;
+                g_capture_downs = i + 1 == 1 ? 2 : 0;
             } else {
                 g_close_menus = true;
-                g_capture_dir = nullptr;
-                fflush(stdout);
+                g.want_pause = 1;
+                g_capture_paused = 3;  /* overlay_frame saves it: no refresh runs while paused */
             }
         }
         return;
     }
-    if ((k - 1) % 2 == 1) {  /* the tab opened two frames ago is drawn now */
+    const unsigned long step = (k - 1) % 6;
+    if (step == 0 && (t % 2) == 1) {
+        g_capture_downs = 2;
+    } else if (step == 5) {  /* the section opened six refreshes ago is drawn now */
         char name[48];
         snprintf(name, sizeof name, "tab%d_%s", (int)t, k_tab_label[t]);
         capture_save(name);
@@ -2026,6 +2039,11 @@ extern "C" void overlay_frame(void) {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         }
     }
+    if (g_capture_downs > 0) {  /* captures only: the cursor moved as the Down key would */
+        io.AddKeyEvent(ImGuiKey_DownArrow, true);
+        io.AddKeyEvent(ImGuiKey_DownArrow, false);
+        --g_capture_downs;
+    }
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -2049,6 +2067,12 @@ extern "C" void overlay_frame(void) {
     SDL_SetRenderScale(g.renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), g.renderer);
     SDL_SetRenderScale(g.renderer, sx, sy);
+    if (g_capture_paused > 0 && g.paused && --g_capture_paused == 0) {
+        capture_save("bar_paused");  /* the captures' last picture; then the game goes on */
+        g.want_pause = 0;
+        g_capture_dir = nullptr;
+        fflush(stdout);
+    }
 }
 
 extern "C" bool overlay_open(void) {
