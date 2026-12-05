@@ -4115,7 +4115,7 @@ What the reference does, and what we now do the same way (`port/platform/overlay
 ## The Japanese and European releases, experimental (2026-12-04)
 
 **Decided:** the port accepts the three cartridges (USA, Japan, Europe) with one binary, through
-the decomp's run-time map (jp-2..jp-4/eu-1, pin a974313: `src/release.c`, `map/jp_map.txt`,
+the decomp's run-time map (jp-2..jp-5/eu-1, pin d6bd7e4 since jp-5 (was a974313): `src/release.c`, `map/jp_map.txt`,
 `map/eu_map.txt`). Details and the list of what is off: docs/releases-jp-eu.md.
 - **Loading** (`port/rom.c`, `port/rom_release.c`): the release by SHA-1; a 512-byte copier header
   dropped (size % 1024 == 512); the map built into the program at configure time (the decomp's

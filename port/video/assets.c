@@ -329,12 +329,14 @@ static void init_note_same(uint32_t us, uint16_t start, uint16_t end, const char
 }
 
 /* Where a catalogue block is unpacked from: where the decomp's load reads it. Most loads name the
-   place through tg3000_rom; two still name the USA address on every release (decomp a974313:
-   race.c/mode1.c decompress_to_vram(DP, 0x9D, 0x9F2A, ...), vs.c (DP, 0x8D, 0xF696, ...)), so
-   the port holds what those loads unpack. ($88:8601 is named both ways: through tg3000_rom by the
-   password, ticker and ending loads, raw by results_screen_load; the port follows the first.) */
+   place through tg3000_rom; one still names the USA address on every release (decomp d6bd7e4:
+   race.c/mode1.c decompress_to_vram(DP, 0x9D, 0x9F2A, ...)), so the port holds what that load
+   unpacks. (The VS screen's $8D:F696: the Japanese load names its own $8E:F696 since jp-5, the
+   map's place, the European the USA's: tg3000_rom on both. $88:8601 is named both ways: through
+   tg3000_rom by the password, ticker and ending loads, raw by results_screen_load; the port
+   follows the first.) */
 static uint32_t asset_place(uint32_t us) {
-    static const uint32_t k_raw[] = {0x9D9F2Au, 0x8DF696u};
+    static const uint32_t k_raw[] = {0x9D9F2Au};
     for (size_t i = 0; i < sizeof k_raw / sizeof k_raw[0]; ++i) {
         if (us == k_raw[i]) {
             return us;

@@ -1,6 +1,7 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-04, decomp pinned at a974313, jp-4/eu-1):** the port accepts the Japanese and the
+**Status (2026-12-04, decomp pinned at d6bd7e4, jp-5; the measurements below at a974313 and again
+at d6bd7e4):** the port accepts the Japanese and the
 European cartridges and runs them on the decomp's C, through the decomp's maps of those ROMs.
 **Measured on both cartridges (2026-12-04):**
 - **Europe:** power-on, the intro, the title and its demos run (3000 frames), and race1.txt
@@ -66,7 +67,7 @@ is unchanged (the whole suite, before and after).
   block's) is the loaded release's place; the port's catalogues (`port/video/assets.c`,
   `port/video/palette.c`) are keyed by the USA places, so a source is matched to the key whose
   `tg3000_rom()` it is, else to a key equal to it (a place the decomp still names by its USA
-  address: `$88:8601` in some loads, `$8D:F696`, `$9D:9F2A`), else to nothing
+  address: `$88:8601` in some loads, `$9D:9F2A`), else to nothing
   (`rom_release_key`). The bytes are always read from the source the game names.
 - **The NMI hook at `$0008`** of the bank-`$80` handler and the pre-race screen's IRQ trampoline
   `$0005` hold the release's addresses (`tg3000_rom16`); the frame loop and the screens compare
@@ -76,11 +77,15 @@ is unchanged (the whole suite, before and after).
 ## What is off or approximate on JP/EU, and why
 
 Each is written to stderr once (`release Japan: ...`).
-- **The decomp's own per-release code** (jp-3, jp-4/eu-1: `g_release` branches) runs in the game
-  logic, so the port follows it wherever it draws from game memory: the JP text typer and race
-  message font, the JP championship cursor, the password typed on the JP menu screen, the
-  placards and the controls names (+16 px), the ticker's marks, the JP shop list cursor, the JP
-  boost pad (x$3000), the EU title card's text. Upstream measured JP equal in every live sample on
+- **The decomp's own per-release code** (jp-3, jp-4/eu-1, jp-5: `g_release` branches) runs in
+  the game logic, so the port follows it wherever it draws from game memory: the JP text typer
+  and race message font, the JP championship cursor, the password typed on the JP menu screen,
+  the placards and the controls names (+16 px), the ticker's marks, the JP shop list cursor, the
+  JP boost pad (x$3000), the EU title card's text; jp-5: the JP VS panel letters (its own font
+  table), the JP menu and VS graphics loaders (its own `$88:F9D0` to `$1000`; `$8F:FEC3`,
+  `$8E:F696`, `$9E:8000`), the JP text screen (17 font words to `$2020`, line tile `$0602`). The
+  port's menu, VS and text screens stay undrawn on JP (their blocks and words are not the USA's;
+  not yet measured on the cartridge). Upstream measured JP equal in every live sample on
   race1, explore_pw, explore_shop and vs_race, EU on race1; neither is verified yet.
   - The port's own screen tables are the USA's measurements. One small change follows the decomp:
     the European title card has no Kemco card graphic and no sprites (`title_card_show`'s EU
@@ -101,7 +106,7 @@ Each is written to stderr once (`release Japan: ...`).
     wait_one_frame; in pieces: money_skip_bonus, ticker_draw.
   - EU: oam_finish_near, title_card_show, title_card_text; in pieces: menu_bar_draw,
     money_skip_bonus.
-  - The decomp says where one map cannot answer (jp-2, still so in the map at a974313): a USA
+  - The decomp says where one map cannot answer (jp-2, still so in the map at d6bd7e4): a USA
     place used at two sites that the release splits (JP's shop graphics at `$9E:8000` while the
     intro keeps `$8E:8000`, the USA's `$8D:8000`; also `$88:FEC3`), and two places that stay wrong
     (jp-4: `$8A:CC45`, `$88:F87F`, read only by code JP changed). The JP intro's text and shop are
@@ -114,12 +119,14 @@ Each is written to stderr once (`release Japan: ...`).
   TICKER_M7_TILES, RACE_HUD_FONT, RACE_HUD_MAP, RACE_TRACK_SET_6, RACE_OBJ_TILES, RACE_HUD_MAP_M1,
   VS_HUD_MAP, CREDITS_BG1_TILES; measured: each block's packed length on the USA ROM against the
   map's data ranges). On EU none. Each is noted at start.
-- **Blocks the decomp still loads by their USA address** on every release (a974313: the race's
-  objects `$9D:9F2A`, race.c/mode1.c; the VS screen `$8D:F696`, vs.c; `$88:8601` by
-  results_screen_load, though the password, ticker and ending loads map it): the port unpacks the
-  first two from the same address as the decomp (`asset_place`), so the race's object drawings
-  it holds are what the game sends (a mismatch there stops the port: "an announced objects'
-  drawing not sent as unpacked"); for `$88:8601` it follows the mapped loads.
+- **Blocks the decomp still loads by their USA address** on every release (d6bd7e4: the race's
+  objects `$9D:9F2A`, race.c/mode1.c; `$88:8601` by results_screen_load, though the password,
+  ticker and ending loads map it): the port unpacks `$9D:9F2A` from the same address as the decomp
+  (`asset_place`), so the race's object drawings it holds are what the game sends (a mismatch
+  there stops the port: "an announced objects' drawing not sent as unpacked"); for `$88:8601` it
+  follows the mapped loads. The VS screen's `$8D:F696` was one until jp-5: the Japanese
+  vs_graphics_load now names its own `$8E:F696`, which is the map's place (the European the USA's),
+  so the port unpacks it through the map.
 - **USA-measured facts at start** (`assets_init`: the 77 race object blocks, the pre-race and title
   packs' sizes): on the USA ROM a miss still stops the port; on JP/EU it is noted and the port goes
   on (memory-safe: the buffers are fixed). A screen's own checks skip that screen (above). The
