@@ -185,6 +185,24 @@ l=leftshoulder
 r=rightshoulder
 start=start
 select=back
+
+[pad_alt]
+up=lefty-
+down=lefty+
+left=leftx-
+right=leftx+
+a=none
+...
+
+[pad2]
+...
+
+[pad2_alt]
+...
+
+[players]
+controller1=auto
+controller2=auto
 ```
 
 * `[game]`: `split_smooth` é o mesmo que `--split-smooth`, `race_refreshes` é o mesmo que
@@ -210,12 +228,20 @@ select=back
   corrida); `mute_unfocused` (`true` ou `false`) silencia o jogo enquanto a janela não está na
   frente.
 * `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
-  `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas.
+  `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas, ou `none` (nenhuma tecla).
 * `[pad]` usa os nomes de botão do SDL, que chamam os botões da frente pela posição num controle
   de Xbox: `a` embaixo, `b` à direita, `x` à esquerda, `y` em cima. O B do SNES é o botão de
   baixo, por isso o padrão é `b=a`. Outros nomes: `back`, `start`, `guide`, `leftshoulder`,
-  `rightshoulder`, `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`. O analógico
-  esquerdo sempre funciona como direcional também.
+  `rightshoulder`, `leftstick`, `rightstick`, `dpup`, `dpdown`, `dpleft`, `dpright`; direções dos
+  analógicos `leftx-`, `leftx+`, `lefty-` (cima), `lefty+` (baixo), `rightx-`, `rightx+`, `righty-`,
+  `righty+`; os gatilhos `lefttrigger` e `righttrigger` (como botões: ligam depois de um terço do
+  curso); `none`.
+* `[pad_alt]` é uma segunda ligação para cada botão (qualquer uma das duas aperta); por padrão o
+  analógico esquerdo é o direcional ali. `[pad2]` e `[pad2_alt]` são do jogador 2 (um arquivo sem
+  elas dá ao jogador 2 as de `[pad]`, como antes).
+* `[players]`: `controller1` e `controller2` dizem qual controle joga como cada jogador: `auto` (o
+  primeiro conectado que o outro jogador não tem; o padrão), `none`, ou um que o menu escolheu (o
+  GUID do SDL e o nome). O teclado é sempre do jogador 1.
 * Comentários são linhas inteiras começando com `;` ou `#` (não depois de um valor: nomes de
   tecla podem ter esses caracteres). Uma linha que o port não entende é avisada no console (com o
   número da linha) e aquela configuração fica com o valor padrão.
@@ -258,54 +284,68 @@ Opções de linha de comando:
 
 ## Menu dentro do jogo
 
-Uma barra de menu fica acima da imagem do jogo: **View**, **Game**, **Controls**, **Help**. A janela
-fica mais alta na altura da barra, então a imagem nunca é coberta nem espremida por ela. O visual é
-o do menu do port de Yu-Gi-Oh! Forbidden Memories do mesmo autor: uma barra escura e lisa, o menu
-aberto em azul, menus quadrados com caixas de marcar, botões de opção, atalhos em cinza e submenus
-ao lado, a linha sob o cursor em azul. **F10** esconde e mostra a barra (também em View > Hide menu
-bar; fica guardado no `tg3000.ini` como `show_menu`). **F1** abre o painel de configurações, uma
-caixa com moldura por cima do jogo escurecido: as seções na lateral esquerda (Video, Game, Sound,
-Controls, Save states, Bonus, Records, Passwords, Codes, Cheats, About) e a seção aberta ao lado, uma opção por
-linha com o valor à direita (uma caixa de marcar para ligado / desligado, senão o valor entre duas
-setinhas; clique, Enter / A ou ← / → mudam). O texto cresce com a janela, linhas longas quebram,
-uma seção comprida rola, e numa janela estreita aparece primeiro a lista de seções; os itens
-"... settings" dos menus também abrem. **Alt+Enter** liga e desliga a tela cheia a qualquer momento.
+Uma barra de menu fica acima da imagem do jogo: **Game**, **Video**, **Sound**, **Race**,
+**Extras**, **Controls**, **Help**. A janela fica mais alta na altura da barra, então a imagem
+nunca é coberta nem espremida por ela. O visual e o jeito de usar são os do menu do port de
+Yu-Gi-Oh! Forbidden Memories do mesmo autor: uma barra escura e lisa, o menu aberto em azul, menus
+quadrados com caixas de marcar, botões de opção, valores e atalhos em cinza, submenus ao lado, e a
+linha sob o cursor em azul. Toda configuração é uma linha de um menu; a explicação mais longa de
+uma linha aparece ao lado dela enquanto o mouse ou o cursor está nela. Não há painel de
+configurações: só o editor de controles, os recordes das pistas e o About abrem uma caixa própria.
 
-* Com só a barra na tela, o teclado e o controle jogam normalmente; a barra só usa o mouse.
-  Com um menu aberto ou o painel aberto (ou o jogo pausado), o teclado e o controle mexem no menu
-  e o jogo não vê nenhum botão. Teclas ainda apertadas quando o menu fecha são ignoradas pelo jogo
-  até você soltar.
-* O jogo continua rodando atrás do menu, a não ser que você escolha **Game > Pause game** (a barra
-  mostra PAUSED e um botão Resume; Esc também tira a pausa).
-* **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem (também
-  em View > Picture filter) e a curvatura do CRT; vale na hora. Scanlines e CRT ficam melhores em 3x
-  ou mais. O renderizador (Auto, GPU, Classic; a linha mostra também qual desenha agora) vale na
-  próxima vez que o jogo abrir.
-* **Game:** pausa; `split_smooth` e `race_refreshes` (veja acima). Esses dois mudam o ritmo do
-  jogo, então são salvos e valem **na próxima vez que o jogo abrir**.
-  O `race_60` experimental não tem controle aqui: defina no `tg3000.ini` (o menu o mantém).
-  **Speed units:** a velocidade dos dois jogadores em KPH ou em MPH (no jogo a escolha é de cada
-  jogador, e a segunda vista da corrida dividida fica em MPH); vale a partir da próxima corrida.
-* **Sound:** o volume da música e o dos efeitos (0-100%), e silêncio enquanto a janela não está na
-  frente; vale na hora.
-* **Controls:** troque a tecla e o botão do controle de cada botão do SNES: clique nele e aperte a
-  nova tecla ou o novo botão (Esc cancela; F1, F5, F6, F7, F9, F10 e F12 ficam reservados). Vale na hora. Uma
-  tecla que já estava em uso passa para o botão de onde você a tirou. As seções do painel trocam com
-  L1/R1 no controle ou Ctrl+PgUp/PgDn.
-* **Save states:** os dez espaços (vazio, ou a tela e o tempo de jogo quando foi salvo), o espaço
-  atual, Salvar e Carregar (veja abaixo).
-* **Bonus:** os bônus secretos (veja abaixo); mostrar ou esconder na barra; o mod do Bônus B.
-* **Records:** a melhor volta e a melhor corrida do jogador 1 em cada pista, pelo próprio relógio
-  de corrida do jogo (e as voltas da corrida atual); guardados em `records.txt` ao lado do
-  programa, uma tabela por ritmo de corrida.
-* **Passwords:** cada senha que o jogo mostra (no fim de cada sistema), da mais nova para a mais
-  antiga, com a data, onde continua, o dinheiro e a dificuldade; clique numa para copiá-la.
-  Guardadas em `passwords.txt` ao lado do programa, para nenhuma senha se perder.
-* **Cheats:** a seleção de pista do próprio jogo (Select na corrida) e nunca ser eliminado, as
-  chaves que os códigos secretos ligam, e dinheiro; só valem na sessão e ficam anotados no
-  relatório de depuração.
-* **About:** versão, licença.
-* **Esc:** fecha um menu ou o painel, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.
+* **Para abrir:** o mouse; **F1**; ou, no controle, o botão **Guide**, ou **Back + Start** juntos.
+  Depois as setas ou o direcional andam pelos menus e submenus, Enter ou A escolhe, Esc ou B volta.
+  **F10** esconde e mostra a barra (guardado como `show_menu`); F1 e o controle abrem os menus mesmo
+  com ela escondida. **Alt+Enter** liga e desliga a tela cheia a qualquer momento.
+* Com só a barra na tela, o teclado e o controle jogam normalmente; a barra só usa o mouse. Com um
+  menu ou uma caixa aberta (ou o jogo pausado), o teclado e o controle mexem no menu e o jogo não
+  vê nenhum botão. Teclas ainda apertadas quando o menu fecha são ignoradas pelo jogo até você
+  soltar.
+* **Game:** pausa (a barra mostra PAUSED e um botão Resume; Esc também tira a pausa); salvar e
+  carregar um estado (F5 / F9) no espaço atual, o espaço atual (F6 / F7), salvar em ou carregar de
+  qualquer um dos dez espaços (cada um mostra a tela e o tempo de jogo que guarda); sair.
+* **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem, a
+  curvatura do CRT, a resolução interna e o renderizador (Auto, GPU, Classic: na próxima vez que o
+  jogo abrir; o submenu diz qual desenha agora). Vale na hora e fica salvo no `tg3000.ini`.
+* **Sound:** o volume da música e dos efeitos (0 a 100%, de dez em dez) e o mudo enquanto a janela
+  não está na frente.
+* **Race:** os bônus secretos na barra; o mod do bônus B (fora do jogo original); as unidades de
+  velocidade dos dois jogadores (a partir da próxima corrida); e o ritmo, que espera a **próxima vez que o jogo abrir** (marcado assim): a
+  corrida dividida mais fluida, o ritmo da corrida (2 ou 3 atualizações por passo) e os 60 quadros
+  por segundo experimentais. A última linha diz o que vale agora.
+* **Extras:** as regras e os valores dos bônus secretos (e como estão nesta corrida), os códigos do
+  próprio jogo e as senhas que o jogo mostrou (as mais novas primeiro; um clique copia; também em
+  `passwords.txt`), os recordes das pistas (uma caixa: a melhor volta e a melhor corrida do jogador
+  1 em cada pista, pelo relógio do próprio jogo; guardados em `records.txt`, uma tabela por ritmo) e
+  as trapaças (a seleção de pista do jogo, nunca ser eliminado, dinheiro; só nesta sessão, anotadas
+  no relatório de depuração).
+* **Controls:** o editor de controles, e as duas ligações de volta ao padrão.
+* **Help:** as teclas e o About (versão, licença).
+* **Esc:** fecha um menu ou uma caixa, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.
+
+### Editor de controles
+
+**Controls > Keyboard and controllers...** abre o editor, no estilo da janela de controles do port
+de Forbidden Memories:
+
+* Abas **Keyboard** e **Controller** e a escolha **Player 1 | Player 2** no alto ("Unsaved changes"
+  aparece ali também). O teclado joga sempre como jogador 1.
+* **Controller:** qual controle joga como este jogador: *Automatic* (o primeiro conectado que o
+  outro jogador não tem; um jogador fica com o seu controle enquanto ele estiver conectado),
+  *None*, ou um dos controles conectados pelo nome; o estado à direita (Connected, Not connected,
+  No controller found).
+* As ligações em grupos: direcional, botões da frente, ombros e sistema. Uma ligação de controle
+  tem uma entrada **principal** e uma **alternativa**, para o direcional e o analógico esquerdo (a
+  alternativa padrão) poderem mover a mesma direção; direções dos analógicos e os gatilhos podem
+  virar botões. Uma entrada apertada agora aparece em verde. Numa janela grande aparece também um
+  controle de SNES cujos botões podem ser clicados.
+* **Trocar:** clique duas vezes numa célula, ou selecione e aperte Enter / A ou Rebind. Solte tudo
+  e aperte a nova tecla ou entrada em até 10 segundos; Esc, um clique, a janela perder o foco ou o
+  controle sair cancelam. F1, F5, F9, F10, F12, Esc, um modificador sozinho e combinações de teclas
+  são recusados. Uma entrada que outro botão já tem pergunta antes: **Move binding** ou Cancel.
+* **Clear** (ou Delete) esvazia uma posição; **Restore defaults** pergunta antes; nada é salvo até
+  **Apply** ou **OK**; **Cancel** ou Esc com mudanças não salvas pergunta se continua editando,
+  descarta ou aplica.
 
 ### Estados salvos rápidos (F5 / F9)
 
@@ -319,11 +359,12 @@ campeonato, a loja e o ticker. Por enquanto:
 * os estados ficam só na memória (uns 3,7 MB cada): somem quando o jogo fecha (ainda não há
   arquivo de save);
 * um aviso na imagem diz o que aconteceu ("Saved to slot 3", "Loaded slot 3", "Nothing in slot 3",
-  "Slot 4: Race, 0:12:34"), também em tela cheia com a barra escondida; a seção **Save states** do
-  menu lista os espaços com a tela e o tempo de jogo de cada um, e salva ou carrega;
+  "Slot 4: Race, 0:12:34"), também em tela cheia com a barra escondida; o menu **Game** lista os
+  espaços com a tela e o tempo de jogo de cada um, e salva ou carrega;
 * com `--debug-report` cada salvamento e carregamento vira uma linha em `inputs.txt` (uma sessão com
   carregamentos não pode ser repetida);
 * carregado com o jogo pausado pelo menu, a imagem muda quando o jogo volta.
+* F5, F6, F7 e F9 são teclas do próprio port: o editor de controles não as aceita para um botão do jogo.
 
 ### Bônus secretos
 
@@ -351,7 +392,7 @@ mod ligado. Ele escreve um bit da memória do jogo, entre dois quadros; o relat�
 e a repetição de uma sessão que o usou não vai bater. Detalhes: docs/DECISIONS.md, "Bonus B, a mod". **Códigos de estrela:** o nome de uma estrela na tela de senha leva direto ao
 sistema dela, e quando o campeonato começa os dois jogadores ganham 75.000 créditos por corrida
 pulada (cada pista antes daquele sistema na lista da dificuldade: 31 para a última estrela no
-normal, menos no fácil). A seção **Codes** do menu lista os códigos secretos do próprio jogo, lidos
+normal, menos no fácil). O menu **Extras > Codes** lista os códigos secretos do próprio jogo, lidos
 do seu cartucho, com o que cada um faz. O ajudante só lê a memória do jogo: nunca muda o que o jogo faz.
 
 Cada mudança é salva no `tg3000.ini` na hora (o menu reescreve o arquivo inteiro, então

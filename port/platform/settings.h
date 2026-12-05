@@ -15,11 +15,43 @@
 #define SETTINGS_BUTTONS 12
 
 typedef struct {
-    const char* name;  /* the key in [keys] and [pad] */
+    const char* name;  /* the key in [keys], [pad], [pad_alt], [pad2] and [pad2_alt] */
     uint16_t bit;      /* the button's bit in the controller word ($8000 B ... $0010 R) */
 } settings_button;
 
 extern const settings_button settings_buttons[SETTINGS_BUTTONS];
+
+/* The players a controller can play as: [pad]/[pad_alt] player 1, [pad2]/[pad2_alt] player 2. */
+#define SETTINGS_PLAYERS 2
+
+/* A controller input a binding names: an SDL_GamepadButton (0 up), a stick direction or a
+   trigger (PAD_*), or PAD_NONE. */
+typedef int pad_input;
+#define PAD_NONE (-1)
+/* A stick direction is on past half the stick's travel (16384), a trigger past a third of its
+   (10923); either goes off again below 80% of that (input.c). "-" is left or up. */
+enum {
+    PAD_AXIS_FIRST = 0x100,
+    PAD_LEFTX_MINUS = PAD_AXIS_FIRST, /* leftx- */
+    PAD_LEFTX_PLUS,                   /* leftx+ */
+    PAD_LEFTY_MINUS,                  /* lefty- */
+    PAD_LEFTY_PLUS,                   /* lefty+ */
+    PAD_RIGHTX_MINUS,                 /* rightx- */
+    PAD_RIGHTX_PLUS,                  /* rightx+ */
+    PAD_RIGHTY_MINUS,                 /* righty- */
+    PAD_RIGHTY_PLUS,                  /* righty+ */
+    PAD_LEFT_TRIGGER,                 /* lefttrigger */
+    PAD_RIGHT_TRIGGER,                /* righttrigger */
+    PAD_AXIS_END
+};
+/* The ini's name for an input: SDL's button names ("a", "dpup", "start"...), "leftx-" ...
+   "righty+", "lefttrigger", "righttrigger", "none" ("none" for anything else too). */
+const char* settings_pad_input_name(pad_input in);
+/* The input a name gives (any case); false when unknown. */
+bool settings_pad_input_parse(const char* name, pad_input* out);
+
+/* [players] controller1/controller2: "auto", "none", or "<SDL GUID string> <name>". */
+#define SETTINGS_CONTROLLER_NAME_MAX 96
 
 typedef struct {
     bool split_smooth;   /* [game] split_smooth, as --split-smooth */
@@ -39,8 +71,14 @@ typedef struct {
     int music_volume;    /* [sound] music: 0 to 100 (%), the songs */
     int effects_volume;  /* [sound] effects: 0 to 100 (%), the sound effects and the race's engine */
     bool mute_unfocused; /* [sound] mute_unfocused: silent while the window is not in front */
-    SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order */
-    SDL_GamepadButton pad[SETTINGS_BUTTONS]; /* [pad], by settings_buttons' order */
+    SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order (player 1) */
+    /* The controller bindings, by settings_buttons' order; a SNES button is held when its main
+       or its alternate input is. */
+    pad_input pad[SETTINGS_PLAYERS][SETTINGS_BUTTONS];     /* [pad] player 1, [pad2] player 2: the main binding */
+    pad_input pad_alt[SETTINGS_PLAYERS][SETTINGS_BUTTONS]; /* [pad_alt], [pad2_alt]: the alternate binding */
+    /* [players] controller1, controller2: "auto" (the first connected controller the other
+       player does not have), "none", or a device: "<SDL GUID string> <name>" (input.c). */
+    char controller[SETTINGS_PLAYERS][SETTINGS_CONTROLLER_NAME_MAX];
 } port_settings;
 
 /* The window scale's range ([game] window_scale). */

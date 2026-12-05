@@ -39,6 +39,50 @@ static const SDL_GamepadButton k_default_pad[SETTINGS_BUTTONS] = {
     SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
     SDL_GAMEPAD_BUTTON_START,         SDL_GAMEPAD_BUTTON_BACK,
 };
+/* The left stick as the d-pad (the port always had it, at the same 16384), nothing else. */
+static const pad_input k_default_pad_alt[SETTINGS_BUTTONS] = {
+    PAD_LEFTY_MINUS, PAD_LEFTY_PLUS, PAD_LEFTX_MINUS, PAD_LEFTX_PLUS,
+    PAD_NONE,        PAD_NONE,       PAD_NONE,        PAD_NONE,
+    PAD_NONE,        PAD_NONE,       PAD_NONE,        PAD_NONE,
+};
+
+/* The ini's names of the PAD_* inputs, from PAD_AXIS_FIRST on. */
+static const char* const k_axis_names[PAD_AXIS_END - PAD_AXIS_FIRST] = {
+    "leftx-", "leftx+", "lefty-", "lefty+", "rightx-", "rightx+", "righty-", "righty+",
+    "lefttrigger", "righttrigger",
+};
+
+const char* settings_pad_input_name(pad_input in) {
+    if (in >= PAD_AXIS_FIRST && in < PAD_AXIS_END) {
+        return k_axis_names[in - PAD_AXIS_FIRST];
+    }
+    if (in >= 0 && in < SDL_GAMEPAD_BUTTON_COUNT) {
+        const char* name = SDL_GetGamepadStringForButton((SDL_GamepadButton)in);
+        if (name != NULL) {
+            return name;
+        }
+    }
+    return "none";
+}
+
+bool settings_pad_input_parse(const char* name, pad_input* out) {
+    if (SDL_strcasecmp(name, "none") == 0) {
+        *out = PAD_NONE;
+        return true;
+    }
+    for (int i = 0; i < PAD_AXIS_END - PAD_AXIS_FIRST; ++i) {
+        if (SDL_strcasecmp(name, k_axis_names[i]) == 0) {
+            *out = PAD_AXIS_FIRST + i;
+            return true;
+        }
+    }
+    const SDL_GamepadButton b = SDL_GetGamepadButtonFromString(name);
+    if (b == SDL_GAMEPAD_BUTTON_INVALID) {  /* also -1, as PAD_NONE: never stored */
+        return false;
+    }
+    *out = (pad_input)b;
+    return true;
+}
 
 void settings_defaults(port_settings* s) {
     s->split_smooth = false;
@@ -60,7 +104,13 @@ void settings_defaults(port_settings* s) {
     s->rom_path[0] = '\0';
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         s->keys[i] = k_default_keys[i];
-        s->pad[i] = k_default_pad[i];
+    }
+    for (int p = 0; p < SETTINGS_PLAYERS; ++p) {
+        for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+            s->pad[p][i] = (pad_input)k_default_pad[i];
+            s->pad_alt[p][i] = k_default_pad_alt[i];
+        }
+        SDL_strlcpy(s->controller[p], "auto", sizeof s->controller[p]);
     }
 }
 
@@ -91,6 +141,13 @@ port_settings* settings_file(void) {
 static void file_path(char* path, size_t size) {
     const char* base = SDL_GetBasePath();
     snprintf(path, size, "%s%s", base != NULL ? base : "", SETTINGS_FILE);
+}
+
+/* A [pad]-like section's lines. */
+static void write_pad(FILE* f, const pad_input pad[SETTINGS_BUTTONS]) {
+    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+        fprintf(f, "%s=%s\n", settings_buttons[i].name, settings_pad_input_name(pad[i]));
+    }
 }
 
 /* The whole file for s (the defaults' file when s holds the defaults). */
@@ -159,17 +216,47 @@ static bool write_file(const char* path, const port_settings* s) {
             speed_units_names[s->speed_units], s->rom_path, s->music_volume, s->effects_volume,
             s->mute_unfocused ? "true" : "false");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetScancodeName(s->keys[i]));
+        /* "none": a key cleared in the controls editor */
+        fprintf(f, "%s=%s\n", settings_buttons[i].name,
+                s->keys[i] == SDL_SCANCODE_UNKNOWN ? "none" : SDL_GetScancodeName(s->keys[i]));
     }
     fprintf(f,
             "\n"
             "[pad]\n"
-            "; the controller button for each SNES button, by SDL's button name. SDL names the\n"
-            "; face buttons by their place on an Xbox controller: a = bottom, b = right,\n"
+            "; player 1's controller button for each SNES button, by SDL's button name. SDL names\n"
+            "; the face buttons by their place on an Xbox controller: a = bottom, b = right,\n"
             "; x = left, y = top. The SNES B is the bottom one, so the default is b=a.\n"
-            "; The left stick always works as the d-pad too.\n");
-    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        fprintf(f, "%s=%s\n", settings_buttons[i].name, SDL_GetGamepadStringForButton(s->pad[i]));
+            "; Also: a stick direction (leftx-, leftx+, lefty-, lefty+, rightx-, rightx+, righty-,\n"
+            "; righty+; - is left or up), lefttrigger, righttrigger, or none.\n");
+    write_pad(f, s->pad[0]);
+    fprintf(f,
+            "\n"
+            "[pad_alt]\n"
+            "; player 1's second binding for each SNES button, the same names as [pad]: either\n"
+            "; one holds the button. The default has the left stick as the d-pad.\n");
+    write_pad(f, s->pad_alt[0]);
+    fprintf(f,
+            "\n"
+            "[pad2]\n"
+            "; player 2's controller, as [pad]\n");
+    write_pad(f, s->pad[1]);
+    fprintf(f,
+            "\n"
+            "[pad2_alt]\n"
+            "; player 2's second binding, as [pad_alt]\n");
+    write_pad(f, s->pad_alt[1]);
+    fprintf(f,
+            "\n"
+            "[players]\n"
+            "; the controller each player uses: auto (the first connected one the other player\n"
+            "; does not have; the keyboard is always player 1's), none, or one the in-game menu\n"
+            "; chose (its SDL GUID, then its name)\n");
+    for (int p = 0; p < SETTINGS_PLAYERS; ++p) {
+        fprintf(f, "controller%d=", p + 1);
+        for (const char* c = s->controller[p]; *c != '\0'; ++c) {  /* one line, whatever the name */
+            fputc((unsigned char)*c < 0x20 ? ' ' : *c, f);
+        }
+        fputc('\n', f);
     }
     const bool ok = ferror(f) == 0;
     return fclose(f) == 0 && ok;
@@ -224,7 +311,10 @@ static int button_index(const char* key) {
     return -1;
 }
 
-enum section { SECTION_NONE, SECTION_GAME, SECTION_SOUND, SECTION_KEYS, SECTION_PAD, SECTION_UNKNOWN };
+enum section {
+    SECTION_NONE, SECTION_GAME, SECTION_SOUND, SECTION_KEYS, SECTION_PAD, SECTION_PAD_ALT,
+    SECTION_PAD2, SECTION_PAD2_ALT, SECTION_PLAYERS, SECTION_UNKNOWN
+};
 
 static void warn(int line, const char* what, const char* key, const char* value) {
     fprintf(stderr, "%s line %d: %s \"%s\"", SETTINGS_FILE, line, what, key);
@@ -310,6 +400,33 @@ static void read_sound(port_settings* s, int line, const char* key, const char* 
     }
 }
 
+/* [players]: "auto", "none", or a device: an SDL GUID string (32 hex digits), then its name. */
+static void read_players(port_settings* s, int line, const char* key, const char* value) {
+    int p = -1;
+    if (strcmp(key, "controller1") == 0) {
+        p = 0;
+    } else if (strcmp(key, "controller2") == 0) {
+        p = 1;
+    } else {
+        warn(line, "unknown setting", key, NULL);
+        return;
+    }
+    if (SDL_strcasecmp(value, "auto") == 0 || SDL_strcasecmp(value, "none") == 0) {
+        SDL_strlcpy(s->controller[p], SDL_strcasecmp(value, "auto") == 0 ? "auto" : "none",
+                    sizeof s->controller[p]);
+        return;
+    }
+    int n = 0;
+    while (SDL_isxdigit((unsigned char)value[n])) {
+        ++n;
+    }
+    if (n != 32 || (value[n] != '\0' && value[n] != ' ')) {
+        warn(line, "bad value for", key, value);
+        return;
+    }
+    SDL_strlcpy(s->controller[p], value, sizeof s->controller[p]);
+}
+
 void settings_load_file(port_settings* s) {
     char path[1024];
     file_path(path, sizeof path);
@@ -323,6 +440,8 @@ void settings_load_file(port_settings* s) {
         return;
     }
     enum section section = SECTION_NONE;
+    bool saw_pad2 = false;      /* a file from before [pad2]: player 2 used [pad] */
+    bool saw_pad2_alt = false;
     char buf[512];
     int line = 0;
     while (fgets(buf, sizeof buf, f) != NULL) {
@@ -349,11 +468,17 @@ void settings_load_file(port_settings* s) {
                 *close = '\0';
             }
             const char* name = trim(text + 1);
-            section = SDL_strcasecmp(name, "game") == 0    ? SECTION_GAME
-                      : SDL_strcasecmp(name, "sound") == 0 ? SECTION_SOUND
-                      : SDL_strcasecmp(name, "keys") == 0  ? SECTION_KEYS
-                      : SDL_strcasecmp(name, "pad") == 0  ? SECTION_PAD
-                                                          : SECTION_UNKNOWN;
+            section = SDL_strcasecmp(name, "game") == 0       ? SECTION_GAME
+                      : SDL_strcasecmp(name, "sound") == 0    ? SECTION_SOUND
+                      : SDL_strcasecmp(name, "keys") == 0     ? SECTION_KEYS
+                      : SDL_strcasecmp(name, "pad") == 0      ? SECTION_PAD
+                      : SDL_strcasecmp(name, "pad_alt") == 0  ? SECTION_PAD_ALT
+                      : SDL_strcasecmp(name, "pad2") == 0     ? SECTION_PAD2
+                      : SDL_strcasecmp(name, "pad2_alt") == 0 ? SECTION_PAD2_ALT
+                      : SDL_strcasecmp(name, "players") == 0  ? SECTION_PLAYERS
+                                                              : SECTION_UNKNOWN;
+            saw_pad2 = saw_pad2 || (close != NULL && section == SECTION_PAD2);
+            saw_pad2_alt = saw_pad2_alt || (close != NULL && section == SECTION_PAD2_ALT);
             if (close == NULL) {
                 fprintf(stderr, "%s line %d: no ']' after \"[%s\", the lines below it are ignored\n",
                         SETTINGS_FILE, line, name);
@@ -388,12 +513,20 @@ void settings_load_file(port_settings* s) {
             read_sound(s, line, key, value);
             continue;
         }
+        if (section == SECTION_PLAYERS) {
+            read_players(s, line, key, value);
+            continue;
+        }
         const int i = button_index(key);
         if (i < 0) {
             warn(line, "unknown button", key, NULL);
             continue;
         }
         if (section == SECTION_KEYS) {
+            if (SDL_strcasecmp(value, "none") == 0) {
+                s->keys[i] = SDL_SCANCODE_UNKNOWN;  /* no key for this button */
+                continue;
+            }
             const SDL_Scancode sc = value[0] != '\0' ? SDL_GetScancodeFromName(value)
                                                      : SDL_SCANCODE_UNKNOWN;
             if (sc == SDL_SCANCODE_UNKNOWN) {
@@ -402,14 +535,23 @@ void settings_load_file(port_settings* s) {
                 s->keys[i] = sc;
             }
         } else {
-            const SDL_GamepadButton b = SDL_GetGamepadButtonFromString(value);
-            if (b == SDL_GAMEPAD_BUTTON_INVALID) {
+            pad_input* slot = section == SECTION_PAD       ? &s->pad[0][i]
+                              : section == SECTION_PAD_ALT ? &s->pad_alt[0][i]
+                              : section == SECTION_PAD2    ? &s->pad[1][i]
+                                                           : &s->pad_alt[1][i];
+            if (!settings_pad_input_parse(value, slot)) {
                 warn(line, "unknown controller button for", key, value);
-            } else {
-                s->pad[i] = b;
             }
         }
     }
     fclose(f);
+    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+        if (!saw_pad2) {
+            s->pad[1][i] = s->pad[0][i];
+        }
+        if (!saw_pad2_alt) {
+            s->pad_alt[1][i] = s->pad_alt[0][i];
+        }
+    }
     *file_copy() = *s;
 }
