@@ -4421,7 +4421,7 @@ uses):
    (track_backdrop_load's slices of `$98:9FEB`, captured by assets.c) and the road's tiles read
    from the player's ROM at run time (16x16 cells from tile `$080`; BG1's palette 2, BG2's
    palette 3). No map word, tile or palette goes to the graphics card.
-5. **k** (2..8), a uniform.
+5. **k** (2..8) and the target's size (256k, 224k), a uniform.
 
 **What the shader does** (`race_screen_draw_hd`'s loop, line for line, integer maths, C's
 truncating division): for the output pixel (X, Y), y = Y / k, s = Y % k, x = X / k; outside a road
@@ -4475,6 +4475,12 @@ through `race_road.hlsl` into a 256k x 224k render target and hands that target 
 and every pixel read back must equal the same rule worked out in C; a failure there prints "GPU
 road: its probe failed" and the CPU road draws (the renderer stays). `--gpu-road off`
 (developers) keeps the CPU road; the debug report's header records `gpu_road=on|off`.
+- **Save states:** the road pictures are a cache of the presentation, not game state: kept out of
+  the saved sections (`PORT_UNSAVED`, the 768 KB pictures allocated, so no slot carries them),
+  keyed by the road map and road tiles they came from (compared byte for byte at each picture,
+  so a load that brings back another race's road decodes again), and their id only counts up,
+  so `gpu_road.c` never takes another race's pictures, already on the card, for the loaded ones.
+  `gpu_road.c` is not a saved module (its textures and render target are SDL's).
 
 **Checked: the shader against the CPU road** (`--gpu-road-check K`; tolerance 0; RTX 3080):
 
@@ -4491,7 +4497,9 @@ road: its probe failed" and the CPU road draws (the renderer stays). `--gpu-road
 The 26 autopilot pictures not by the shader are a split-race (mode 1) demo: the CPU drew them, as
 it does the whole of split_hold (300 of 300 at 4x) and the VS race (vs_menu, 300 of 300), each
 compared at 0 pixels too. The star-name movies (star_*.txt) end before their race starts, so they
-add nothing here. Tests: `game_race_gpu_road_check_8` (shop_lvl5) and `_4` (pause_hold), 300
+add nothing here. The two other declines (a road row above the first band, a row reaching a
+road-picture cell not drawn this way) never happened in these pictures: those branches are not
+exercised. Tests: `game_race_gpu_road_check_8` (shop_lvl5) and `_4` (pause_hold), 300
 pictures each, all by the shader, 0 pixels; run one at a time (`RUN_SERIAL`), skipped (77) where
 there is no video or no GPU renderer; a GPU renderer whose road shader does not start fails them.
 
@@ -4516,9 +4524,24 @@ about 14-22 ms to about 2-4 ms, the 1x figure: the larger road and the 14 MB upl
 the processor (the CPU still draws the 256x224 picture, as every test needs). The classic renderer
 is unchanged (it never draws the road by shader).
 
+**Checked besides:**
+- **The window**, not only the render target (`--menu-capture` at frame 5000 of shop_lvl5, 2048x1900,
+  8x): sharp on Direct3D 12 and on Vulkan with the GPU road against the classic renderer's capture
+  (the CPU road), 0 of 3891200 pixels, both for the bar's capture and the Game menu's; smooth (the
+  sampler reading the render target) the same, 0 pixels.
+- **Save states:** `--state-test 8000 11800` (race to race) and `--state-test 1300 9100` (saved in
+  the shop, loaded in the race after it) on shop_lvl5 with `--gpu-road-check 2`: PASS, and 7367 and
+  13578 race pictures by the shader, 0 pixels.
+- **The probe failing** (a temporary build that counted one pixel wrong, not committed): on Direct3D
+  12 and on Vulkan it prints "GPU road: its probe failed", the renderer stays and the CPU road
+  draws: the window's capture equals the classic one (0 pixels); `--gpu-road-check` then fails
+  (exit 1, "the road shader did not start"). With no GPU renderer (`SDL_GPU_DRIVER=nosuchdriver`)
+  `--gpu-road-check` exits 77 ("no GPU renderer here; skipped").
+
 **Not checked:** a weak or integrated GPU (the goal's machines: measured only on an RTX 3080), an
-old Windows 10's Direct3D 12, the GPU road on Linux's Vulkan (the Linux test machine has no GPU
-renderer: its two checks skip), the split and VS races and the JP/EU cartridges by shader (they
-fall back), a window resized or minimised while racing on the GPU road, a player's session by
-hand (only movies), the probe's failure path forced on a real device, the GPU's own time per
-picture (only the CPU's and the main thread's wall time were measured).
+old Windows 10's Direct3D 12, the GPU road on Linux's Vulkan (the Linux test machine runs the
+suite without a GPU renderer: its two checks skip), the split and VS races and the JP/EU
+cartridges by shader (they fall back), a window resized or minimised while racing on the GPU road,
+a player's session by hand (only movies), the scanlines and CRT filters reading the GPU road's
+target (sharp and smooth only), the GPU's own time per picture (only the CPU's and the main
+thread's wall time were measured).

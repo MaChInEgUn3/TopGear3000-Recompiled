@@ -6,12 +6,14 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "assets.h"
 #include "convert.h"
 #include "palette.h"
 #include "port.h"
+#include "savestate.h"
 #include "tg3000.h"
 
 /* The one-player race: the sky, the horizon and the HUD (first slice), and the road (second
@@ -1175,18 +1177,39 @@ bool race_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k) {
    (BG1's road, BG2's), 1024x384 colour numbers 1..4 each, decoded once per race load as
    race_road_layer_pixel reads a 16x16 road row's pixel; 0 where that read would not give a road
    colour (a tile outside the road's, another palette, a colour 0 or past 4: the CPU's lookup
-   stops there, so the shader must never draw such a cell), and the lines holding one. */
-static uint8_t g_gpu_pics[2][RACE_ROAD_PIC_H][RACE_ROAD_PIC_W];
-static bool g_gpu_bad_line[2][RACE_ROAD_PIC_H];
-static uint8_t g_gpu_pics_map[4][RACE_ROAD_MAP_BYTES];  /* the road map they were decoded from */
-static uint32_t g_gpu_pics_gen;    /* the race load (and road tiles) they belong to */
-static bool g_gpu_pics_made;
-static uint32_t g_gpu_pics_id;     /* +1 at each decode */
+   stops there, so the shader must never draw such a cell), and the lines holding one.
+   A cache of the presentation, not game state: outside the save states (PORT_UNSAVED, the
+   pictures allocated), keyed by the road map and road tiles they were decoded from (compared
+   byte for byte, so a load that brings back another race's road decodes again), and the id
+   only ever counts up (a load never brings back an id gpu_road.c has sent other pictures as). */
+static uint8_t* g_gpu_pics PORT_UNSAVED;  /* [2][RACE_ROAD_PIC_H][RACE_ROAD_PIC_W] */
+static uint8_t* g_gpu_pics_tiles PORT_UNSAVED;  /* the road tiles they were decoded from */
+static bool g_gpu_bad_line[2][RACE_ROAD_PIC_H] PORT_UNSAVED;
+static uint8_t g_gpu_pics_map[4][RACE_ROAD_MAP_BYTES] PORT_UNSAVED;  /* the road map they were decoded from */
+static uint32_t g_gpu_pics_tile_count PORT_UNSAVED;
+static bool g_gpu_pics_made PORT_UNSAVED;
+static uint32_t g_gpu_pics_id PORT_UNSAVED;     /* +1 at each decode */
 
-static void race_gpu_pictures(const race_pieces* rp) {
-    if (g_gpu_pics_made && g_gpu_pics_gen == rp->generation && g_built_gen == rp->generation
-        && memcmp(g_gpu_pics_map, rp->road_map, sizeof(g_gpu_pics_map)) == 0) {
-        return;
+#define RACE_GPU_PICS_BYTES (2u * RACE_ROAD_PIC_H * RACE_ROAD_PIC_W)
+#define RACE_GPU_PIC(layer, line, bx) \
+    g_gpu_pics[((size_t)(layer) * RACE_ROAD_PIC_H + (size_t)(line)) * RACE_ROAD_PIC_W + (size_t)(bx)]
+
+static bool race_gpu_pictures(const race_pieces* rp) {
+    if (g_gpu_pics == NULL) {
+        g_gpu_pics = (uint8_t*)malloc(RACE_GPU_PICS_BYTES);
+        g_gpu_pics_tiles = (uint8_t*)malloc(sizeof(g_road_tiles));
+        if (g_gpu_pics == NULL || g_gpu_pics_tiles == NULL) {
+            free(g_gpu_pics);
+            free(g_gpu_pics_tiles);
+            g_gpu_pics = g_gpu_pics_tiles = NULL;
+            return false;
+        }
+    }
+    const size_t tiles = (size_t)rp->road_tile_count * 64u;
+    if (g_gpu_pics_made && g_gpu_pics_tile_count == rp->road_tile_count
+        && memcmp(g_gpu_pics_map, rp->road_map, sizeof(g_gpu_pics_map)) == 0
+        && memcmp(g_gpu_pics_tiles, g_road_tiles, tiles) == 0) {
+        return true;
     }
     for (int layer = 0; layer < 2; ++layer) {
         const unsigned palette = layer == 0 ? 2u : 3u;
@@ -1205,16 +1228,18 @@ static void race_gpu_pictures(const race_pieces* rp) {
                         c = 0u;
                     }
                 }
-                g_gpu_pics[layer][line][bx] = c;
+                RACE_GPU_PIC(layer, line, bx) = c;
                 bad = bad || c == 0u;
             }
             g_gpu_bad_line[layer][line] = bad;
         }
     }
     memcpy(g_gpu_pics_map, rp->road_map, sizeof(g_gpu_pics_map));
-    g_gpu_pics_gen = rp->generation;
+    memcpy(g_gpu_pics_tiles, g_road_tiles, tiles);
+    g_gpu_pics_tile_count = rp->road_tile_count;
     g_gpu_pics_made = true;
     ++g_gpu_pics_id;
+    return true;
 }
 
 /* Road r's lines a row reaches at k: from its own line to the last sub-row's. */
@@ -1229,7 +1254,7 @@ static bool race_gpu_lines_good(int layer, int line, bool cont, int dline, int k
 }
 
 /* Why race_screen_gpu_facts last declined (--gpu-road-check prints it). */
-static const char* g_gpu_why = "";
+static const char* g_gpu_why PORT_UNSAVED = "";
 
 const char* race_screen_gpu_declined(void) {
     return g_gpu_why;
@@ -1243,7 +1268,10 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
         || g_hd_rp == NULL || g_built_gen != g_hd_rp->generation) {
         return false;
     }
-    race_gpu_pictures(g_hd_rp);
+    if (!race_gpu_pictures(g_hd_rp)) {
+        g_gpu_why = "out of memory for the road pictures";
+        return false;
+    }
     /* the same game memory the last picture read: the same bands (as race_screen_draw_hd) */
     static race_bands bd;
     race_bands_read(&bd, &g_hd_views[0]);
@@ -1295,7 +1323,7 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
         }
     }
     f->plain_road = g_hd_road;
-    f->road_pictures = &g_gpu_pics[0][0][0];
+    f->road_pictures = g_gpu_pics;
     f->pictures_id = g_gpu_pics_id;
     return true;
 }
