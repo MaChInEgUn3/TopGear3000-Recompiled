@@ -3748,7 +3748,9 @@ that fails, builds the port without save states (F5 then says so, the state test
 A system that enforces shadow stacks on the program (Intel CET; neither the MinGW nor the Linux
 build asks for it) would stop a load: the restored return addresses are not the shadow stack's.
 
-**Phase 2 (a save file kept across runs), not built: what it would need, and its risks.**
+**Phase 2 (a save file kept across runs), not built then: what it would need, and its risks.**
+(Built 2026-12-05 along these lines: "Save states, phase 2" below. Since then the game's code runs
+on a stack of the port's own and a load no longer jumps into restored frames.)
 - The **same binary**: a state is raw memory full of addresses (return addresses and saved frame
   pointers on the stack, function pointers in the game's and the port's tables, pointers to the
   ROM, the assets, the heap). The file must carry the build's identity (a hash of the executable)
@@ -3877,6 +3879,128 @@ quitting. **Game > Reset game > Yes, start over** (a sub-menu, so one stray clic
   `game_reset_test_race` (shop_lvl5.txt, reset at 9000 in the second race; the movie replays from
   its start). By hand, a reset in the first race at 8x with `--gpu-road-check 8` also replayed
   exactly, the road shader checked against the CPU after the reset too.
+
+## Save states, phase 2: the slots kept on disk (2026-12-05)
+
+**The question:** can the ten slots survive quitting the program, soundly? A slot is raw memory
+(the saved modules' globals, the state heap, the game's stack): it is full of addresses (return
+addresses, frame pointers, pointers to the ROM, the assets, the heap, function pointers). A state
+read back by another process is only good if every one of those addresses means the same thing
+there. Nothing is emulated either way: a state is the port's own program memory.
+
+**The options weighed:**
+- **Relocation by scanning** (find the words that look like pointers and move them): rejected. A
+  number that happens to look like an address would be changed, a pointer that does not look like
+  one (an offset, a mangled C library `jmp_buf`) would not: it fails silently.
+- **Replay** (a state = the buttons since the start, played again fast at load, with a hash of the
+  game memory to check the end): sound, since the hash catches any drift, and it would even survive
+  a rebuild. Rejected: a load costs time in proportion to the play time (the port runs about 300
+  refreshes a second here with no pacing, `--fast`: an hour of play, 216,000 refreshes, would take
+  12 minutes to load), and every influence
+  outside the buttons (the menu's cheats, the mod, resets, loads, password typing, pacing settings)
+  would have to be logged too; one missing makes the state unloadable.
+- **The same addresses in every run (chosen)**: the program at a fixed place (no address
+  randomisation for the program image), the game's stack in the program's own memory, everything
+  the saved memory points to at a fixed place with the same contents, and a file refused unless
+  all of that is checked equal. Then a state is the same bytes at the same addresses, as an
+  in-session load is. Cost: turning off image randomisation weakens the program's protection
+  against exploits; any rebuild makes every file unloadable (refused, not crashed).
+
+**Evidence first, on a small program** (as phases 1 and 1.5): a "game" on a stack in the program's
+`.bss`, waiting at deep points of a recursion (locals, pointers to its arena, string tables and a
+function pointer live across the wait), its globals and stack written to a file by process A
+and loaded by process B at another frame, which then must print the uninterrupted run's values.
+Windows (MinGW, `--disable-dynamicbase`) and Linux (Ubuntu GCC 15.2, `-no-pie
+-fno-stack-protector`), each -O0, -O2, -O3 without frame pointer, 8 save points each: 48 of 48
+loads matched. **Found on the way:** (1) Ubuntu's GCC turns on `-fstack-protector-strong` by
+default: the canary is random per process, so 5 of 8 loads aborted ("stack smashing detected")
+wherever a protected frame was waiting; the saved code must be built without it. (2) Ubuntu's GCC
+builds position-independent by default: the file was refused (addresses differ). (3) On Windows a
+randomised image keeps its address until the next reboot, so two runs agree and the bug would
+show only after a reboot: hence the image must not be randomised, and the addresses are checked.
+(4) GCC's `__builtin_setjmp` buffer is not laid out the same on the two systems (with Linux's
+`-fcf-protection` the stack pointer is the fourth word), so the coroutine records its stack pointer
+itself. (5) The coroutine's first entry left the caller's callee-saved registers in the new
+stack's first frame: now cleared before the call.
+
+**The design (built):**
+- **Only the game's code runs on a stack of the port's own** (`coroutine.c`, 1 MB in the program's
+  `.bss`, at a fixed address; 16 guard words at its bottom checked at every refresh). Each refresh
+  the game asks for (`platform_wait_vblank`, `platform_view_flagged`, `platform_frame_overrun`) is a
+  switch back to `port_run`'s loop on the thread's own stack, where the refresh runs
+  (`state_point`, the pause, events, the NMI, task 2's turn, drawing, sound, pacing), then back. So
+  the saved stack holds only the game's frames and the wait's (measured: 960 bytes in the shop);
+  SDL, the GPU drivers, the menu and the C library's `longjmp` (quit, Esc, the frame limit) never
+  run on it, and nothing of the thread's own stack is in a state. A save copies the game's stack
+  from where it waits (`coro_ctx.sp`) to its top; a load writes it back while the game waits and
+  returns, and the refresh goes on from the loaded state: no jump into restored frames any more
+  (also in-session and for Reset). Task 2 is unchanged (its stack is a saved global; the refresh's
+  side hands it its turn as before). The entry onto a new stack clears the callee-saved registers.
+- **Fixed addresses:** Windows links without dynamic base (`--disable-dynamicbase`, relocations
+  kept with `--enable-reloc-section`, so a system that forces randomisation can still move it:
+  savestate.c then sees the program away from the image base its file names, and the slots stay
+  in memory for that run); Linux links `-no-pie` (the program file's type checked: `ET_EXEC`). The
+  port, its ROM library and the decomp's library build with `-fno-stack-protector` (the flag from
+  the port's CMake, the decomp unchanged). The ROM the game reads is copied into a static buffer
+  (`rom_fixed_copy`, rom.c); the assets' once-only blocks come from a static 4 MB arena
+  (`port_fixed_alloc`, savestate.c; 1.1 MB used on the USA cartridge), the C library's heap only
+  past it (then no file is written). `CMake -DTG3000_STATE_FILES=OFF` keeps randomisation: slots
+  for the session only.
+- **Per-run values out of the saved modules** (`PORT_UNSAVED`, frame.c): the C library's jump
+  buffers (`g_quit_jmp`, `g_screen_guard`; glibc mangles their pointers with a per-run key), the
+  frame limit, every test option and its file names (`--shot`, `--wram-at`, `--compare` ...), the
+  movie's events and its offsets (its place is saved), the sound and race-refresh replays' buffers
+  (their places are saved), the test effects, the race trace switch, the refresh side's coroutine
+  contexts. In-session nothing changes (they never changed while playing); across runs the old
+  run's values would have come back.
+- **The file** (`states/slotN.tgstate` next to tg3000.ini; tests: `--state-dir`): a header (format,
+  the program file's SHA-1, every address the state depends on: image, saved sections, state heap,
+  game stack, ROM buffer, fixed arena, with their sizes; the ROM's and the fixed arena's SHA-1; the
+  label and frame), then the saved data, the saved bss, the state heap up to its top and the game's
+  stack in use, then an HMAC-SHA-1 over all of it keyed with 32 random bytes kept in the folder
+  (`key`, made at the first save). Written to a `.tmp` and renamed. At start the headers are listed
+  (the menu shows each slot's screen and time; a refused one "file was saved by a different
+  build"); F9 on a slot not in memory reads the whole file and checks everything, the extents
+  included (the stack's part must end at the stack's top), before anything is touched. Notices:
+  "Slot N was saved by a different build" (program digest, format, any address or size, the
+  fixed arena), "Slot N was saved with another cartridge", "Slot N is damaged (or was made on
+  another computer)" (digest, length). A state is code addresses: a crafted file could run code,
+  which the per-folder key stops for files made elsewhere. The Reset snapshot is never written.
+- **When a file is not written** (the state stays in memory: "Saved to slot N, for this session
+  only (why)"), the slot's old file is removed, so the next run cannot bring back an older state
+  in its place.
+- **A scan at save, tried and dropped:** flagging every pointer-sized word of a state that lands
+  in memory outside the program's image found 2,116 such words in a shop state, nearly all pixel,
+  sound and game data whose values happen to fall in the many low regions a Windows process maps,
+  and one stale slot on the game's stack (a C library return address left in padding, never read).
+  Not usable as a gate. **In its place, a two-run comparison test ("twin"):** a second process,
+  its C library heap shifted by a 3 MB block kept from the start (so SDL's, the movie's and every
+  later allocation move), runs to the same refresh, saves, and its state must be the first run's,
+  byte for byte. Any byte that depends on where this run's heap, its thread's stack or its options
+  are differs. **It can fail:** with `g_movie_events` saved again (temporary build), 3 bytes differ
+  (the pointer, at `.tgbss` +0x30a770) and the load from disk replays wrongly (100 of 100 frames,
+  game memory).
+- **Tests** (`--state-dir DIR --state-file-test ...`, local movie shop_lvl5): `game_state_file_save_shop`
+  (slot 1 saved to disk at 1300, on the shop's two-task screen with a sound set in the state heap,
+  refreshes 1300-9099 recorded), `game_state_file_twin_shop` (another process, heap shifted: the
+  same 3,683,248 bytes), `game_state_file_load_shop` (a third process loads the file at its own
+  refresh 300, in the intro: refreshes 1300-9099, through the shop's two tasks, the ticker and the
+  next race, are the first run's in picture, game memory and sound); the same three in a race
+  (`_race`: 8500, recorded to 8799, loaded at 200); `game_state_file_refuse_build` (the file's
+  program digest changed and its HMAC made again: "Slot 1 was saved by a different build", the
+  game goes on 60 refreshes) and `game_state_file_refuse_damage` (one bit of the memory: "Slot 1
+  is damaged (or was made on another computer)"). The earlier save state tests (in-session and
+  Reset) pass unchanged on the new stack layout. Windows: 246 of 246; Linux (Ubuntu, GCC 15.2,
+  `ET_EXEC`): 244 of 246, the two GPU road checks skipped there as before. The menu (a capture with
+  `--menu-capture` and a folder holding a good and a refused file) lists "Slot 1  Shop, 0:00:21"
+  and "Slot 2  file was saved by a different build".
+- **Not checked:** a real keyboard F5 / F9 across a quit and restart in a player's folder (the
+  same code path as the tests, but its folder comes from `SDL_GetBasePath`); a reboot between save
+  and load on Windows (a non-randomised image should not move; if it did, the load is refused);
+  a system that forces image randomisation (Windows' "Mandatory ASLR"); Intel CET shadow stacks
+  (would stop the coroutine's switches already, phase 1.5); x86 and AArch64 builds (the new
+  register clearing written for them, not built); a folder on a read-only or full disk (the save
+  then says "for this session only (its file could not be written)").
 
 ## Bonus B, a mod (2026-12-04)
 

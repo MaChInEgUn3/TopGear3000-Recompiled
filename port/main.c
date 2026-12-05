@@ -151,7 +151,8 @@ static void print_usage(const char* prog) {
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
-            "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] "
+            "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
+            "[--state-file-test save|load|build|damage FRAME FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
@@ -173,6 +174,7 @@ int main(int argc, char* argv[]) {
     unsigned long shots_every = 1;
     const char* shots_dir = NULL;
     const char* movie_path = NULL;
+    const char* state_dir = NULL;  /* --state-dir (tests): the save state slots' folder */
     long movie_offset = 0;
     int movie_offset_from_count = 0;
     unsigned long movie_offset_from_frame[16];
@@ -298,6 +300,14 @@ int main(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "--reset-test") == 0 && i + 1 < argc) {
             /* tests: Game > Reset game at one refresh, the replay from the first refresh checked */
             savestate_set_reset_test(strtoul(argv[++i], NULL, 10));
+        } else if (strcmp(argv[i], "--state-dir") == 0 && i + 1 < argc) {
+            /* tests: keep the save state slots in this folder (a player's run: next to tg3000.ini) */
+            state_dir = argv[++i];
+        } else if (strcmp(argv[i], "--state-file-test") == 0 && i + 3 < argc) {
+            /* tests (with --state-dir): slots kept on disk, saved by one process, loaded by another */
+            const char* mode = argv[++i];
+            const unsigned long first = strtoul(argv[++i], NULL, 10);
+            savestate_set_file_test(mode, first, strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
             /* what draws a player's window (gpu_present.h); tests and headless runs: software */
             const char* v = argv[++i];
@@ -475,7 +485,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    g_rom = rom_data;
+    g_rom = rom_fixed_copy(rom_data, rom_size);  /* a fixed address: save state files (savestate.h) */
     if (g_rom_release == TG3000_USA && getenv("TG3000_TEST_IDENTITY_MAP") != NULL) {
         rom_release_identity_for_tests();  /* tests: the other releases' branches, the USA's places */
         printf("release: USA with an identity map (test)\n");
@@ -546,6 +556,14 @@ int main(int argc, char* argv[]) {
         settings_load_file(cfg);
         password_vault_use_file();  /* a player's passwords.txt and records.txt, next to the program */
         track_records_use_file();
+        /* the save state slots, kept in a folder next to tg3000.ini (savestate.h, phase 2) */
+        const char* base = SDL_GetBasePath();
+        char states[1024];
+        snprintf(states, sizeof states, "%sstates", base != NULL ? base : "");
+        savestate_use_dir(states);
+    }
+    if (state_dir != NULL) {
+        savestate_use_dir(state_dir);
     }
     if (speed_units_opt >= 0) {
         cfg->speed_units = speed_units_opt;

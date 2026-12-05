@@ -381,7 +381,7 @@ static void race_obj_blocks_init(void) {
         if (!init_fact(len != 0u, "assets_init: an object block unpacked empty")) {
             continue;
         }
-        uint8_t* buf = (uint8_t*)malloc(len);
+        uint8_t* buf = (uint8_t*)port_fixed_alloc(len);  /* the same address in every run (savestate.h) */
         if (buf == NULL) {
             port_fatal("assets_init: out of memory");
         }
@@ -403,8 +403,7 @@ void assets_init(void) {
     bool racestart_shutter_ready = false;
     bool racestart_pack_ready = false;
     for (int i = 0; i < ASSET_COUNT; ++i) {
-        free(g_assets[i].data);
-        g_assets[i].data = NULL;
+        g_assets[i].data = NULL;  /* blocks made once (port_fixed_alloc): never freed */
         g_assets[i].size = 0;
         g_assets[i].hash = 0;
 
@@ -425,7 +424,7 @@ void assets_init(void) {
                                          ? &g_ram[0x10000u]
                                          : &g_ram[0x10800u];
             size_t len = 0x0800u;
-            uint8_t* buf = (uint8_t*)malloc(len);
+            uint8_t* buf = (uint8_t*)port_fixed_alloc(len);  /* the same address in every run (savestate.h) */
             if (buf == NULL) {
                 port_fatal("assets_init: out of memory");
             }
@@ -464,7 +463,7 @@ void assets_init(void) {
             if (len == 0u || src_ptr == NULL) {
                 port_fatal("assets_init: racestart pack sub-block has zero length");
             }
-            uint8_t* buf = (uint8_t*)malloc(len);
+            uint8_t* buf = (uint8_t*)port_fixed_alloc(len);  /* the same address in every run (savestate.h) */
             if (buf == NULL) {
                 port_fatal("assets_init: out of memory");
             }
@@ -513,7 +512,7 @@ void assets_init(void) {
             if (len == 0u || src_ptr == NULL) {
                 port_fatal("assets_init: title pack sub-block has zero length");
             }
-            uint8_t* buf = (uint8_t*)malloc(len);
+            uint8_t* buf = (uint8_t*)port_fixed_alloc(len);  /* the same address in every run (savestate.h) */
             if (buf == NULL) {
                 port_fatal("assets_init: out of memory");
             }
@@ -530,7 +529,7 @@ void assets_init(void) {
             if (len == 0 || g_assets[i].word_count > MAX_WORD_RUN_WORDS) {
                 port_fatal("assets_init: invalid word_run length");
             }
-            uint8_t* buf = (uint8_t*)malloc(len);
+            uint8_t* buf = (uint8_t*)port_fixed_alloc(len);  /* the same address in every run (savestate.h) */
             if (buf == NULL) {
                 port_fatal("assets_init: out of memory");
             }
@@ -558,7 +557,7 @@ void assets_init(void) {
             init_note_same(g_assets[i].rom_bus, addr, src_end, g_assets[i].name);
         }
 
-        uint8_t* buf = (uint8_t*)malloc(len);
+        uint8_t* buf = (uint8_t*)port_fixed_alloc(len);  /* the same address in every run (savestate.h) */
         if (buf == NULL) {
             port_fatal("assets_init: out of memory");
         }

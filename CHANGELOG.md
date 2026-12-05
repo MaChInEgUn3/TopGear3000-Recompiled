@@ -41,8 +41,12 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
   plugs a multitap in when either has one), each with its own bindings (`[pad3]`, `[pad4]`) and a
   Player 1-4 switch in the controls editor. Tested with scripted presses through the menus to a
   four- and a three-player VS race; no real third and fourth controllers have been tried yet.
-- Quick save states inside one session: ten slots (F5 saves, F9 loads, F6 / F7 choose the slot,
-  or the menu's Save states section), every screen included, with a notice on the picture.
+- Quick save states: ten slots (F5 saves, F9 loads, F6 / F7 choose the slot, or the menu's Save
+  states section), every screen included, with a notice on the picture. The slots are kept on disk
+  (`states/` next to `tg3000.ini`) and loaded back in the next session by the same program file
+  and cartridge; another build's, another cartridge's, a damaged or another computer's file is
+  refused with a notice. For this the program runs at a fixed address (no address randomisation
+  for itself; `-DTG3000_STATE_FILES=OFF` keeps it, the slots then lasting one session).
 - Game > Reset game: back to the first screen without quitting, like the console's reset button.
 - An optional mod, off by default and not in the original game: the unused secret bonus B
   (50,000) paid for crossing the last lap's line with a JUMP or a WARP active.
@@ -51,5 +55,5 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
 - Secret bonus B (50,000) is never awarded by the original game (no code gives it); only the
   optional mod above pays it.
 - Small picture details still open (a few frames at the race start, a text shade in the intro).
-- Save states are kept only while the game runs (no save file yet; the game's own passwords
-  keep your progress).
+- A save state file works only with the program file that wrote it: every update makes the old
+  slots unloadable (refused, never loaded wrong; the game's own passwords keep your progress).

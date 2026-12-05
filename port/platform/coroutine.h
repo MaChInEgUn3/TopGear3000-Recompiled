@@ -19,6 +19,7 @@
 
 typedef struct {
     void* jb[5];
+    void* sp; /* the stack pointer where it was saved: the lowest live address of its stack */
 } coro_ctx;
 
 /* Save the current context in *from, then run fn from the top of the stack [lo, lo + size).
@@ -29,6 +30,13 @@ void coro_start(coro_ctx* from, void* lo, size_t size, void (*fn)(void));
 void coro_switch(coro_ctx* from, const coro_ctx* to, void* to_lo, size_t to_size);
 /* Resume *to for good (the current context is left behind). */
 __attribute__((noreturn)) void coro_jump(const coro_ctx* to, void* to_lo, size_t to_size);
+
+/* The game's own stack (docs/DECISIONS.md, "Save states, phase 2"): the game's code runs there,
+   each refresh it asks for a switch back to the thread's own stack. In the program's own memory
+   (not one of the saved modules: a save copies only its part in use), so at the same address in
+   every run of the same program. */
+#define CORO_GAME_STACK_SIZE ((size_t)1u << 20)
+unsigned char* coro_game_stack(void);
 
 /* For the crash report (crash.c): true when sp lies in the port-owned stack running now. */
 bool coro_on_own_stack(uintptr_t sp);

@@ -32,6 +32,9 @@ build*/tg3000.ini
 build*/passwords.txt
 /records.txt
 build*/records.txt
+# Save state files (the slots kept on disk, next to the program): the player's own game memory
+/states/
+*.tgstate
 # Build output
 /build*/
 /out/

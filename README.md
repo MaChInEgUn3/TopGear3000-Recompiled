@@ -73,8 +73,8 @@ Drawn natively, and checked pixel for pixel against the original:
 
 Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
 
-No save files or widescreen exist yet; quick save states inside one session do (F5 / F9, ten
-slots, see [Quick save states](#quick-save-states-f5--f9)), and one optional mod (off by default:
+No widescreen exists yet; quick save states do (F5 / F9, ten slots, kept after the game quits,
+see [Quick save states](#quick-save-states-f5--f9)), and one optional mod (off by default:
 [Bonus B](#secret-bonuses)). Settings and key mapping: see [Settings](#settings).
 
 | Step | Milestone | State |
@@ -104,8 +104,8 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 The items below are **goals, not promises** — none of them are implemented yet:
 
 * More quality-of-life options: an experimental 60 pictures a second in races, a higher internal
-  resolution, save states kept after the game quits (the ones already in: the smoother split race,
-  the secret-bonus helper, the picture filters, quick save states inside one session, the password
+  resolution (the ones already in: the smoother split race,
+  the secret-bonus helper, the picture filters, quick save states kept after the game quits, the password
   vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
 * An experimental 3D mode, after the first release: the race drawn as a real 3D road from the
@@ -383,11 +383,19 @@ window:
 **F6** / **F7** choose the previous / next of ten slots. What is saved is the port's own program as
 it runs: the game's memory, the port's screens and sound player, and where the game's C code is in
 its own calls, copied between two frames. Nothing is emulated (docs/DECISIONS.md, "Save states
-(in-session)" and "Save states, phase 1.5"). Every screen can be saved, the championship, the shop
-and the ticker included. For now:
+(in-session)", "Save states, phase 1.5" and "Save states, phase 2"). Every screen can be saved,
+the championship, the shop and the ticker included.
 
-* the states live in memory only (about 3.7 MB each): they are gone when the game quits (no save
-  file yet);
+* The slots are **kept after the game quits**: each is a file of about 3.7 MB in a `states`
+  folder next to `tg3000.ini` (`slot1.tgstate` ... `slot10.tgstate`, and a `key` file), loaded
+  back in the next session. A state is the program's memory, so it only works with **the very
+  same program file and cartridge**: after an update (or another build, or another cartridge)
+  the old slots are refused with a notice ("Slot 3 was saved by a different build") and nothing
+  changes; save again. A file copied from another computer or changed by hand is refused too
+  ("Slot 3 is damaged (or was made on another computer)"): never load a state someone else made.
+* To keep a state in the same place in every run, the program turns off Windows' and Linux's
+  address randomisation for itself (a protection against exploits); a build with
+  `-DTG3000_STATE_FILES=OFF` keeps it, and its slots last only while the game runs.
 * a notice on the picture says what happened ("Saved to slot 3", "Loaded slot 3", "Nothing in slot
   3", "Slot 4: Race, 0:12:34"), also in fullscreen with the bar hidden; the menu's **Game**
   dropdown lists the slots with the screen and the game time when each was saved, and saves or loads;
@@ -397,7 +405,7 @@ and the ticker included. For now:
 * F5, F6, F7 and F9 are the port's own keys: the controls editor refuses them for a game button.
 * **Game > Reset game** starts the game over from its first screen, like the console's reset
   button (one more click confirms). Your settings and the ten slots stay; progress not kept in a
-  password goes (docs/DECISIONS.md, "Reset").
+  password goes (docs/DECISIONS.md, "Reset"). The reset's own snapshot is never written to disk.
 
 ### Secret bonuses
 

@@ -967,6 +967,79 @@ add_test(NAME game_reset_test_race
 set_tests_properties(game_reset_test_race PROPERTIES
   PASS_REGULAR_EXPRESSION "Game reset at frame 0.*state test: PASS, frames 0-8999 after the reset "
 )
+# Save states kept on disk (docs/DECISIONS.md, "Save states, phase 2"; --state-dir is the slots'
+# folder, a test's own). Each pair: one process saves slot 1 to disk and records the refreshes
+# after it; a second process, its C library heap laid out otherwise ("twin"), must have the same
+# state at that refresh, byte for byte; a third loads the file early in its own run (the intro)
+# and must replay the recorded refreshes exactly. In the shop (its two tasks, a sound set in the
+# state heap) replayed through the next race, and in a race. Then a file changed as another
+# build's (its digest made again) and one with one bit changed must be refused, and the game go on.
+foreach(_sf shop race)
+  if(_sf STREQUAL "shop")
+    set(_save 1300)
+    set(_end 9100)
+    set(_at 300)
+  else()
+    set(_save 8500)
+    set(_end 8800)
+    set(_at 200)
+  endif()
+  math(EXPR _last "${_end} - 1")
+  math(EXPR _frames "${_end} + 10")
+  math(EXPR _twin_frames "${_save} + 10")
+  set(_dir "${CMAKE_CURRENT_BINARY_DIR}/state_files_${_sf}")
+  add_test(NAME game_state_file_save_${_sf}
+    COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames ${_frames} --state-dir "${_dir}"
+      --state-file-test save ${_save} ${_end}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_state_file_save_${_sf} PROPERTIES
+    FIXTURES_SETUP state_files_${_sf}
+    PASS_REGULAR_EXPRESSION "state file test: saved slot 1 at frame ${_save} to disk"
+  )
+  add_test(NAME game_state_file_twin_${_sf}
+    COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames ${_twin_frames} --state-dir "${_dir}"
+      --state-file-test twin ${_save} 0
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_state_file_twin_${_sf} PROPERTIES
+    FIXTURES_REQUIRED state_files_${_sf}
+    PASS_REGULAR_EXPRESSION "state file test: PASS, the second run's state at frame ${_save} is the first run's"
+  )
+  add_test(NAME game_state_file_load_${_sf}
+    COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames ${_frames} --state-dir "${_dir}"
+      --state-file-test load ${_at} 0
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_state_file_load_${_sf} PROPERTIES
+    FIXTURES_REQUIRED state_files_${_sf}
+    PASS_REGULAR_EXPRESSION "Loaded slot 1 at frame ${_save}.*state test: PASS, frames ${_save}-${_last} after the load from disk "
+  )
+  set_tests_properties(game_state_file_save_${_sf} game_state_file_twin_${_sf} game_state_file_load_${_sf}
+    PROPERTIES
+    FAIL_REGULAR_EXPRESSION "state test: FAIL|state file test: FAIL|FATAL|unported"
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
+    SKIP_RETURN_CODE 77
+  )
+endforeach()
+foreach(_how build damage)
+  if(_how STREQUAL "build")
+    set(_notice "Slot 1 was saved by a different build")
+  else()
+    set(_notice "Slot 1 is damaged")
+  endif()
+  add_test(NAME game_state_file_refuse_${_how}
+    COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 1500
+      --state-dir "${CMAKE_CURRENT_BINARY_DIR}/state_files_refuse_${_how}" --state-file-test ${_how} 1300 1350
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_state_file_refuse_${_how} PROPERTIES
+    PASS_REGULAR_EXPRESSION "state file test: refused \\(${_notice}.*state file test: PASS, the changed file was refused and the game went on"
+    FAIL_REGULAR_EXPRESSION "state file test: FAIL|FATAL|unported|Loaded slot"
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
+    SKIP_RETURN_CODE 77
+  )
+endforeach()
 set_tests_properties(game_state_test_race game_state_test_race_to_race game_state_test_load_in_shop
   game_state_test_save_in_shop game_reset_test_intro game_reset_test_race PROPERTIES
   FAIL_REGULAR_EXPRESSION "state test: FAIL|FATAL|unported"

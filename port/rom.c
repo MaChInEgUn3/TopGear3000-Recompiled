@@ -138,3 +138,15 @@ const char* rom_status_text(rom_status status) {
 void rom_free(uint8_t* data) {
     free(data);
 }
+
+/* The ROM the game reads, in the program's own memory: at the same address in every run, so a
+   save state kept on disk can hold pointers into it (docs/DECISIONS.md, "Save states, phase 2"). */
+static uint8_t s_rom_fixed[TG3000_ROM_SIZE];
+
+const uint8_t* rom_fixed_copy(const uint8_t* data, size_t size) {
+    if (data == NULL || size != TG3000_ROM_SIZE) {
+        return data;
+    }
+    memcpy(s_rom_fixed, data, size);
+    return s_rom_fixed;
+}

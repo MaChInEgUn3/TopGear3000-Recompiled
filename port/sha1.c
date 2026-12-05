@@ -68,41 +68,89 @@ static void sha1_block(uint32_t state[5], const uint8_t block[64]) {
     state[4] += e;
 }
 
-void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
-    uint32_t state[5] = {
-        0x67452301U,
-        0xEFCDAB89U,
-        0x98BADCFEU,
-        0x10325476U,
-        0xC3D2E1F0U
-    };
+void sha1_init(sha1_ctx* c) {
+    c->state[0] = 0x67452301U;
+    c->state[1] = 0xEFCDAB89U;
+    c->state[2] = 0x98BADCFEU;
+    c->state[3] = 0x10325476U;
+    c->state[4] = 0xC3D2E1F0U;
+    c->len = 0;
+    c->n = 0;
+}
 
-    size_t offset = 0;
-    while (len - offset >= 64U) {
-        sha1_block(state, data + offset);
-        offset += 64U;
+void sha1_update(sha1_ctx* c, const void* data, size_t len) {
+    const uint8_t* p = (const uint8_t*)data;
+    c->len += (uint64_t)len;
+    if (c->n > 0U) {
+        const size_t take = len < 64U - c->n ? len : 64U - c->n;
+        memcpy(c->buf + c->n, p, take);
+        c->n += take;
+        p += take;
+        len -= take;
+        if (c->n < 64U) {
+            return;
+        }
+        sha1_block(c->state, c->buf);
+        c->n = 0;
     }
+    while (len >= 64U) {
+        sha1_block(c->state, p);
+        p += 64U;
+        len -= 64U;
+    }
+    if (len > 0U) {
+        memcpy(c->buf, p, len);
+        c->n = len;
+    }
+}
 
+void sha1_final(sha1_ctx* c, uint8_t out[20]) {
     uint8_t tail[128];
     memset(tail, 0, sizeof(tail));
-
-    size_t rem = len - offset;
-    if (rem > 0U && data != NULL) {
-        memcpy(tail, data + offset, rem);
-    }
+    const size_t rem = c->n;
+    memcpy(tail, c->buf, rem);
     tail[rem] = 0x80U;
-
-    size_t total_blocks_bytes = (rem + 1U + 8U <= 64U) ? 64U : 128U;
-    uint64_t bit_len = (uint64_t)len * 8ULL;
+    const size_t total_blocks_bytes = (rem + 1U + 8U <= 64U) ? 64U : 128U;
+    const uint64_t bit_len = c->len * 8ULL;
     write_be32(tail + total_blocks_bytes - 8U, (uint32_t)(bit_len >> 32));
     write_be32(tail + total_blocks_bytes - 4U, (uint32_t)(bit_len & 0xFFFFFFFFULL));
-
-    sha1_block(state, tail);
+    sha1_block(c->state, tail);
     if (total_blocks_bytes == 128U) {
-        sha1_block(state, tail + 64U);
+        sha1_block(c->state, tail + 64U);
     }
-
     for (unsigned int i = 0; i < 5; ++i) {
-        write_be32(out + i * 4U, state[i]);
+        write_be32(out + i * 4U, c->state[i]);
     }
+}
+
+void sha1(const uint8_t* data, size_t len, uint8_t out[20]) {
+    sha1_ctx c;
+    sha1_init(&c);
+    if (data != NULL) {
+        sha1_update(&c, data, len);
+    }
+    sha1_final(&c, out);
+}
+
+static void hmac_pad(sha1_ctx* c, const uint8_t* key, size_t key_len, uint8_t with) {
+    uint8_t block[64];
+    memset(block, 0, sizeof block);
+    memcpy(block, key, key_len < 64U ? key_len : 64U);
+    for (unsigned int i = 0; i < 64U; ++i) {
+        block[i] ^= with;
+    }
+    sha1_init(c);
+    sha1_update(c, block, sizeof block);
+}
+
+void hmac_sha1_init(sha1_ctx* c, const uint8_t* key, size_t key_len) {
+    hmac_pad(c, key, key_len, 0x36U);
+}
+
+void hmac_sha1_final(sha1_ctx* c, const uint8_t* key, size_t key_len, uint8_t out[20]) {
+    uint8_t inner[20];
+    sha1_final(c, inner);
+    hmac_pad(c, key, key_len, 0x5CU);
+    sha1_update(c, inner, sizeof inner);
+    sha1_final(c, out);
 }

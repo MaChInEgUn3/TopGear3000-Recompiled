@@ -111,12 +111,19 @@ git submodule update --init --recursive
   values refused). Test only: `--race-refresh-replay FILE` plays the refresh count of each step
   the original took, recorded on the bench (`notes/race/race_refreshes.txt`, see below);
   `--screen race_wait` runs the race loop's wait alone from `notes/race/wram_race_wait.bin`.
-* Save states (F5 / F9, one session; README, "Quick save states"): the linker gathers the game-state
+* Save states (F5 / F9; README, "Quick save states"): the linker gathers the game-state
   modules' data with `port/platform/savestate_pe.ld` (Windows) or `savestate_elf.ld` (Linux). CMake
   first checks that the linker can (a small program); where it cannot, the port is built without
   them. `-DTG3000_SAVE_STATES=OFF` leaves them out. Test only: `--state-test SAVE LOAD` saves at
   frame SAVE, loads at frame LOAD and checks that the frames in between come out the same again
   (`game_state_test_*`, local movies).
+* Save state files (the slots kept on disk; docs/DECISIONS.md, "Save states, phase 2"): with save
+  states on, `TG3000_STATE_FILES` (on by default) links the program at a fixed address (Windows
+  `--disable-dynamicbase`, Linux `-no-pie`) and builds the port and the decomp's library with
+  `-fno-stack-protector`; `-DTG3000_STATE_FILES=OFF` keeps address randomisation and the slots
+  last one session. Test only: `--state-dir DIR` and `--state-file-test save|twin|load|build|damage`
+  (`game_state_file_*`, local movies: one process saves, a second must hold the same bytes, a third
+  loads and replays; changed files must be refused).
 * `--race-60`: experimental, one refresh a race step (README, Settings). Test only: `--race-trace`
   prints the race's state at every loop step (docs/DECISIONS.md, "Experimental: 60 pictures a
   second in the race").
