@@ -112,7 +112,8 @@ Single source of truth for the port's scope and decisions. Dates are absolute.
   interrupts for composed rows, so it gives no C-only frame order to copy.
 - **Controls:** arrows, Z/X/A/S = B/A/Y/X, Q/W = L/R, Enter = Start, Right Shift = Select,
   Esc = quit; the first gamepad by SNES button positions (left stick as D-pad, half dead zone).
-  No multitap: the game reads pads 2-5 as absent. The path from controller 1 into the game is
+  No multitap: the game reads pads 2-5 as absent (since 2026-12-05, "Players 3 and 4 (the multitap)": a
+  multitap when player 3 or 4 is plugged in). The path from controller 1 into the game is
   tested with a scripted press (`--press`): the password display, which waits for any button,
   returns at frame 181 after a press at frame 120, and does not return without it. Real keys
   and gamepads are wired but not yet exercised (nothing is visible to press against).
@@ -287,7 +288,8 @@ estamos fazendo com o DSP-4?".
   **Controller 2 (2026-11-25):** the port now answers the game's port-2 reads as a standard
   controller (first pair: its 16 bits, plugged; second pair: lines high, nothing plugged) when a
   second gamepad is connected, or during a bench movie replay (the bench has a pad there); the
-  multitap (players 3-5) is not supported yet. With it, only these remain: the frame counter
+  multitap (players 3-5) is not supported yet (since 2026-12-05 it is for players 3 and 4: "Players 3
+  and 4 (the multitap)"). With it, only these remain: the frame counter
   `$0024`, the stack, and the sound state `$045B-$045E`, `$0463`, `$046D-$046E` (the sound sets
   are not loaded in the port: their loader is still assembly, decomp request 4).
 - **First try from the options menu's own entry failed, measured:** the title screen's "skip the
@@ -4398,3 +4400,62 @@ the decomp's run-time map (jp-2..jp-5/eu-1, pin d6bd7e4 since jp-5 (was a974313)
   returns to the frame's screen pick by `longjmp`, only on JP/EU and only inside the pick and
   draw; it never unwinds the game's C). On the USA ROM the guard is never armed. Skipped on JP
   today: the menu screens, the intro, the shop, the race, the ticker (docs/releases-jp-eu.md).
+
+## Players 3 and 4 (the multitap) (2026-12-05)
+
+The game's VS MODE takes up to four players through the SNES multitap in port 2. The port now
+feeds players 3 and 4 at the level it already fed controller 2: the pad values and presence the
+decomp's C reads, nothing below that.
+
+- **What the game reads** (decomp `src/pads.c`, `src/menus.c`, pin d6bd7e4):
+  - `pads_read` ($83:86FF) keeps five (held, pressed) word pairs: `$000C` controller 1
+    (`input_pad1`), then `input_multitap_pair(0)`'s first line to `$0010` (player 2), its second
+    line to `$0014` (player 3), `input_multitap_pair(1)`'s first line to `$0018` (player 4) and
+    its second to `$001C` (a fifth pad).
+  - A pad is present when its low nibble is 0: `pads_read_pair` ORs into bit 0 the inverse of that
+    line's 17th read (`tail`), which a plugged-in standard controller answers with 1. An absent pad
+    reads held = pressed = `0001`. The C has no separate multitap detection.
+  - `pads_present_count` ($8A:A005, every menu frame through `menu_vblank`) counts pads 1-4 (never
+    `$001C`) into `$0158` and a mask into `$0156`; `menu_items_mask_apply` shows that many VS counts
+    (1-4 PLAYERS); `vs_players_set` ($8A:A558) stores the chosen pads at bits 4-7 of `$03DC` with
+    mode 2. The VS screen, the race and its pause read each player's own pad words
+    (`$000E/$0012/$0016/$001A`, `$000C/$0010/$0014/$0018`).
+- **What the port answers** (`input.c`, `input_multitap_pair`):
+  - Neither player 3 nor 4 plugged in: the old answer byte for byte (pair 0: player 2's 16 bits,
+    tail 1; pair 1: `$FFFF`, tail 0; all 0 without player 2), so every existing movie and memory
+    comparison is unchanged.
+  - Player 3 or 4 plugged in (a multitap): pair 0 is player 2 on line 1 and player 3 on line 2,
+    tail = player 2 | player 3 << 1; pair 1 is player 4 on line 1, nothing on line 2, tail =
+    player 4. A pad that is not plugged in reads 0 with tail bit 0, the encoding the port already
+    used for an empty port. No latch or I/O-line state is modelled.
+  - "Plugged in" is a player having a controller (`[players]`), or a test saying so.
+- **Settings:** `SETTINGS_PLAYERS` is 4: `[pad3]`, `[pad3_alt]`, `[pad4]`, `[pad4_alt]` and
+  `[players] controller3/4` (auto, none or a device). Players 3 and 4 have no keyboard. Assignment
+  is unchanged: device choices first, then `auto` takes the first connected controller no other
+  player holds, players in order; a player keeps its controller while it stays connected. A file
+  without `[padN]` / `[padN_alt]` gives that player `[pad]` / `[pad_alt]` (the rule `[pad2]` already
+  had). The `[players]` lines no longer also warn "unknown button" (a missing `continue`).
+  - **Checked:** a scratch loader (outside git) built against HEAD's `settings.c` and the new one
+    read two old files (a customised `[pad]`/`[pad2]` with device strings, and one without
+    `[pad2]`): players 1-2 and every other setting equal; saved by the new code and reloaded: all
+    four players equal.
+- **The in-game menu:** a button held when the menu or the password typer lets go stays hidden
+  for all four players. The controls editor's switch is Player 1 | 2 | 3 | 4 (own line when the
+  tabs leave no room, "P1".."P4" when even that is too narrow); a controller another player chose
+  is marked with that player's number and refused. `--menu-capture` adds the editor with player 3
+  and player 4 selected; looked at in 512x471, 768x707, 1920x1080 and 256x250 (local scratch).
+- **Movies and reports:** `<step> 3:<buttons>` and `<step> 4:<buttons>` lines; `# pad3: present` /
+  `# pad4: present` plug those players in for a replay (absent by default, unlike pad 2, which the
+  bench always has). `--debug-report` writes `# pad2:`, `# pad3:`, `# pad4:` headers and `3:`/`4:`
+  lines. `--pads-trace` (tests) prints the five held words and `$03DC` whenever they change.
+- **Tests:** `tests/movies/vs_four_players.txt` / `vs_three_players.txt` (inputs only, in git):
+  title, VS MODE, the counts list (1-4 PLAYERS shown), 4 (or 3) PLAYERS: `$03DC` = `$00F2` (`$0072`);
+  every player confirms its name and car on its own pad (the held words show each one's X);
+  in the race players 3 (and 4) alone hold X and their views move, players 1-2 stay at 0 (picture
+  hashes at frame 1990). Negative control: the four-player movie without its two headers lists
+  only 1-2 PLAYERS and never reaches the race (no match).
+- **Not checked:** no real third and fourth controllers were connected (only scripted presses); the
+  automatic assignment with four physical controllers, a controller plugged or pulled mid-race, and
+  two players choosing identical controllers (one shared GUID) are untested. The race with four
+  human players was not compared with the original (the bench has no multitap); its pictures are
+  the port's own run.

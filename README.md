@@ -199,9 +199,23 @@ a=none
 [pad2_alt]
 ...
 
+[pad3]
+...
+
+[pad3_alt]
+...
+
+[pad4]
+...
+
+[pad4_alt]
+...
+
 [players]
 controller1=auto
 controller2=auto
+controller3=auto
+controller4=auto
 ```
 
 * `[game]`: `split_smooth` is the same as `--split-smooth`, `race_refreshes` is `--race-refreshes`
@@ -235,11 +249,18 @@ controller2=auto
   `leftx+`, `lefty-` (up), `lefty+` (down), `rightx-`, `rightx+`, `righty-`, `righty+`; the
   triggers `lefttrigger` and `righttrigger` (as buttons: on past a third of their travel); `none`.
 * `[pad_alt]` is a second binding for each button (either one holds it); by default the left
-  stick is the d-pad there. `[pad2]` and `[pad2_alt]` are player 2's (a file without them gives
-  player 2 the `[pad]` ones, as before).
-* `[players]`: `controller1` and `controller2` say which controller plays as each player: `auto`
-  (the first connected one the other player does not have; the default), `none`, or one the
-  in-game menu chose (its SDL GUID, then its name). The keyboard is always player 1's.
+  stick is the d-pad there. `[pad2]` and `[pad2_alt]` are player 2's, `[pad3]`/`[pad3_alt]` and
+  `[pad4]`/`[pad4_alt]` players 3's and 4's (a file without them gives that player the `[pad]` and
+  `[pad_alt]` ones, so an older file loads as before).
+* `[players]`: `controller1` to `controller4` say which controller plays as each player: `auto`
+  (the first connected one no other player has, players in order; a player keeps its controller
+  while it stays connected; the default), `none`, or one the in-game menu chose (its SDL GUID,
+  then its name). The keyboard is always player 1's; players 3 and 4 play on controllers only.
+* **Players 3 and 4:** the game's VS MODE takes up to four players through the SNES multitap. The
+  port plugs a multitap into the second port whenever player 3 or 4 has a controller (with neither,
+  port 2 holds player 2's controller alone, as before); the VS menu lists one count per pad
+  plugged in, up to 4 PLAYERS. Tested with scripted presses only: no real third and fourth controllers have been tried
+  yet.
 * Comments are whole lines starting with `;` or `#` (not after a value: key names may hold
   those characters). A line the port does not understand is reported in the console (with its
   line number) and that setting keeps its default.
@@ -275,8 +296,9 @@ Command-line options:
   pictures a second in the race".
 
 * `--debug-report`: for testers. Each session creates `reports/<date_time>/` next to the program:
-  - `inputs.txt`: every controller change, by frame (replay it with `--movie inputs.txt` and the
-    options its header lists: the session's settings are written there);
+  - `inputs.txt`: every controller change, by frame, players 2 to 4 as `2:`, `3:` and `4:` lines
+    (replay it with `--movie inputs.txt` and the options its header lists: the session's settings
+    are written there; players 3 and 4 are replayed when they were plugged in at the start);
   - on a stop: `stop.txt` (the message and the frame) and `wram_stop.bin` (the game's memory);
   - F12 marks a moment (a line in `inputs.txt` and the game's memory at that frame).
 
@@ -334,10 +356,11 @@ About open a box of their own.
 **Controls > Keyboard and controllers...** opens it, after the Forbidden Memories port's controls
 window:
 
-* **Keyboard** and **Controller** tabs and a **Player 1 | Player 2** switch at the top ("Unsaved
-  changes" shows there too). The keyboard always plays as player 1.
-* **Controller:** which one plays as this player: *Automatic* (the first connected one the other
-  player does not have; a player keeps its controller while it stays connected), *None*, or one
+* **Keyboard** and **Controller** tabs and a **Player 1 | 2 | 3 | 4** switch at the top ("Unsaved
+  changes" shows there too; in a narrow window the switch takes a line of its own, and reads P1 to
+  P4 when even that is too narrow). The keyboard always plays as player 1.
+* **Controller:** which one plays as this player: *Automatic* (the first connected one no other
+  player has; a player keeps its controller while it stays connected), *None*, or one
   of the connected controllers by name; its state at the right (Connected, Not connected, No
   controller found).
 * The bindings grouped as D-pad, face buttons, shoulders and system. A controller binding has a
