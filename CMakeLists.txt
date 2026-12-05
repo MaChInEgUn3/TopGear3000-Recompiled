@@ -1052,11 +1052,11 @@ set_tests_properties(game_tester_vs_race PROPERTIES
 )
 # Players 3 and 4 (input.c, a multitap in port 2; docs/DECISIONS.md, "Players 3 and 4 (the
 # multitap)"): tests/movies/vs_four_players.txt plugs both in ("# pad3: present", "# pad4:
-# present"). With four pads present the VS menu lists 1-4 PLAYERS; 4 PLAYERS sets $03DC = $00F2 (pads
+# present"). With four pads present the VS menu lights 1-4 PLAYERS; 4 PLAYERS sets $03DC = $00F2 (pads
 # 1-4 at bits 4-7, mode 2); each player confirms a name and a car on its own pad ("2:", "3:", "4:"
 # lines: the game's held words $0010/$0014/$0018 show it), and in the race players 3 and 4 alone hold
 # X: the bottom pair's views move (the picture), the top pair's stay at 0. The same movie without the
-# two headers never reaches the VS race (no regex match: measured 2026-12-05).
+# two headers shows 3 and 4 PLAYERS dimmed and never reaches the VS race (no match: 2026-12-05).
 add_test(NAME game_vs_four_players
   COMMAND tg3000 --movie tests/movies/vs_four_players.txt --fast --frames 1991 --pads-trace --shot 1990 -
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

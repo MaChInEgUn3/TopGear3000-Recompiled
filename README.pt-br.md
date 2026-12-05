@@ -262,8 +262,8 @@ controller4=auto
   SDL e o nome). O teclado é sempre do jogador 1; os jogadores 3 e 4 jogam só com controle.
 * **Jogadores 3 e 4:** o VS MODE do jogo aceita até quatro jogadores pelo multitap do SNES. O port
   liga um multitap na segunda porta sempre que o jogador 3 ou o 4 tem um controle (sem nenhum dos
-  dois, a porta 2 tem só o controle do jogador 2, como antes); o menu VS lista uma quantidade por
-  controle conectado, até 4 PLAYERS. Testado só com botões apertados por script: ainda não se experimentou um terceiro e um
+  dois, a porta 2 tem só o controle do jogador 2, como antes); o menu VS acende uma quantidade por
+  controle conectado, até 4 PLAYERS (o jogo apaga as outras). Testado só com botões apertados por script: ainda não se experimentou um terceiro e um
   quarto controles de verdade.
 * Comentários são linhas inteiras começando com `;` ou `#` (não depois de um valor: nomes de
   tecla podem ter esses caracteres). Uma linha que o port não entende é avisada no console (com o

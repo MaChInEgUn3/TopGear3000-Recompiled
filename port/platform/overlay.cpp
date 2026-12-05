@@ -2496,6 +2496,12 @@ void ctl_head() {
     float sx = a.x + w - seg_w * (float)n;
     float sy = a.y + roundf((tab_h - seg_h) * 0.5f);
     float extra = 0.0f;
+    /* short of room: narrower segments beside the tabs while "Player 4" still fits with a margin */
+    const float beside_w = floorf((a.x + w - tabs_end - roundf(8.0f * u)) / (float)n);
+    if (sx < tabs_end + roundf(8.0f * u) && beside_w >= ImGui::CalcTextSize("Player 4").x + roundf(16.0f * u)) {
+        seg_w = beside_w;
+        sx = a.x + w - seg_w * (float)n;
+    }
     if (sx < tabs_end + roundf(8.0f * u)) {
         seg_w = floorf(w / (float)n) < seg_w ? floorf(w / (float)n) : seg_w;
         sx = a.x + w - seg_w * (float)n;

@@ -4417,7 +4417,7 @@ decomp's C reads, nothing below that.
     reads held = pressed = `0001`. The C has no separate multitap detection.
   - `pads_present_count` ($8A:A005, every menu frame through `menu_vblank`) counts pads 1-4 (never
     `$001C`) into `$0158` and a mask into `$0156`; `menu_items_mask_apply` shows that many VS counts
-    (1-4 PLAYERS); `vs_players_set` ($8A:A558) stores the chosen pads at bits 4-7 of `$03DC` with
+    (1-4 PLAYERS: the others are dimmed and skipped); `vs_players_set` ($8A:A558) stores the chosen pads at bits 4-7 of `$03DC` with
     mode 2. The VS screen, the race and its pause read each player's own pad words
     (`$000E/$0012/$0016/$001A`, `$000C/$0010/$0014/$0018`).
 - **What the port answers** (`input.c`, `input_multitap_pair`):
@@ -4440,20 +4440,23 @@ decomp's C reads, nothing below that.
     `[pad2]`): players 1-2 and every other setting equal; saved by the new code and reloaded: all
     four players equal.
 - **The in-game menu:** a button held when the menu or the password typer lets go stays hidden
-  for all four players. The controls editor's switch is Player 1 | 2 | 3 | 4 (own line when the
-  tabs leave no room, "P1".."P4" when even that is too narrow); a controller another player chose
-  is marked with that player's number and refused. `--menu-capture` adds the editor with player 3
-  and player 4 selected; looked at in 512x471, 768x707, 1920x1080 and 256x250 (local scratch).
+  for all four players. The controls editor's switch is Player 1 | 2 | 3 | 4: beside the tabs,
+  narrower segments there while "Player 4" still fits, else on a line of its own, and "P1".."P4"
+  when even that is too narrow (a fallback no captured size reached). A controller another player
+  chose is marked with that player's number and refused. `--menu-capture` adds the editor with
+  player 3 and player 4 selected; looked at in 512x471, 768x707 and 1920x1080 (one row beside the
+  tabs), 400x380 and 256x250 (the switch on its own line), local scratch only.
 - **Movies and reports:** `<step> 3:<buttons>` and `<step> 4:<buttons>` lines; `# pad3: present` /
   `# pad4: present` plug those players in for a replay (absent by default, unlike pad 2, which the
   bench always has). `--debug-report` writes `# pad2:`, `# pad3:`, `# pad4:` headers and `3:`/`4:`
   lines. `--pads-trace` (tests) prints the five held words and `$03DC` whenever they change.
 - **Tests:** `tests/movies/vs_four_players.txt` / `vs_three_players.txt` (inputs only, in git):
-  title, VS MODE, the counts list (1-4 PLAYERS shown), 4 (or 3) PLAYERS: `$03DC` = `$00F2` (`$0072`);
+  title, VS MODE, the counts list (1-4 PLAYERS lit), 4 (or 3) PLAYERS: `$03DC` = `$00F2` (`$0072`);
   every player confirms its name and car on its own pad (the held words show each one's X);
   in the race players 3 (and 4) alone hold X and their views move, players 1-2 stay at 0 (picture
-  hashes at frame 1990). Negative control: the four-player movie without its two headers lists
-  only 1-2 PLAYERS and never reaches the race (no match).
+  hashes at frame 1990). Negative control: the four-player movie without its two headers shows 3
+  and 4 PLAYERS dimmed (`menu_item_colour_set`'s bit-7 colour; the cursor skips them), `$03DC`
+  stays `$0100` and frame 1990 is the options screen (no match).
 - **Not checked:** no real third and fourth controllers were connected (only scripted presses); the
   automatic assignment with four physical controllers, a controller plugged or pulled mid-race, and
   two players choosing identical controllers (one shared GUID) are untested. The race with four

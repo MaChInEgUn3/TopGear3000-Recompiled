@@ -258,8 +258,8 @@ controller4=auto
   then its name). The keyboard is always player 1's; players 3 and 4 play on controllers only.
 * **Players 3 and 4:** the game's VS MODE takes up to four players through the SNES multitap. The
   port plugs a multitap into the second port whenever player 3 or 4 has a controller (with neither,
-  port 2 holds player 2's controller alone, as before); the VS menu lists one count per pad
-  plugged in, up to 4 PLAYERS. Tested with scripted presses only: no real third and fourth controllers have been tried
+  port 2 holds player 2's controller alone, as before); the VS menu lights one count per pad
+  plugged in, up to 4 PLAYERS (the game dims the others). Tested with scripted presses only: no real third and fourth controllers have been tried
   yet.
 * Comments are whole lines starting with `;` or `#` (not after a value: key names may hold
   those characters). A line the port does not understand is reported in the console (with its
