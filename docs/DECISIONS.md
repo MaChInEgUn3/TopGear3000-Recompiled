@@ -4392,3 +4392,72 @@ the decomp's run-time map (jp-2..jp-5/eu-1, pin d6bd7e4 since jp-5 (was a974313)
   returns to the frame's screen pick by `longjmp`, only on JP/EU and only inside the pick and
   draw; it never unwinds the game's C). On the USA ROM the guard is never armed. Skipped on JP
   today: the menu screens, the intro, the shop, the race, the ticker (docs/releases-jp-eu.md).
+
+## The race's road drawn by a shader (GPU phase 3, QoL, 2026-12-05)
+
+**The goal:** at internal resolution 8x the CPU spent about 19 ms a picture on the larger road
+(`race_screen_draw_hd`) and the 14 MB picture went up every refresh ("The GPU renderer and the
+filters as shaders"). Phase 3 moves that drawing to the graphics card, for the one-player race on
+the USA cartridge first. The 256x224 CPU picture is drawn exactly as before (every test reads it).
+
+**Written before the code: the shader's inputs, all of them** (`port/video/shaders/race_road.hlsl`,
+fed by `port/video/gpu_road.c` from `race_screen_gpu_facts`, which reads only what
+`race_view_draw`'s pass for the 256x224 picture recorded, the same facts `race_screen_draw_hd`
+uses):
+1. **The 256x224 picture** the CPU drew (the texture every renderer shows already).
+2. **The plain-road mask**, 256x224: 1 where that pass drew a road pixel with no HUD and no
+   object over it (`g_hd_road`), else 0.
+3. **The rows**, one entry per screen row (224): whether it is a road row (from the race's first
+   band down); the second road's span on that row (window 1 = window 2, `wl..wr`: BG2's road
+   inside, BG1's outside); for each of the two roads, the road picture's column (0..1023) and line
+   (0..383) on that row, and, where the next row continues this one (both road rows, the same
+   span, the line going on by 0 to 8), the steps to the next row's column (-512..511) and line
+   (0..8); and the row's band colours: the four colours of each road from the band list
+   (`race_bands_read`, `bands_merge`'s layout), converted to 24 bits and brightened by `$014B` on
+   the CPU.
+4. **The two road pictures**, 1024x384 each, of road colour numbers 1..4 (0: a cell the port does
+   not draw this way), decoded on the CPU once per race load from the race's road map rows 0-23
+   (track_backdrop_load's slices of `$98:9FEB`, captured by assets.c) and the road's tiles read
+   from the player's ROM at run time (16x16 cells from tile `$080`; BG1's palette 2, BG2's
+   palette 3). No map word, tile or palette goes to the graphics card.
+5. **k** (2..8), a uniform.
+
+**What the shader does** (`race_screen_draw_hd`'s loop, line for line, integer maths, C's
+truncating division): for the output pixel (X, Y), y = Y / k, s = Y % k, x = X / k; outside a road
+row or the mask, the 256x224 picture's pixel; otherwise the road r = (x in wl..wr) ? the second :
+the first, H = column * k + (continued ? step * s : 0), line = line + (continued ? dl * s / k : 0),
+the colour number n = road picture r at (line, ((X + H) / k) & 1023), and the row's band colour n
+of road r.
+
+**Why it cannot draw another game** (the owner's rule: no model of the CPU, PPU, SPC700/S-DSP or
+DSP-4; a renderer that would show another SNES game handed its memory is an emulator):
+- It has no tile map, no tile graphics, no palette, no layers or priorities, no sprites, no
+  windows, no colour maths, no Mode 7: none of a console's picture parts. Its only picture is two
+  fixed 1024x384 pictures of four colour numbers, which the port builds only from TG3000's road
+  (`race_build`'s road tiles and `assets.c`'s captured road map, recognised by the measured
+  layouts), with the TG3000 sizes (1024 columns wrapping, 384 lines, two roads, one span a row,
+  the join rule) fixed in the HLSL.
+- Everything that is not plain road (the sky, the horizon, the HUD, the cars and objects, the
+  rows above the first band, the split, the VS race) comes from the 256x224 picture drawn by
+  `race_screen.c`, the port's TG3000-only race drawing: handed another game's memory it is never
+  picked (`race_screen_active` needs the race NMI's vector `$85:8377` and the race's pieces from
+  `assets.c`) or it stops (`race_stop`) on the first layout not measured. Without it the shader
+  has no input at all.
+- The rows are named race facts (the road entry of `scroll_tables_build`'s table, the second
+  road's window span, the band list's colours) produced by that pass, not register values.
+- **The resemblance left, for the owner's veto:** "a picture moved by an amount per row" is what
+  any raster scroll effect is. What keeps it from being a general one is that the picture, its
+  size and depth, the two roads, the span and the join rule are TG3000's road and nothing else:
+  a general background would need the map, the tiles, the palettes, the priorities and the other
+  layers, and none of them is an input.
+
+**Falls back to the CPU road** (`race_screen_draw_hd`, as before) for that picture, never a stop:
+the classic renderer; the GPU renderer's start failing, or the road shader failing its start-up
+probe (drawn once, read back); internal resolution off (k < 2); the split race (mode 1) and the
+VS race; the Japanese and European cartridges (no internal resolution there yet); a road row
+above the first band; a road picture cell the port does not draw on a line a road row reaches in
+that picture; any SDL call failing.
+
+**The reference stays the CPU picture.** Acceptance: `--gpu-road-check K` draws every one-player
+race picture both ways at K (the CPU's `race_screen_draw_hd` into memory, the shader into a
+render target read back) and counts the pixels that differ (the tolerance: 0).
