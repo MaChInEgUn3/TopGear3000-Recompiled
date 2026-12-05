@@ -226,7 +226,7 @@ controller2=auto
 * `[sound]`: `music` and `effects` are the volumes, 0 to 100 (the effects include the race's
   engine); `mute_unfocused` (`true` or `false`) silences the game while its window is not in front.
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
-  `Left Shift`, `Keypad 8`, ...), in any case.
+  `Left Shift`, `Keypad 8`, ...), in any case, or `none` (no key).
 * `[pad]` takes SDL's button names, which name the face buttons by their place on an Xbox
   controller: `a` bottom, `b` right, `x` left, `y` top. The SNES B is the bottom button, so the
   default is `b=a`. Other names: `back`, `start`, `guide`, `leftshoulder`, `rightshoulder`,

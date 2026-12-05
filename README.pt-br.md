@@ -228,7 +228,7 @@ controller2=auto
   corrida); `mute_unfocused` (`true` ou `false`) silencia o jogo enquanto a janela não está na
   frente.
 * `[keys]` usa os [nomes de tecla do SDL](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
-  `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas.
+  `Left Shift`, `Keypad 8`, ...), com maiúsculas ou minúsculas, ou `none` (nenhuma tecla).
 * `[pad]` usa os nomes de botão do SDL, que chamam os botões da frente pela posição num controle
   de Xbox: `a` embaixo, `b` à direita, `x` à esquerda, `y` em cima. O B do SNES é o botão de
   baixo, por isso o padrão é `b=a`. Outros nomes: `back`, `start`, `guide`, `leftshoulder`,

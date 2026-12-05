@@ -2209,6 +2209,9 @@ void ctl_pad_picture(ImVec2 a, ImVec2 size) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     auto P = [&](float x, float y) { return ImVec2(roundf(a.x + x * k), roundf(a.y + y * k)); };
     const ImU32 edge = col(k_ce_edge);
+    /* the labels in the picture's own scale (44 of its 1000 units), not the dialog's */
+    const float label_px = roundf(44.0f * k) < 8.0f ? 8.0f : roundf(44.0f * k);
+    ImGui::PushFont(nullptr, label_px);
     /* the shoulders behind the body, then the body: a long rounded shape */
     for (int i = 0; i < 2; ++i) {
         const PadPart& s = k_pad_parts[i];
@@ -2263,12 +2266,13 @@ void ctl_pad_picture(ImVec2 a, ImVec2 size) {
     const char* const names[2] = {"SELECT", "START"};
     for (int i = 0; i < 2; ++i) {
         const PadPart& s = k_pad_parts[10 + i];
-        ImGui::PushFont(nullptr, roundf(g_pf * 0.75f));
+        ImGui::PushFont(nullptr, roundf(30.0f * k) < 7.0f ? 7.0f : roundf(30.0f * k));
         const ImVec2 t = ImGui::CalcTextSize(names[i]);
         dl->AddText(ImVec2(roundf(a.x + (s.x0 + s.x1) * 0.5f * k - t.x * 0.5f), roundf(a.y + (s.y1 + 12.0f) * k)),
                     col(k_text_muted), names[i]);
         ImGui::PopFont();
     }
+    ImGui::PopFont();
     /* the shoulders' and the rest's clicks: the whole picture is one item */
     ImGui::SetCursorScreenPos(a);
     ImGui::InvisibleButton("##pad_picture", size);
@@ -2496,7 +2500,7 @@ void ctl_page() {
         list_h = roundf(150.0f * u);  /* a small window: the dialog's page scrolls instead */
     }
     const bool side = w >= roundf(560.0f * u);
-    const bool above = !side && list_h >= roundf(220.0f * u);
+    const bool above = !side && list_h >= roundf(180.0f * u);
     if (side) {
         float pw = roundf(w * 0.4f);
         pw = pw > roundf(360.0f * u) ? roundf(360.0f * u) : pw;
@@ -2506,8 +2510,9 @@ void ctl_page() {
         ImGui::Dummy(ImVec2(pw, g_pf + roundf(4.0f * u)));
         /* the picture as wide as the column, or smaller so the fixed keys fit under it */
         ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
-        const float keys_h = ImGui::GetTextLineHeightWithSpacing()
-                             + ImGui::CalcTextSize(k_fixed_keys, nullptr, false, pw).y + roundf(6.0f * u);
+        /* the heading, the wrapped keys (narrower than the column, as TextWrapped wraps), a line spare */
+        const float keys_h = ImGui::GetTextLineHeightWithSpacing() * 2.0f
+                             + ImGui::CalcTextSize(k_fixed_keys, nullptr, false, pw - roundf(16.0f * u)).y;
         ImGui::PopFont();
         float pic_w = pw;
         const float room = list_h - (g_pf + roundf(4.0f * u)) - roundf(10.0f * u) - keys_h;

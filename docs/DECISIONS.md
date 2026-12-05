@@ -4135,6 +4135,12 @@ remapping" that the left stick stays the d-pad and cannot be remapped.**
   the labels shrink, so the bar is never cut.
 - **Dialogs, only for what cannot be a row:** the controls editor, the track records' table and
   About. Each is a box in the reference's save-menu style.
+- **Moving without the mouse:** Up / Down move through the rows. Right on a sub-menu's row opens
+  it. Elsewhere Right goes to the bar's next menu, and Left closes an open sub-menu, else goes to
+  the previous menu. Enter / A choose; Esc / B go back a level. Every connected controller works
+  the menu (ImGui's SDL3 backend set to AutoAll), not only the first, since player 1 may use
+  another. A dropdown whose bar goes (F10, Video > Menu bar unticked while it is open) closes, so
+  the menu lets go of the keys. Checked by `--menu-capture`'s key scripts (`nav_*` pictures).
 - **Opening without the mouse:** F1, the controller's Guide button, or Back + Start together open
   the bar's first dropdown with the keyboard and the d-pad on it. While the bar is hidden it is
   drawn over the picture for that time only. Back + Start reaches the game for the instant of the
@@ -4162,6 +4168,10 @@ remapping" that the left stick stays the d-pad and cannot be remapped.**
     is the d-pad through the alternates. A file without the new sections gives player 2 `[pad]`.
     With no controller connected, the tests' path (`input_pad1`, `port_input_pad2_now`, the
     multitap) is unchanged.
+  - `[keys]` writes a key cleared in the editor as `none` and reads `none` back as no key (it was
+    written empty, which read back as the default). A scratch program (outside git) loaded an old
+    file (a non-default `[pad]`, no new sections), then saved and reloaded the new sections, a
+    device name with a space included: all equal.
   - New for the menu (`port.h`): `port_input_pad_count`, `port_input_pad_name`,
     `port_input_pad_guid`, `port_input_pad_id`, `port_input_player_pad_index`,
     `port_input_pad_input_down`.
