@@ -3918,9 +3918,9 @@ wherever a protected frame was waiting; the saved code must be built without it.
 builds position-independent by default: the file was refused (addresses differ). (3) On Windows a
 randomised image keeps its address until the next reboot, so two runs agree and the bug would
 show only after a reboot: hence the image must not be randomised, and the addresses are checked.
-(4) GCC's `__builtin_setjmp` buffer is not laid out the same on the two systems (with Linux's
-`-fcf-protection` the stack pointer is the fourth word), so the coroutine records its stack pointer
-itself. (5) The coroutine's first entry left the caller's callee-saved registers in the new
+(4) GCC's `__builtin_setjmp` buffer is not laid out the same on the two systems (seen: the
+stack pointer is the third word on Windows, the fourth on Ubuntu's GCC), so the coroutine records
+its stack pointer itself. (5) The coroutine's first entry left the caller's callee-saved registers in the new
 stack's first frame: now cleared before the call.
 
 **The design (built):**
@@ -3964,8 +3964,11 @@ stack's first frame: now cleared before the call.
   included (the stack's part must end at the stack's top), before anything is touched. Notices:
   "Slot N was saved by a different build" (program digest, format, any address or size, the
   fixed arena), "Slot N was saved with another cartridge", "Slot N is damaged (or was made on
-  another computer)" (digest, length). A state is code addresses: a crafted file could run code,
-  which the per-folder key stops for files made elsewhere. The Reset snapshot is never written.
+  another computer)" (digest, length), all four checked by hand too (the European cartridge, a
+  file cut short, a folder without its `key`). A state is code addresses: a crafted file could run
+  code. The key stops a lone file dropped into the folder (shared, or changed by hand); a whole
+  `states` folder copied with its `key` still loads where the same program file runs, so states
+  are to be trusted like the program itself. The Reset snapshot is never written.
 - **When a file is not written** (the state stays in memory: "Saved to slot N, for this session
   only (why)"), the slot's old file is removed, so the next run cannot bring back an older state
   in its place.
@@ -3977,7 +3980,10 @@ stack's first frame: now cleared before the call.
   its C library heap shifted by a 3 MB block kept from the start (so SDL's, the movie's and every
   later allocation move), runs to the same refresh, saves, and its state must be the first run's,
   byte for byte. Any byte that depends on where this run's heap, its thread's stack or its options
-  are differs. **It can fail:** with `g_movie_events` saved again (temporary build), 3 bytes differ
+  are differs. Its limits: it sees only what is live at the refreshes it saves (the shop, a race),
+  headless; and on Windows the system's libraries keep their addresses until a reboot, so a saved
+  pointer into one would not differ there; on Linux they move with every process, so the Linux run
+  of the same test does see those. **It can fail:** with `g_movie_events` saved again (temporary build), 3 bytes differ
   (the pointer, at `.tgbss` +0x30a770) and the load from disk replays wrongly (100 of 100 frames,
   game memory).
 - **Tests** (`--state-dir DIR --state-file-test ...`, local movie shop_lvl5): `game_state_file_save_shop`
@@ -3985,13 +3991,21 @@ stack's first frame: now cleared before the call.
   refreshes 1300-9099 recorded), `game_state_file_twin_shop` (another process, heap shifted: the
   same 3,683,248 bytes), `game_state_file_load_shop` (a third process loads the file at its own
   refresh 300, in the intro: refreshes 1300-9099, through the shop's two tasks, the ticker and the
-  next race, are the first run's in picture, game memory and sound); the same three in a race
-  (`_race`: 8500, recorded to 8799, loaded at 200); `game_state_file_refuse_build` (the file's
+  next race, are the first run's in picture, game memory and sound); the same three in the first
+  race (`_race`: 5000, recorded to 5299, loaded at 200; a by-hand run of the load with the GPU
+  renderer and `--gpu-road-check 8` also passed, the road shader drawing all 300 pictures and
+  matching the CPU's to the pixel); `game_state_file_refuse_build` (the file's
   program digest changed and its HMAC made again: "Slot 1 was saved by a different build", the
   game goes on 60 refreshes) and `game_state_file_refuse_damage` (one bit of the memory: "Slot 1
   is damaged (or was made on another computer)"). The earlier save state tests (in-session and
-  Reset) pass unchanged on the new stack layout. Windows: 246 of 246; Linux (Ubuntu, GCC 15.2,
-  `ET_EXEC`): 244 of 246, the two GPU road checks skipped there as before. The menu (a capture with
+  Reset) pass unchanged on the new stack layout. Full suites: Windows 246 of 246; Linux (Ubuntu,
+  GCC 15.2, `ET_EXEC`) 244 of 246, the two GPU road checks skipped there as before (both run
+  before the last two changes: the context check in a file's load and the race pair moved from
+  8500, which was the ticker, to 5000; after them the 17 save state tests passed again on both).
+  Built once each with `-DTG3000_STATE_FILES=OFF` (dynamic base back, the file tests skipped, the
+  in-session ones passing) and `-DTG3000_SAVE_STATES=OFF` (all state tests skipped, the game's
+  tests passing on the game's own stack). The player's folder (no `--state-dir`: `states/` next
+  to the program) saved by one process and loaded by another, by hand. The menu (a capture with
   `--menu-capture` and a folder holding a good and a refused file) lists "Slot 1  Shop, 0:00:21"
   and "Slot 2  file was saved by a different build".
 - **Not checked:** a real keyboard F5 / F9 across a quit and restart in a player's folder (the
