@@ -317,7 +317,10 @@ About open a box of their own.
   and the passwords the game showed (newest first; a click copies one; also in `passwords.txt`),
   the track records (a box: player 1's best lap and race on each track, by the game's own race
   clock; kept in `records.txt`, one table per pacing), and the cheats (the game's track select,
-  never failing to qualify, money; this session only, noted in a debug report).
+  never failing to qualify, money; this session only, noted in a debug report; and the
+  whole shop unlocked: from the next shop on, every part and upgrade a championship ever offers,
+  at its normal price, your progress unchanged; kept in `tg3000.ini`, `[cheats] shop_unlock`, off
+  by default).
 * **Controls:** the controls editor, and both kinds of bindings back to the defaults.
 * **Help:** the keys, and About (version, licence).
 * **Esc:** closes a dropdown or a box, or ends a pause; with nothing open it quits, as before.

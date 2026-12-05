@@ -318,7 +318,9 @@ configurações: só o editor de controles, os recordes das pistas e o About abr
   `passwords.txt`), os recordes das pistas (uma caixa: a melhor volta e a melhor corrida do jogador
   1 em cada pista, pelo relógio do próprio jogo; guardados em `records.txt`, uma tabela por ritmo) e
   as trapaças (a seleção de pista do jogo, nunca ser eliminado, dinheiro; só nesta sessão, anotadas
-  no relatório de depuração).
+  no relatório de depuração; e a loja toda liberada: da próxima loja em diante, todas as peças e
+  melhorias que um campeonato chega a oferecer, pelo preço normal, sem mudar o seu progresso;
+  guardado em `tg3000.ini`, `[cheats] shop_unlock`, desligado por padrão).
 * **Controls:** o editor de controles, e as duas ligações de volta ao padrão.
 * **Help:** as teclas e o About (versão, licença).
 * **Esc:** fecha um menu ou uma caixa, ou tira a pausa; sem nada aberto, fecha o jogo, como antes.

@@ -53,7 +53,10 @@
   frame code; files only in a player's session, a `--...-trace` print for tests):
   `password_vault.c` (each password shown, `passwords.txt`), `track_records.c` (the race
   clock's laps, `records.txt`), `game_names.c` (track and system names from the cartridge),
-  `bonus_helper.c`; and the only ones that write it, from `overlay_sync` alone: `cheats.c`,
+  `bonus_helper.c`; and the only ones that write it, from `overlay_sync` alone: `cheats.c`
+  (but its shop unlock from frame.c's `platform_task_split` / `task_cleanup_split`: the shop's
+  list counts `$036F-$0378` raised while the shop's two tasks run, in tests too;
+  docs/DECISIONS.md, "The shop unlock cheat"),
   `speed_units.c` (both players' `$03A7`/`$03D6`),
   and `bonus_mod.c` + `bonus_mod.h` (Bonus B, a MOD not in the original game, off by default:
   `[game] bonus_b_mod` or `--bonus-b-mod`; sets bit 1 of a car's bonus word at the refresh's

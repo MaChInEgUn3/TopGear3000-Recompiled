@@ -1325,6 +1325,12 @@ void menu_extras() {
             g.cheat_never_fail = !g.cheat_never_fail;
             note("cheat never_fail=%s", g.cheat_never_fail ? "on" : "off");
         }
+        if (drop_item("Unlock the whole shop", "kept", MARK_CHECK, g.edit.cheat_shop_unlock, true,
+                      "Every part and upgrade a championship ever offers, at their prices, from the next shop "
+                      "on; your progress is unchanged. Kept in tg3000.ini ([cheats] shop_unlock).")) {
+            settings_current()->cheat_shop_unlock = g.edit.cheat_shop_unlock = !g.edit.cheat_shop_unlock;
+            changed("cheat shop_unlock=%s", g.edit.cheat_shop_unlock ? "on" : "off");
+        }
         drop_separator();
         if (drop_item("Add 100,000 credits", "both players", MARK_NONE, false, true,
                       "Now, as the game keeps money: at most 99,999,999.")) {

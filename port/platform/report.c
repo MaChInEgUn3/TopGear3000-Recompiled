@@ -105,8 +105,11 @@ bool port_report_start(int argc, char* argv[]) {
     /* the menu's own settings that touch the game (a replay has no menu: it shows the game's own
        units, the race itself unchanged) */
     fprintf(g_rec, "# menu settings: speed_units=%s\n", speed_units_names[cfg->speed_units]);
-    fprintf(g_rec, "# replay options: --race-refreshes %d%s%s\n", cfg->race_refreshes,
-            cfg->split_smooth ? " --split-smooth" : "", cfg->race_60 ? " --race-60" : "");
+    /* the cheats in effect at the start (a change in the menu is a "# menu:" line below) */
+    fprintf(g_rec, "# cheats: shop_unlock=%s\n", cfg->cheat_shop_unlock ? "true" : "false");
+    fprintf(g_rec, "# replay options: --race-refreshes %d%s%s%s\n", cfg->race_refreshes,
+            cfg->split_smooth ? " --split-smooth" : "", cfg->race_60 ? " --race-60" : "",
+            cfg->cheat_shop_unlock ? " --cheat-shop-unlock" : "");
     fflush(g_rec);
     return true;
 }

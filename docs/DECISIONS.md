@@ -3487,12 +3487,89 @@ qualify never ends the championship), kept set at each `overlay_sync` while chos
 `$03E2` when a new game starts), and money added to both players in the game's decimal form (at most
 99,999,999). Only at the menu's sync point, between two refreshes, with the game waiting; never in
 tests or replays (the menu does not run there). Session only; each use is a `# menu:` line in a
-debug report, and a replay of such a session will not match (the replay has no cheats).
+debug report, and a replay of such a session will not match (the replay has no cheats). (The
+shop unlock, below, is the exception: a setting, applied where the game splits, in tests too.)
 
 **Save states / rewind: not like an emulator's.** In the port the game is C code running on the
 CPU: in the middle of a frame its state is in the C call stack (its own thread's), which cannot be
 saved and restored portably. A save could only be taken where the game's code is at a known resume
 point with nothing on its stack, which the decomp does not have yet. Not done; noted for later.
+
+## The shop unlock cheat (2026-12-04)
+
+**The request:** the shop offering every part and upgrade from the start, the ones it only adds
+as the championship goes on; bought at their normal prices, the player's progress unchanged.
+
+**How the shop decides (decomp, `src/shop.c`, `src/menus.c`, `src/boot.c`):**
+- **One count byte per list, `$036E + list`** (list 0 Paintshop, 1-5 Engine, Tires, Gearbox,
+  Armor, Boost, 6-10 Jump, Attractor, Warp, Infra-red, 'P'). `shop_list_label` ($80:B2F2) shows a
+  list while its byte is not 0 and makes the first 0 one EXIT (D+$F0); `shop_item_down` ($80:8FA1)
+  leaves a list past row count - 1; `shop_level_marks` ($80:9E49) draws that many marks. Nothing
+  else in the decomp reads these bytes. Not money, not `$0444` directly, not the level bytes
+  `$0393-$039C` (those are what is owned: `shop_buy_part`/`shop_buy_upgrade` write row | $80,
+  or row + 1 | $80, and `shop_screen_close` clears bit 7).
+- **Who writes them:** `results_init` ($84:A4ED) copies `$83:85AB` to `$0368-$037D` (the counts
+  7, 4, 4, 4, 4, 4, then 0); `result_tally` ($84:A34B, from `championship` before each
+  `shop_screen`, and `top_tallies` $80:8A9B for a password's earlier tracks) adds 1 to list
+  `$85:D590[offset + $036C]` when the difficulty's results byte for track `$0444` is set
+  (`$85:D501`, `$D530`, `$D55F` by `$03DC` bits 8-9; offsets 0, `$1C`, `$44`); `result_slot_step`
+  ($84:A31B, after the shop) moves `$036C` on by 4. The track order is `track_next`'s ($84:A41B,
+  `$8A:CAC4`, `$CADE`, `$CB01`, to `$FF`).
+- **What a whole championship reaches** (walked from the ROM): easy 5 5 5 5 5 1 1 0 0 0 (lists
+  1-10), medium 6 6 5 5 5 1 1 1 0 0, hard 6 6 6 6 6 1 1 1 1 0. List 10 ('P') opens on none:
+  its entry is the hard table's 15th, which has 14 openings (`shop_buy_list10` is never run).
+  The counts are also in the block `save_data_seal` ($80:8199) sums and copies to `$7E:FA3B`.
+
+**The cheat (`port/platform/cheats.c`):** at `platform_task_split` (frame.c), when the split
+is the shop's (`split_screen_setup` left task 2's return `$8C21` at `$1D9A`; the championship
+screen's is `$E5F9`, the ticker's `$BF0E`/`$BEBD`) and `[cheats] shop_unlock` is on, lists 1-10's
+bytes `$036F-$0378` become the largest of the three difficulties' totals (6 6 6 6 6 1 1 1 1 0;
+never below the game's own), the real ones kept in cheats.c; at the join (`task_cleanup_split`:
+both shop tasks ended, or a quit or a load ending task 2) the real ones are written back (only if
+the bytes are still the ones given, a check). Why this is exactly the shop and nothing else:
+`result_tally` runs before the split and `result_slot_step` after the join, no
+`save_data_seal` runs between them, and nothing outside the shop reads the bytes; so the track
+(`$0444`), the results slot (`$036C`), the difficulty, the password (`password_pack` holds
+`$03DC`, `$0444`, `$0392-$039C`, the money) and the championship's order are never touched. The
+totals are read from the ROM's tables (the walk above, read only), not computed by running the
+game's routines on its memory. The hardest difficulty's totals on every difficulty: "the whole
+shop" is every item the game ever sells; on easy and medium that includes lists the
+difficulty itself never opens (easy: Warp and Infra-red, the sixth item of lists 1-5), with
+their normal prices and their own code (the same rows the hard championship uses).
+- **Save states** (phase 1.5 saves on the two-task screens too): cheats.c is a saved module
+  (`savestate_pe.ld`, `savestate_elf.ld`; the trace switch `PORT_UNSAVED`), so a state taken in
+  the shop holds the raised counts and, with them, the real ones and the raised flag; at that
+  shop's join (after a load too) the real ones come back. A load on a two-task screen ends task 2
+  first (`task_cleanup_split`: this shop's real counts back), then the state's memory and the
+  cheat's bytes are written over them. Whether the cheat is on is a setting (not saved): a state
+  taken in a raised shop keeps its raised lists until that shop ends even with the cheat off.
+- **On and off:** `[cheats] shop_unlock=false` in tg3000.ini (default), `--cheat-shop-unlock`,
+  the menu's Cheats section (one row; it writes the setting in effect and the file). Read at the
+  split only: a change in the menu takes effect at the next shop, so a list never disappears under
+  the cursor. The debug report's header has a `# cheats: shop_unlock=` line and the option in its
+  replay options; a change in the menu is a `# menu:` line. `--cheat-trace` (tests) prints each
+  shop's counts and the progress bytes at the split and at the join.
+- **Tests:** `notes/movies/shop_unlock_buy.txt` (local): shop_lvl5.txt (medium) to its second
+  shop (MERAK's second track, 170,000 won), Down held to EXIT in the first shop (past lists
+  6-9), then Jump bought. `game_cheat_shop_unlock_buy`: counts 4 4 4 4 4 0 0 0 0 0 -> 6 6 6 6 6
+  1 1 1 1 0 at frame 9220; at the join (11733) the counts, the track 1, the slot 0 and the mode
+  `$0110` as before, money 170,000 -> 11,000 (Jump's 159,000), `$0398` = 1; the race then runs.
+  The first race, run with the cheat, pays the same 170,000 at the same frame as without it.
+  Pictures (`game_picture_shop_unlock_lists`, `_bought`, `_exit`), the off run's lists and
+  picture (`game_cheat_shop_unlock_off`, the same hash with or without the trace),
+  `game_cheat_shop_unlock_hard` (shop_buy_jump: KRAZ on hard, where the game's own counts are
+  already 6 6 6 6 6 1 1 1 1 0: nothing changes, the picture is the existing test's), and three
+  `--state-test` runs (loaded inside the shop; saved in the first race, loaded after the second
+  shop; saved inside the raised shop, loaded in the race after it, the counts given back again). Also walked by hand (not a test): every item of lists 1-9 opened in that shop (each
+  list's sixth item included), no stop; Infra-red bought there instead (160,000, `$039C` = 1)
+  and its race (MERAK's second, medium) run about 3,200 frames, no stop. The whole game memory after
+  the first shop (port 1500, the cheat's run against shop_lvl5.txt's) is the same in `$0366-$045A`
+  and in the sealed copy `$7E:FA3B-$FAB4`; what differs is the shop's own scratch (its D page
+  `$0148-$01F0`, the object buffers `$0900`/`$0D00`, `$1B24-$1B36`, `$0642`), the movies' first
+  shop leaving from EXIT at row 10 instead of row 6.
+- **Not checked:** the races with the items a difficulty never sells beyond that one (Warp on
+  easy, Attractor and Jump in the first system's other tracks); their code is the hard
+  championship's. The addresses (`$8C21`, the tables) are the USA cartridge's.
 
 ## The cartridge picked at the first start (2026-12-04)
 
@@ -3582,9 +3659,10 @@ Nothing of the SNES is modelled: what is copied is the port's process memory tha
   `tools/savestate.cmake`). Saved: the decomp's library (the decomp unchanged: only where the
   linker puts its data), `port/screens`, `port/sound`, `port/video` but `present_filter.c`, and in
   `port/platform` `frame.c` (`g_ram`, the frame count, the movie's place, the NMI's state ...),
-  `sound_sets.c`, `video_events.c`, `bonus_helper.c`, `ignored.c`. Not saved: SDL, Dear ImGui, the
+  `sound_sets.c`, `video_events.c`, `bonus_helper.c`, `cheats.c` (the shop unlock's kept counts,
+  since 2026-12-04), `ignored.c`. Not saved: SDL, Dear ImGui, the
   C library, the menu, the settings, the input (controller handles), the debug report, `main.c`,
-  `rom.c`, `cheats.c`, `crash.c`, `game_codes.c`, `present_filter.c`, `savestate.c`. Inside a saved
+  `rom.c`, `crash.c`, `game_codes.c`, `present_filter.c`, `savestate.c`. Inside a saved
   module, `PORT_UNSAVED` (a section of its own, outside the two) keeps what a load must not touch:
   `frame.c`'s renderer and textures, the internal resolution's buffer, the pacing's deadline, the
   pacing settings (`--race-refreshes`, `--race-60`, `--split-smooth`), `--fast`, `--hd-check`;

@@ -101,6 +101,7 @@ void settings_defaults(port_settings* s) {
     s->music_volume = 100;
     s->effects_volume = 100;
     s->mute_unfocused = false;
+    s->cheat_shop_unlock = false;
     s->rom_path[0] = '\0';
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         s->keys[i] = k_default_keys[i];
@@ -205,6 +206,11 @@ static bool write_file(const char* path, const port_settings* s) {
             "; true: no sound while the window is not in front\n"
             "mute_unfocused=%s\n"
             "\n"
+            "[cheats]\n"
+            "; true: the shop offers from the start every part and upgrade a championship\n"
+            "; ever opens, at their prices (as --cheat-shop-unlock); your progress is unchanged\n"
+            "shop_unlock=%s\n"
+            "\n"
             "[keys]\n"
             "; the keyboard key for each SNES button, by SDL's key name\n",
             s->split_smooth ? "true" : "false", s->race_refreshes, s->race_60 ? "true" : "false",
@@ -214,7 +220,7 @@ static bool write_file(const char* path, const port_settings* s) {
             present_filter_names[s->picture_filter],
             s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->internal_scale,
             speed_units_names[s->speed_units], s->rom_path, s->music_volume, s->effects_volume,
-            s->mute_unfocused ? "true" : "false");
+            s->mute_unfocused ? "true" : "false", s->cheat_shop_unlock ? "true" : "false");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         /* "none": a key cleared in the controls editor */
         fprintf(f, "%s=%s\n", settings_buttons[i].name,
@@ -312,7 +318,7 @@ static int button_index(const char* key) {
 }
 
 enum section {
-    SECTION_NONE, SECTION_GAME, SECTION_SOUND, SECTION_KEYS, SECTION_PAD, SECTION_PAD_ALT,
+    SECTION_NONE, SECTION_GAME, SECTION_SOUND, SECTION_CHEATS, SECTION_KEYS, SECTION_PAD, SECTION_PAD_ALT,
     SECTION_PAD2, SECTION_PAD2_ALT, SECTION_PLAYERS, SECTION_UNKNOWN
 };
 
@@ -427,6 +433,16 @@ static void read_players(port_settings* s, int line, const char* key, const char
     SDL_strlcpy(s->controller[p], value, sizeof s->controller[p]);
 }
 
+static void read_cheats(port_settings* s, int line, const char* key, const char* value) {
+    if (strcmp(key, "shop_unlock") != 0) {
+        warn(line, "unknown setting", key, NULL);
+        return;
+    }
+    if (!parse_bool(value, &s->cheat_shop_unlock)) {
+        warn(line, "bad value for", key, value);
+    }
+}
+
 void settings_load_file(port_settings* s) {
     char path[1024];
     file_path(path, sizeof path);
@@ -470,6 +486,7 @@ void settings_load_file(port_settings* s) {
             const char* name = trim(text + 1);
             section = SDL_strcasecmp(name, "game") == 0       ? SECTION_GAME
                       : SDL_strcasecmp(name, "sound") == 0    ? SECTION_SOUND
+                      : SDL_strcasecmp(name, "cheats") == 0   ? SECTION_CHEATS
                       : SDL_strcasecmp(name, "keys") == 0     ? SECTION_KEYS
                       : SDL_strcasecmp(name, "pad") == 0      ? SECTION_PAD
                       : SDL_strcasecmp(name, "pad_alt") == 0  ? SECTION_PAD_ALT
@@ -515,6 +532,8 @@ void settings_load_file(port_settings* s) {
         }
         if (section == SECTION_PLAYERS) {
             read_players(s, line, key, value);
+        } else if (section == SECTION_CHEATS) {
+            read_cheats(s, line, key, value);
             continue;
         }
         const int i = button_index(key);

@@ -12,6 +12,7 @@
 #include "assets.h"
 #include "boot.h"
 #include "bonus_helper.h"
+#include "cheats.h"
 #include "bonus_mod.h"
 #include "ending.h"
 #include "frame.h"
@@ -456,6 +457,7 @@ static void task_cleanup_split(void) {
     g_task2_started = false;
     g_in_task2 = false;
     g_split_active = false;
+    cheats_shop_join(g_frame_count);  /* the shop unlock's real counts back (cheats.h) */
 }
 
 void platform_task_split(void (*task)(uint16_t dp)) {
@@ -467,6 +469,8 @@ void platform_task_split(void (*task)(uint16_t dp)) {
     }
     g_task2_fn = task;
     champ_screen_note_split();
+    /* the shop unlock (cheats.h): the shop's lists raised before either task reads them */
+    cheats_shop_split(g_frame_count);
     g_task2_running = true;
     g_task2_started = false;  /* its first turn comes at task 1's next frame wait */
     g_in_task2 = false;

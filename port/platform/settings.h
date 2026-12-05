@@ -71,6 +71,7 @@ typedef struct {
     int music_volume;    /* [sound] music: 0 to 100 (%), the songs */
     int effects_volume;  /* [sound] effects: 0 to 100 (%), the sound effects and the race's engine */
     bool mute_unfocused; /* [sound] mute_unfocused: silent while the window is not in front */
+    bool cheat_shop_unlock; /* [cheats] shop_unlock, as --cheat-shop-unlock: every shop list and item any championship offers, at its price (cheats.h) */
     SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order (player 1) */
     /* The controller bindings, by settings_buttons' order; a SNES button is held when its main
        or its alternate input is. */
