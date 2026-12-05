@@ -23,6 +23,7 @@
 
 #include "file_utf8.h"
 #include "gpu_present.h"
+#include "gpu_road.h"
 #include "port.h"
 #include "present_filter.h"
 #include "settings.h"
@@ -98,10 +99,10 @@ bool port_report_start(int argc, char* argv[]) {
     fprintf(g_rec, "# settings: split_smooth=%s race_refreshes=%d race_60=%s\n",
             cfg->split_smooth ? "true" : "false", cfg->race_refreshes, cfg->race_60 ? "true" : "false");
     /* what drew the window (presentation only: a replay's game is the same on any renderer) */
-    fprintf(g_rec, "# renderer: %s (in use: %s), picture_filter=%s crt_curvature=%s internal_scale=%d\n",
+    fprintf(g_rec, "# renderer: %s (in use: %s), picture_filter=%s crt_curvature=%s internal_scale=%d gpu_road=%s\n",
             gpu_present_renderer_names[cfg->renderer], gpu_present_in_use(),
             present_filter_names[cfg->picture_filter], cfg->crt_curvature ? "true" : "false",
-            cfg->internal_scale);
+            cfg->internal_scale, gpu_road_on() ? "on" : "off");
     /* the menu's own settings that touch the game (a replay has no menu: it shows the game's own
        units, the race itself unchanged) */
     fprintf(g_rec, "# menu settings: speed_units=%s\n", speed_units_names[cfg->speed_units]);

@@ -158,4 +158,28 @@ void race_screen_draw(uint32_t* fb);
 bool race_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k);
 const uint8_t* race_screen_drawn_mask(void);
 
+/* GPU phase 3 (docs/DECISIONS.md, "The race's road drawn by a shader"): the facts the road
+   shader (video/gpu_road.c, shaders/race_road.hlsl) draws the larger road from, the same ones
+   race_screen_draw_hd uses, from the last one-player race picture's pass. */
+#define RACE_ROAD_PIC_W 1024   /* the road picture's columns (the 16x16 map's 64 cells) */
+#define RACE_ROAD_PIC_H 384    /* its lines (the road's map rows 0-23) */
+typedef struct {
+    bool road;              /* a road row (from the first band down) */
+    bool cont[2];           /* road r continues into the next row (the line on by 0..8) */
+    uint8_t wl, wr;         /* the second road's span on this row (wl > wr: none) */
+    int16_t col[2], line[2];/* road r's picture column (0..1023) and line (0..383) on this row */
+    int16_t dcol[2], dline[2]; /* the steps to the next row's (-512..511, 0..8) where cont */
+    uint32_t colour[2][4];  /* road r's colour numbers 1..4 on this row, lit (ARGB) */
+} race_gpu_row;
+typedef struct {
+    race_gpu_row row[SCREEN_HEIGHT];
+    const uint8_t* plain_road;     /* 256x224: 1 a road pixel with no HUD or object over it */
+    const uint8_t* road_pictures;  /* 2 x 384 x 1024 colour numbers 1..4 (BG1's road, BG2's) */
+    uint32_t pictures_id;          /* changes whenever road_pictures do */
+} race_gpu_facts;
+/* Fills `f` for drawing at k; false when the shader cannot draw this picture (not a one-player
+   race picture, a road row above the first band, a road-picture cell not drawn this way on a
+   line a road row reaches): then race_screen_draw_hd draws it. */
+bool race_screen_gpu_facts(race_gpu_facts* f, int k);
+
 #endif

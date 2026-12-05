@@ -1171,6 +1171,123 @@ bool race_screen_draw_hd(const uint32_t* fb, uint32_t* hd, int k) {
     return true;
 }
 
+/* GPU phase 3 (docs/DECISIONS.md, "The race's road drawn by a shader"): the two road pictures
+   (BG1's road, BG2's), 1024x384 colour numbers 1..4 each, decoded once per race load as
+   race_road_layer_pixel reads a 16x16 road row's pixel; 0 where that read would not give a road
+   colour (a tile outside the road's, another palette, a colour 0 or past 4: the CPU's lookup
+   stops there, so the shader must never draw such a cell), and the lines holding one. */
+static uint8_t g_gpu_pics[2][RACE_ROAD_PIC_H][RACE_ROAD_PIC_W];
+static bool g_gpu_bad_line[2][RACE_ROAD_PIC_H];
+static uint8_t g_gpu_pics_map[4][RACE_ROAD_MAP_BYTES];  /* the road map they were decoded from */
+static uint32_t g_gpu_pics_gen;    /* the race load (and road tiles) they belong to */
+static bool g_gpu_pics_made;
+static uint32_t g_gpu_pics_id;     /* +1 at each decode */
+
+static void race_gpu_pictures(const race_pieces* rp) {
+    if (g_gpu_pics_made && g_gpu_pics_gen == rp->generation && g_built_gen == rp->generation
+        && memcmp(g_gpu_pics_map, rp->road_map, sizeof(g_gpu_pics_map)) == 0) {
+        return;
+    }
+    for (int layer = 0; layer < 2; ++layer) {
+        const unsigned palette = layer == 0 ? 2u : 3u;
+        for (int line = 0; line < RACE_ROAD_PIC_H; ++line) {
+            bool bad = false;
+            for (int bx = 0; bx < RACE_ROAD_PIC_W; ++bx) {
+                const uint16_t w = race_bg_word(rp, layer, bx >> 4, line >> 4);
+                const int px = (w & 0x4000u) ? 15 - (bx & 15) : (bx & 15);
+                const int py = (w & 0x8000u) ? 15 - (line & 15) : (line & 15);
+                const unsigned tile = ((w & 0x3FFu) + (unsigned)(px >> 3) + ((unsigned)(py >> 3) << 4)) & 0x3FFu;
+                uint8_t c = 0u;
+                if (tile >= RACE_ROAD_FIRST_TILE && tile < RACE_ROAD_FIRST_TILE + rp->road_tile_count
+                    && ((w >> 10) & 7u) == palette) {
+                    c = g_road_tiles[(tile - RACE_ROAD_FIRST_TILE) * 64u + (unsigned)((py & 7) * 8 + (px & 7))];
+                    if (c > 4u) {
+                        c = 0u;
+                    }
+                }
+                g_gpu_pics[layer][line][bx] = c;
+                bad = bad || c == 0u;
+            }
+            g_gpu_bad_line[layer][line] = bad;
+        }
+    }
+    memcpy(g_gpu_pics_map, rp->road_map, sizeof(g_gpu_pics_map));
+    g_gpu_pics_gen = rp->generation;
+    g_gpu_pics_made = true;
+    ++g_gpu_pics_id;
+}
+
+/* Road r's lines a row reaches at k: from its own line to the last sub-row's. */
+static bool race_gpu_lines_good(int layer, int line, bool cont, int dline, int k) {
+    const int last = cont ? line + (dline * (k - 1)) / k : line;
+    for (int l = line; l <= last; ++l) {
+        if (l < 0 || l >= RACE_ROAD_PIC_H || g_gpu_bad_line[layer][l]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
+    if (!g_hd_valid || g_hd_vs || k < 2 || assets_race_two_view() || assets_race_vs()
+        || g_hd_rp == NULL || g_built_gen != g_hd_rp->generation) {
+        return false;
+    }
+    race_gpu_pictures(g_hd_rp);
+    /* the same game memory the last picture read: the same bands (as race_screen_draw_hd) */
+    static race_bands bd;
+    race_bands_read(&bd, &g_hd_views[0]);
+    for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+        const race_hd_row* r = &g_hd_rows[y];
+        race_gpu_row* o = &f->row[y];
+        memset(o, 0, sizeof(*o));
+        if (!r->road) {
+            continue;
+        }
+        if (r->band < 0 || r->band >= bd.n || r->wl < 0 || r->wr > 255 || r->wl > 255) {
+            return false;  /* above the first band (colour $21 of the last picture): the CPU's */
+        }
+        const race_hd_row* n = y + 1 < SCREEN_HEIGHT ? &g_hd_rows[y + 1] : r;
+        const bool joined = n != r && n->road && n->view == r->view && n->wl == r->wl && n->wr == r->wr;
+        o->road = true;
+        o->wl = (uint8_t)r->wl;
+        o->wr = (uint8_t)r->wr;
+        /* which roads this row's plain-road pixels take */
+        bool uses[2] = {false, false};
+        const uint8_t* pr = &g_hd_road[y * SCREEN_WIDTH];
+        for (int x = 0; x < SCREEN_WIDTH; ++x) {
+            if (pr[x]) {
+                uses[(x >= r->wl && x <= r->wr) ? 1 : 0] = true;
+            }
+        }
+        for (int layer = 0; layer < 2; ++layer) {
+            const race_row* a = layer ? &r->r2 : &r->r1;
+            const race_row* b = layer ? &n->r2 : &n->r1;
+            const int dl = b->line - a->line;
+            o->col[layer] = (int16_t)a->h;
+            o->line[layer] = (int16_t)a->line;
+            o->cont[layer] = joined && dl >= 0 && dl <= 8;
+            if (o->cont[layer]) {
+                o->dcol[layer] = (int16_t)(((b->h - a->h + 512) & 1023) - 512);
+                o->dline[layer] = (int16_t)dl;
+            }
+            if (uses[layer]
+                && (a->h < 0 || a->h >= RACE_ROAD_PIC_W
+                    || !race_gpu_lines_good(layer, a->line, o->cont[layer], o->dline[layer], k))) {
+                return false;
+            }
+            for (int c = 0; c < 4; ++c) {
+                const uint16_t bgr = layer == 0 ? bd.c21[r->band][c] : bd.c31[r->band][c];
+                o->colour[layer][c] = race_hd_bright(convert_color(bgr), g_hd_bright);
+            }
+        }
+    }
+    f->plain_road = g_hd_road;
+    f->road_pictures = &g_gpu_pics[0][0][0];
+    f->pictures_id = g_gpu_pics_id;
+    return true;
+}
+
 /* One view on its rows [v->y0, v->y1): the backgrounds from its scroll tables, bands and
    windows, its objects, the HUD (BG3) in front. */
 static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view* v,
