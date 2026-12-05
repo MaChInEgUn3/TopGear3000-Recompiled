@@ -1561,6 +1561,15 @@ static const char* screen_label(void) {
    returns a second time when a load jumps back to it: the refresh then goes on from the saved
    state. */
 static void state_point(void) {
+    /* Reset (docs/DECISIONS.md, "Reset"): the first refresh's snapshot, taken at its save point;
+       a reset returns from this call a second time, the game then at its first refresh again. */
+    if (savestate_boot(g_frame_count) == 1) {
+        SDL_Window* window = SDL_GetRenderWindow(g_renderer);
+        track_records_note_load();
+        password_typer_cancel(g_frame_count, window, "the game reset");
+        savestate_notify(window, g_frame_count, "Game reset");
+        return;
+    }
     int slot = 0;
     const int req = savestate_take_request(g_frame_count, &slot);
     if (req == SAVESTATE_NONE) {
@@ -1568,6 +1577,17 @@ static void state_point(void) {
     }
     SDL_Window* window = SDL_GetRenderWindow(g_renderer);
     char text[96];
+    if (req == SAVESTATE_RESET) {
+        if (!savestate_can_reset()) {
+            savestate_notify(window, g_frame_count, "Cannot reset: save states are off in this build");
+            return;
+        }
+        if (g_split_active) {
+            task_cleanup_split();
+        }
+        savestate_reset();
+        return;
+    }
     if (req == SAVESTATE_SAVE) {
         const int r = savestate_save(slot, screen_label(), g_frame_count);
         if (r == 1) {

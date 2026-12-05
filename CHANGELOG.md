@@ -39,6 +39,7 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
   are off there.
 - Quick save states inside one session: ten slots (F5 saves, F9 loads, F6 / F7 choose the slot,
   or the menu's Save states section), every screen included, with a notice on the picture.
+- Game > Reset game: back to the first screen without quitting, like the console's reset button.
 - An optional mod, off by default and not in the original game: the unused secret bonus B
   (50,000) paid for crossing the last lap's line with a JUMP or a WARP active.
 

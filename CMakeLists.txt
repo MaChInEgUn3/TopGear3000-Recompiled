@@ -946,8 +946,29 @@ add_test(NAME game_state_test_save_in_shop
 set_tests_properties(game_state_test_save_in_shop PROPERTIES
   PASS_REGULAR_EXPRESSION "state test: PASS, frames 1300-9099 "
 )
+# Reset (docs/DECISIONS.md, "Reset"; --reset-test FRAME is Game > Reset game at that refresh): the
+# game goes back to the snapshot of its first refresh, and every refresh from the first to FRAME-1
+# must run again exactly as the first time (picture, game memory, sound). In the intro, no input;
+# in the second race of shop_lvl5.txt, the movie replaying from its start after the reset (the
+# championship, two races, the shop and its two tasks in between).
+add_test(NAME game_reset_test_intro
+  COMMAND tg3000 --fast --frames 1300 --reset-test 1200
+    --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/reset_test_intro.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_reset_test_intro PROPERTIES
+  PASS_REGULAR_EXPRESSION "Game reset at frame 0.*state test: PASS, frames 0-1199 after the reset "
+)
+add_test(NAME game_reset_test_race
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --reset-test 9000
+    --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/reset_test_race.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_reset_test_race PROPERTIES
+  PASS_REGULAR_EXPRESSION "Game reset at frame 0.*state test: PASS, frames 0-8999 after the reset "
+)
 set_tests_properties(game_state_test_race game_state_test_race_to_race game_state_test_load_in_shop
-  game_state_test_save_in_shop PROPERTIES
+  game_state_test_save_in_shop game_reset_test_intro game_reset_test_race PROPERTIES
   FAIL_REGULAR_EXPRESSION "state test: FAIL|FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

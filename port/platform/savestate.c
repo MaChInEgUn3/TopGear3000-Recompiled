@@ -125,8 +125,10 @@ typedef struct {
     size_t heap_cap;
 } snapshot;
 
-/* The slots (SAVESTATE_SLOTS, in memory: each about 3.3 MB once used). */
-static snapshot g_slots[SAVESTATE_SLOTS];
+/* The slots (SAVESTATE_SLOTS, in memory: each about 3.3 MB once used), and after them the hidden
+   snapshot of the first refresh that Reset goes back to (BOOT_SLOT). */
+#define BOOT_SLOT SAVESTATE_SLOTS
+static snapshot g_slots[SAVESTATE_SLOTS + 1];
 static snapshot* g_slot = &g_slots[0];  /* the one being saved or loaded */
 static int g_current;                   /* F5 / F9's slot (F6 / F7 or the menu change it) */
 static int g_loaded = -1;               /* the slot the last load came from */
@@ -256,10 +258,9 @@ __attribute__((noinline)) static void capture(void) {
     g_capture_failed = false;
 }
 
-__attribute__((noinline)) int savestate_save(int slot, const char* screen, unsigned long frame) {
-    if (!g_available || g_stack_top == NULL || slot < 0 || slot >= SAVESTATE_SLOTS) {
-        return -1;
-    }
+/* Saves into slot `slot` (BOOT_SLOT included); its frame and its callers' are on the copied
+   stack, so a load returns from here a second time, with 1. */
+__attribute__((noinline)) static int save_into(int slot, const char* screen, unsigned long frame, bool quiet) {
     g_slot = &g_slots[slot];
     if (__builtin_setjmp(g_ctx_new) == 0) {
         capture();
@@ -268,11 +269,20 @@ __attribute__((noinline)) int savestate_save(int slot, const char* screen, unsig
         }
         snprintf(g_slot->screen, sizeof g_slot->screen, "%s", screen != NULL ? screen : "");
         g_slot->frame = frame;
-        printf("save state: %zu bytes of globals, %zu of the state heap, %zu of the stack\n",
-               data_size() + bss_size(), g_slot->heap_top, g_slot->stack_n);
+        if (!quiet) {
+            printf("save state: %zu bytes of globals, %zu of the state heap, %zu of the stack\n",
+                   data_size() + bss_size(), g_slot->heap_top, g_slot->stack_n);
+        }
         return 0;
     }
     return 1;  /* a load jumped here */
+}
+
+__attribute__((noinline)) int savestate_save(int slot, const char* screen, unsigned long frame) {
+    if (!g_available || g_stack_top == NULL || slot < 0 || slot >= SAVESTATE_SLOTS) {
+        return -1;
+    }
+    return save_into(slot, screen, frame, false);
 }
 
 /* Runs below the saved stack (savestate_load made room): writes the stack, the globals and the
@@ -296,6 +306,45 @@ __attribute__((noinline)) void savestate_load(int slot) {
     g_loaded = slot;
     /* The saved stack is written back in place: first move this thread's stack pointer below
        its lowest saved address (16 KB below, room for restore_low and memcpy). */
+    volatile char here = 0;
+    ptrdiff_t need = (char*)&here - g_slot->stack_lo + 16384;
+    if (need < 64) {
+        need = 64;
+    }
+    volatile char* room = (volatile char*)__builtin_alloca((size_t)need);
+    room[0] = here;
+    restore_low();
+}
+
+/* ---- Reset: the first refresh's snapshot --------------------------------------------------- */
+
+static bool g_boot_tried;  /* savestate.c is not saved: a reset leaves this true */
+static bool g_test_reset;
+
+__attribute__((noinline)) int savestate_boot(unsigned long frame) {
+    if (g_boot_tried) {
+        return -3;
+    }
+    g_boot_tried = true;
+    if (!g_available || g_stack_top == NULL) {
+        return -1;
+    }
+    if (g_test_reset) {
+        g_test_save = frame;  /* the reset test compares from the first refresh on */
+    }
+    return save_into(BOOT_SLOT, "Start", frame, true);
+}
+
+bool savestate_can_reset(void) {
+    return g_available && g_slots[BOOT_SLOT].have;
+}
+
+__attribute__((noinline)) void savestate_reset(void) {
+    if (!savestate_can_reset()) {
+        return;
+    }
+    g_slot = &g_slots[BOOT_SLOT];
+    g_loaded = -1;
     volatile char here = 0;
     ptrdiff_t need = (char*)&here - g_slot->stack_lo + 16384;
     if (need < 64) {
@@ -331,6 +380,11 @@ void savestate_ask_load(int slot) {
     savestate_request(SAVESTATE_LOAD, slot);
 }
 
+void savestate_ask_reset(void) {
+    g_request = SAVESTATE_RESET;
+    g_request_slot = -1;
+}
+
 bool savestate_pending(void) {
     return g_request != SAVESTATE_NONE;
 }
@@ -340,7 +394,12 @@ static bool g_test_done;
 
 int savestate_take_request(unsigned long frame, int* slot) {
     *slot = g_current;
-    if (g_test_on) {
+    if (g_test_on && g_test_reset) {
+        if (!g_test_loaded && frame == g_test_load) {
+            g_test_loaded = true;
+            return SAVESTATE_RESET;
+        }
+    } else if (g_test_on) {
         if (!g_test_loaded && frame == g_test_save) {
             return SAVESTATE_SAVE;
         }
@@ -418,6 +477,20 @@ void savestate_set_test(unsigned long save_frame, unsigned long load_frame) {
     }
 }
 
+void savestate_set_reset_test(unsigned long load_frame) {
+    if (load_frame < 2u) {
+        port_fatal("--reset-test: the reset frame must come after the first refreshes");
+    }
+    g_test_on = true;
+    g_test_reset = true;
+    g_test_save = 0;  /* the first refresh's, once savestate_boot takes it */
+    g_test_load = load_frame;
+    g_test_first = (frame_hashes*)calloc(load_frame, sizeof *g_test_first);
+    if (g_test_first == NULL) {
+        port_fatal("--reset-test: out of memory");
+    }
+}
+
 static uint64_t fnv(uint64_t h, const void* p, size_t n) {
     const unsigned char* b = (const unsigned char*)p;
     for (size_t i = 0; i < n; ++i) {
@@ -439,14 +512,15 @@ void savestate_frame_end(void* sdl_window, unsigned long frame, const uint32_t* 
         if (g_test_loaded) {
             g_test_done = true;
             if (g_test_bad == 0u && g_test_compared == g_test_load - g_test_save) {
-                printf("state test: PASS, frames %lu-%lu after the load are the first run's (%lu pictures, game "
+                printf("state test: PASS, frames %lu-%lu after the %s are the first run's (%lu pictures, game "
                        "memory, sound)\n",
-                       g_test_save, g_test_load - 1u, g_test_compared);
+                       g_test_save, g_test_load - 1u, g_test_reset ? "reset" : "load", g_test_compared);
             } else if (g_test_compared == 0u) {
-                printf("state test: FAIL, no state was loaded\n");
+                printf("state test: FAIL, no state was loaded%s\n",
+                       g_test_reset ? " (no snapshot of the first refresh)" : "");
             } else {
-                printf("state test: FAIL, %lu of %lu frames differ after the load (first: frame %lu, %s)\n",
-                       g_test_bad, g_test_compared, g_test_first_bad, g_test_first_bad_what ? g_test_first_bad_what : "-");
+                printf("state test: FAIL, %lu of %lu frames differ after the %s (first: frame %lu, %s)\n",
+                       g_test_bad, g_test_compared, g_test_reset ? "reset" : "load", g_test_first_bad, g_test_first_bad_what ? g_test_first_bad_what : "-");
             }
             fflush(stdout);
         }

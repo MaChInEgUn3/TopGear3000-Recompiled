@@ -151,7 +151,7 @@ static void print_usage(const char* prog) {
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
-            "[--state-test SAVE_FRAME LOAD_FRAME] "
+            "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
@@ -295,6 +295,9 @@ int main(int argc, char* argv[]) {
             /* tests: save at one refresh, load at a later one, the replay checked (savestate.h) */
             const unsigned long save_frame = strtoul(argv[++i], NULL, 10);
             savestate_set_test(save_frame, strtoul(argv[++i], NULL, 10));
+        } else if (strcmp(argv[i], "--reset-test") == 0 && i + 1 < argc) {
+            /* tests: Game > Reset game at one refresh, the replay from the first refresh checked */
+            savestate_set_reset_test(strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
             /* what draws a player's window (gpu_present.h); tests and headless runs: software */
             const char* v = argv[++i];

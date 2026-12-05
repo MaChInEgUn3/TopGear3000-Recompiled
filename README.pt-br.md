@@ -373,6 +373,9 @@ campeonato, a loja e o ticker. Por enquanto:
   carregamentos não pode ser repetida);
 * carregado com o jogo pausado pelo menu, a imagem muda quando o jogo volta.
 * F5, F6, F7 e F9 são teclas do próprio port: o editor de controles não as aceita para um botão do jogo.
+* **Game > Reset game** recomeça o jogo da primeira tela, como o botão de reset do console (mais um
+  clique confirma). Suas configurações e os dez espaços ficam; o progresso que não está numa senha
+  se perde (docs/DECISIONS.md, "Reset").
 
 ### Bônus secretos
 

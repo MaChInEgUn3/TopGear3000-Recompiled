@@ -372,6 +372,9 @@ and the ticker included. For now:
   be replayed);
 * loaded while the game is paused from the menu, the picture changes when the game resumes.
 * F5, F6, F7 and F9 are the port's own keys: the controls editor refuses them for a game button.
+* **Game > Reset game** starts the game over from its first screen, like the console's reset
+  button (one more click confirms). Your settings and the ten slots stay; progress not kept in a
+  password goes (docs/DECISIONS.md, "Reset").
 
 ### Secret bonuses
 

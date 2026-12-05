@@ -3848,6 +3848,34 @@ title. Phase 1.5, still in memory and for the session only:
   a menu click (the menu's capture, `--menu-capture` with a temporary build that saved at three
   frames, shows the section and the notice), AArch64 and x86 builds.
 
+## Reset (2026-12-05)
+
+The owner asked for a way to start the game over from the menu (a console's reset button), without
+quitting. **Game > Reset game > Yes, start over** (a sub-menu, so one stray click cannot reset).
+
+- **How:** at the first refresh's save point (frame.c, `state_point`) savestate.c takes one more
+  snapshot, quietly, into a hidden slot after the ten (`BOOT_SLOT`); Reset loads it like a slot,
+  through the same request path (`SAVESTATE_RESET`, taken at the next save point, also while
+  paused). It is the port's own program state at its first refresh, copied by the save states'
+  code: nothing is emulated, and nothing new is copied (the same sections, heap and stack as a
+  save state).
+- **Not a slot:** no entry in the slot lists, no F6 / F7 step, no "slot N" notice; the notice says
+  "Game reset" and `savestate_loaded_slot()` reads -1 after it. About 3.7 MB, once per session.
+- **What stays:** what a load leaves (the settings, the controls, the ten slots, the menu,
+  `PORT_UNSAVED`). **What goes:** the game's progress since the start (passwords keep it, as on
+  the console), credits added with the cheat, a password being typed in (cancelled), the track
+  records' run in progress (no record across a reset, as across a load). The session's refresh
+  count goes back with the state, as with a load.
+- **Without save states in the build** (`TG3000_SAVE_STATES=OFF`, or the linker check failing)
+  the item is greyed out with a tip saying why. No relaunch of the program as a fallback: the
+  option is on by default on both systems.
+- **Tests:** `--reset-test FRAME` asks for the reset at refresh FRAME, then every refresh from the
+  first to FRAME-1 must run again exactly as the first time (picture, game memory, sound), the
+  check --state-test makes. `game_reset_test_intro` (no input, reset at 1200) and
+  `game_reset_test_race` (shop_lvl5.txt, reset at 9000 in the second race; the movie replays from
+  its start). By hand, a reset in the first race at 8x with `--gpu-road-check 8` also replayed
+  exactly, the road shader checked against the CPU after the reset too.
+
 ## Bonus B, a mod (2026-12-04)
 
 **A MOD, not in the original game, off by default.** The prize table's bonus B (bit 1 of each

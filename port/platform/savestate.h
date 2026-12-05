@@ -65,7 +65,22 @@ void savestate_ask_load(int slot);    /* -1: the current slot; an empty slot say
 
 /* The save point's requests: F5 / F9 (frame.c's event loop), the menu, or --state-test's frames.
    `slot` -1: the current slot. */
-enum { SAVESTATE_NONE = 0, SAVESTATE_SAVE = 1, SAVESTATE_LOAD = 2 };
+enum { SAVESTATE_NONE = 0, SAVESTATE_SAVE = 1, SAVESTATE_LOAD = 2, SAVESTATE_RESET = 3 };
+
+/* Reset (the menu's Game > Reset game; docs/DECISIONS.md, "Reset"): back to the port's own state
+   at its first refresh, a hidden snapshot taken there. Not one of the slots: no menu entry, no
+   F6 / F7 step, no "slot N" notice, and savestate_loaded_slot() reads -1 after it. */
+/* At every save point at the top of a refresh: the first call takes the snapshot (quietly);
+   later calls return -3 at once. Returns 1 when a reset resumed here (the second return), 0 after
+   taking it, -1 / -2 as savestate_save (no reset in this session then). */
+int savestate_boot(unsigned long frame);
+bool savestate_can_reset(void);
+void savestate_ask_reset(void);
+/* Back to the first refresh; returns only if there is no snapshot of it. */
+void savestate_reset(void);
+/* Test only (--reset-test LOAD): a reset at the top of refresh LOAD, then the refreshes from the
+   first one to LOAD-1 must run again exactly as the first time (as --state-test checks them). */
+void savestate_set_reset_test(unsigned long load_frame);
 void savestate_request(int what, int slot);
 bool savestate_pending(void);
 int savestate_take_request(unsigned long frame, int* slot);

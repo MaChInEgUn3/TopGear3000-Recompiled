@@ -40,7 +40,8 @@
   `overlay_frame` just before the present, and holds the loop while it is paused; see
   `docs/DECISIONS.md`, "The in-game menu (F10)"),
   `savestate.c` + `savestate.h` (in-session save states, ten slots: F5 saves, F9 loads, F6/F7
-  choose the slot, the menu's Save states section; a notice on the picture, `overlay_toast`; the game-state modules' globals,
+  choose the slot, the menu's Save states section; Game > Reset game loads a hidden snapshot of the
+  first refresh, `savestate_boot` / `savestate_reset`; a notice on the picture, `overlay_toast`; the game-state modules' globals,
   which `savestate_pe.ld` / `savestate_elf.ld` gather in two sections of their own, plus the state
   heap, an arena for the blocks those modules free and allocate while playing, plus the main
   thread's stack from `port_run` down to the save point, the top of `refresh` in frame.c;

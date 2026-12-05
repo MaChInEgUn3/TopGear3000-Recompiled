@@ -1002,6 +1002,20 @@ void menu_game() {
         }
     }
     drop_separator();
+    /* Reset (savestate.h): back to the first refresh's snapshot; one more click to confirm */
+    const bool can_reset = savestate_can_reset();
+    if (drop_sub_begin("Reset game", nullptr,
+                       can_reset ? "Start the game over from its first screen, as the console's reset button does. "
+                                   "Progress not kept in a password is lost; credits added with the cheat go too. "
+                                   "Your settings and save state slots stay."
+                                 : "Reset needs save states, which are not in this build.")) {
+        if (drop_item("Yes, start over", nullptr, MARK_NONE, false, can_reset)) {
+            g.want_state = SAVESTATE_RESET;
+            g.want_pause = 0;
+        }
+        drop_sub_end();
+    }
+    drop_separator();
     if (drop_item("Quit", "Esc", MARK_NONE, false, true, "Esc quits when no menu is open and the game is not paused.")) {
         SDL_Event quit{};
         quit.type = SDL_EVENT_QUIT;
@@ -3248,6 +3262,9 @@ extern "C" void overlay_sync(void) {
     if (g.want_state != SAVESTATE_NONE) {
         if (g.want_state == SAVESTATE_SAVE) {  /* taken at the next save point, as F5 / F9 */
             savestate_ask_save(g.want_state_slot);
+        } else if (g.want_state == SAVESTATE_RESET) {
+            savestate_ask_reset();
+            note("reset");
         } else {
             savestate_ask_load(g.want_state_slot);
         }
