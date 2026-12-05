@@ -63,6 +63,8 @@ void port_set_split_smooth(bool on);
 /* Test only (--hd-check K): every one-player race, title, intro (Mode 7 phases) and ticker picture
    drawn again at K, checked against itself. */
 void port_set_hd_check(int k);
+/* Tests: --gpu-road-check K, the GPU road against the CPU road at K (frame.c). */
+void port_set_gpu_road_check(int k);
 /* EXPERIMENTAL, off by default (--race-60, [game] race_60): the race one refresh a step, about 60
    pictures a second; the one-player race's HUD drawn after the frame-taking NMI; the split race
    paced as --split-smooth (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"). */

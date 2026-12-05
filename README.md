@@ -216,8 +216,10 @@ controller2=auto
   `crt_curvature` (`true` or `false`) bends the CRT filter's glass like a tube (GPU renderer).
   `renderer` (the same as `--renderer`, at the next start) is what draws the window: `auto` (the
   default: SDL's GPU renderer, Vulkan or Direct3D 12, with the picture filters as shaders on the
-  graphics card; if it cannot start, the classic one), `gpu` (the same) or `classic` (SDL's default
-  renderer, the filters drawn as before). The game's picture is the same either way.
+  graphics card, and, at an internal resolution of 2 or more, the one-player race's road drawn by a
+  shader on the graphics card too, which takes most of that work off the processor; if it cannot
+  start, the classic one), `gpu` (the same) or `classic` (SDL's default renderer, the filters and
+  the larger road drawn as before). The game's picture is the same either way.
   `internal_scale` (1 to 8, the same as `--internal-scale`) draws every race's road (one player, the
   split screen, VS) and the Mode 7 pictures (the title and its launch, the intro's zoom, the ticker
   and its zoom-in) at that many times the lines and columns, up to the window's own scale: curves,

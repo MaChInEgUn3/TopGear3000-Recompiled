@@ -17,6 +17,12 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
   fullscreen, controls for keyboard and controllers, and more.
 - Internal resolution up to 8x: the race's road and the Mode 7 screens drawn at more lines.
 - Picture filters: sharp, smooth, scanlines, CRT.
+- The GPU renderer (Vulkan or Direct3D 12, the default where it starts): the picture filters, and
+  the one-player race's road at the internal resolution, drawn by our own shaders on the graphics
+  card. With the road on the graphics card, the processor's time a picture at 8x fell from about
+  14-22 ms to about 2-4 ms (as at 1x), measured on one fast graphics card; the split and VS races,
+  the classic renderer and the Japanese and European cartridges still draw the larger road on the
+  processor.
 - A smoother split race, and an experimental 60-pictures-a-second race mode.
 - The secret bonuses shown in a race, with their rules; the game's own secret codes listed.
 - Cheats: the game's own track select and never failing to qualify, and money.
