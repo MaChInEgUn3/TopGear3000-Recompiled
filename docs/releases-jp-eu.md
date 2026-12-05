@@ -132,6 +132,8 @@ Each is written to stderr once (`release Japan: ...`).
   on (memory-safe: the buffers are fixed). A screen's own checks skip that screen (above). The
   shop is not drawn natively if its measured picture
   slices do not fit the release's list blocks.
+- **The shop unlock cheat** (`port/platform/cheats.c`): off on JP (noted); on EU only while the
+  shop's start counts and tables are the USA's bytes where the map puts them. Not tried on either.
 - **The Codes tab** (the game's code table `$8A:CDAB`, `port/platform/game_codes.c`): listed only
   when the whole table (176 bytes on the USA ROM) is the USA's bytes in the release: EU yes; JP no
   (the JP map has the table's place as an anchor: moved, its bytes changed), so the tab is empty

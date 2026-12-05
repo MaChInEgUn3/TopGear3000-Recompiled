@@ -1320,9 +1320,9 @@ void menu_extras() {
     drop_separator();
     /* the game's own switches and money (cheats.h): this session only */
     if (drop_sub_begin("Cheats", nullptr,
-                       "The game's own switches (the ones its secret codes set) and money. They last for this "
-                       "session only. A debug report notes them; a replay of a session that used them will not "
-                       "match.")) {
+                       "The game's own switches (the ones its secret codes set) and money, for this session "
+                       "only; the shop unlock is kept in tg3000.ini. A debug report notes them; a replay of a "
+                       "session that used them will not match.")) {
         if (drop_item("Track select", "this session", MARK_CHECK, g.cheat_track_select, true,
                       "In a race, Select opens the game's own track select (its INFODATA code).")) {
             g.cheat_track_select = !g.cheat_track_select;

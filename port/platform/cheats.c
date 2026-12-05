@@ -10,6 +10,7 @@
 #include "savestate.h"
 #include "settings.h"
 #include "tg3000.h"
+#include "rom_release.h"
 
 void cheats_apply(bool track_select, bool never_fail) {
     uint16_t want = 0;
@@ -142,10 +143,27 @@ static void shop_trace_line(const char* what, unsigned long frame, const uint8_t
     fflush(stdout);
 }
 
+/* The USA's and Europe's cartridges only: shop_totals reads the start counts ($83:85B1), the
+   three results tables and the list table ($85:D501-$85:D620) at their USA addresses, as the
+   decomp does; on Europe they must be the USA's bytes where the map puts them. The Japanese shop
+   is not checked. */
+static bool shop_release_ok(void) {
+    if (rom_release_current() == TG3000_JAPAN) {
+        rom_release_note_off("the shop unlock cheat (the Japanese shop is not checked)");
+        return false;
+    }
+    return rom_release_same_or_off(0x8385B1u, 16u, "the shop unlock cheat (the shop's start counts)")
+           && rom_release_same_or_off(0x85D501u, 0x120u, "the shop unlock cheat (the shop's results tables)");
+}
+
 void cheats_shop_split(unsigned long frame) {
     g_shop_raised = false;
-    if (rd16(0x1D9A) != SHOP_SPLIT_RET) {
+    /* a code address read back: compared as the USA's (code_us, decomp src/tg3000.h) */
+    if (code_us(0x80, rd16(0x1D9A)) != SHOP_SPLIT_RET) {
         return;  /* the championship's or the ticker's split */
+    }
+    if (settings_current()->cheat_shop_unlock && !shop_release_ok()) {
+        return;
     }
     if (!settings_current()->cheat_shop_unlock) {
         if (g_shop_trace) {

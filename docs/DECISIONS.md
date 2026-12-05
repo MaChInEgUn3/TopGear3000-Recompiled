@@ -3500,6 +3500,12 @@ point with nothing on its stack, which the decomp does not have yet. Not done; n
 **The request:** the shop offering every part and upgrade from the start, the ones it only adds
 as the championship goes on; bought at their normal prices, the player's progress unchanged.
 
+**Cartridges (added at the merge):** the shop's split is found by comparing `$1D9A` through
+`code_us(0x80, ...)`, as the port's other code-address compares. The totals read the start counts
+`$83:85B1` and `$85:D501-$85:D620` at their USA addresses, as the decomp does, so the cheat stays
+off on the Japanese cartridge (its shop is not checked) and on Europe needs those bytes to be the
+USA's where the map puts them (`rom_release_same_or_off`; noted once on stderr otherwise).
+
 **How the shop decides (decomp, `src/shop.c`, `src/menus.c`, `src/boot.c`):**
 - **One count byte per list, `$036E + list`** (list 0 Paintshop, 1-5 Engine, Tires, Gearbox,
   Armor, Boost, 6-10 Jump, Attractor, Warp, Infra-red, 'P'). `shop_list_label` ($80:B2F2) shows a
