@@ -4604,6 +4604,9 @@ decomp's C reads, nothing below that.
   `# pad4: present` plug those players in for a replay (absent by default, unlike pad 2, which the
   bench always has). `--debug-report` writes `# pad2:`, `# pad3:`, `# pad4:` headers and `3:`/`4:`
   lines. `--pads-trace` (tests) prints the five held words and `$03DC` whenever they change.
+  **Checked once by hand:** `vs_four_players.txt` run with `--debug-report`, its `inputs.txt`
+  (`# pad3: present`, `# pad4: present`, the `2:`/`3:`/`4:` lines) replayed: the same pad words,
+  `$03DC` = `$00F2` and the same picture hash at frame 1990.
 - **Tests:** `tests/movies/vs_four_players.txt` / `vs_three_players.txt` (inputs only, in git):
   title, VS MODE, the counts list (1-4 PLAYERS lit), 4 (or 3) PLAYERS: `$03DC` = `$00F2` (`$0072`);
   every player confirms its name and car on its own pad (the held words show each one's X);
