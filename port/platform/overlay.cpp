@@ -929,11 +929,16 @@ bool drop_sub_begin(const char* label, const char* hint = nullptr, const char* t
         g_sub_cap[g_force_depth + 1] = room > least ? room : least;
         if (room < least) {
             ImGuiContext& gc = *ImGui::GetCurrentContext();
+            /* its width as last drawn, else as it was last shown (drop_size_before shows it at
+               once at that size), else the most it can be */
             float child_w = least + pads;
             const int level = gc.BeginPopupStack.Size;
+            const DropSize* known = drop_size_find(win->GetID(label), false);
             if (gc.OpenPopupStack.Size > level && gc.OpenPopupStack[level].PopupId == win->GetID(label)
                 && gc.OpenPopupStack[level].Window != nullptr && gc.OpenPopupStack[level].Window->Size.x > 0.0f) {
-                child_w = gc.OpenPopupStack[level].Window->Size.x;  /* its width as last drawn */
+                child_w = gc.OpenPopupStack[level].Window->Size.x;
+            } else if (known != nullptr && known->u == g_u && known->size.x > 0.0f) {
+                child_w = known->size.x;
             }
             if (child_w > (right > left ? right : left) + overlap) {  /* it fits neither side */
                 over = child_w - right + 1.0f;
@@ -1247,6 +1252,9 @@ void menu_game() {
                                    "Progress not kept in a password is lost; credits added with the cheat go too. "
                                    "Your settings and save state slots stay."
                                  : "Reset needs save states, which are not in this build.")) {
+        /* the question first: where the sub-menu has to open over its dropdown (a 1x window), its
+           first row can come up under the mouse, and a click meant for "Reset game" reset at once */
+        drop_note("Start the game over?");
         if (drop_item("Yes, start over", nullptr, MARK_NONE, false, can_reset)) {
             g.want_state = SAVESTATE_RESET;
             g.want_pause = 0;
@@ -1654,6 +1662,9 @@ bool g_bar_heading = false;
 /* this frame: the label left of the open menu that the mouse moved onto; it opens at the frame's
    end (draw_bar), after the open dropdown has been drawn */
 int g_bar_switch_to = -1;
+/* the label under the mouse this frame and the last (-1: none) */
+int g_bar_hover_now = -1;
+int g_bar_hover_before = -1;
 
 void bar_menu(int i, float* x) {
     const BarMenu& m = k_bar_menus[i];
@@ -1697,16 +1708,25 @@ void bar_menu(int i, float* x) {
        showed for that refresh (a flicker going left along the bar). That label opens instead at
        the end of the bar, once the open dropdown is drawn. */
     const bool was_open = ImGui::IsPopupOpen(id);  /* never disabled while open: that would close it */
-    bool defer = false;
-    if (!was_open && g_bar_open_before > i && !g_nav_kb && !g_bar_heading && ImGui::IsMousePosValid()
-        && ImGui::GetCurrentContext()->HoveredWindow == ImGui::GetCurrentWindow()) {
+    bool under = false;
+    if (ImGui::IsMousePosValid() && ImGui::GetCurrentContext()->HoveredWindow == ImGui::GetCurrentWindow()) {
         const ImVec2 mp = ImGui::GetIO().MousePos;
-        defer = mp.x >= x0 && mp.x < x1 && mp.y >= wp.y && mp.y < wp.y + bar_h;
+        under = mp.x >= x0 && mp.x < x1 && mp.y >= wp.y && mp.y < wp.y + bar_h;
     }
-    if (defer) {
+    if (under) {
+        g_bar_hover_now = i;
+    }
+    /* With a dropdown open, a label takes over only once the mouse has been on it two refreshes
+       running: a mouse passing over it on its way elsewhere (along the bar back to the open
+       label) flashed that label's dropdown for a refresh. With none open nothing changes: a click
+       opens at once. */
+    const bool may_take = g_bar_open_before < 0 || was_open || g_nav_kb || (!g_bar_heading && g_bar_hover_before == i);
+    bool defer = false;
+    if (!was_open && may_take && g_bar_open_before > i && !g_nav_kb && under) {
+        defer = true;
         g_bar_switch_to = i;
     }
-    const bool open = ImGui::BeginMenu(id, was_open || (!defer && (!g_bar_heading || g_bar_open_before == i)));
+    const bool open = ImGui::BeginMenu(id, was_open || (may_take && !defer));
     if (open) {
         drop_size_after(menu_id);
     }
@@ -1787,9 +1807,11 @@ void draw_bar() {
     g_bar_popup = nullptr;
     g_nav_on_sub = false;
     g_bar_switch_to = -1;
+    g_bar_hover_now = -1;
     for (int i = 0; i < k_bar_menu_count; ++i) {
         bar_menu(i, &x);
     }
+    g_bar_hover_before = g_bar_hover_now;
     if (g_bar_switch_to >= 0 && g_bar_open >= 0) {
         char id[32];
         snprintf(id, sizeof id, "%s##bar", k_bar_menus[g_bar_switch_to].label);
@@ -1855,6 +1877,7 @@ void draw_bar() {
             g.want_pause = 0;
         }
         const bool hover = row_hot_now();
+        trace_row("Resume", "bar", ImVec2(rx, wp.y), ImVec2(wp.x + bar_w, wp.y + bar_h - 1.0f), hover);
         dl->AddRectFilled(ImVec2(rx, wp.y), ImVec2(wp.x + bar_w, wp.y + bar_h - 1.0f),
                           col(hover ? rgb(96, 154, 250) : k_accent));
         dl->AddText(ImVec2(rx + s, ty), col(k_white), "Resume");
@@ -2373,8 +2396,11 @@ bool ctl_tab(const char* label, bool on, bool enabled, float h) {
     char id[48];
     snprintf(id, sizeof id, "##tab_%s", label);
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = flat_selectable(id, ImVec2(w, h));
+    /* the box drawn is the box hovered (ImGui pads it with half the spacing each side, and the
+       padded boxes of neighbours overlapped: both lit with the mouse between them) */
+    const bool pressed = flat_selectable(id, ImVec2(w, h), (ImGuiSelectableFlags)ImGuiSelectableFlags_NoPadWithHalfSpacing);
     const bool hover = row_hot_now();
+    trace_row(label, "dlg", a, ImVec2(a.x + w, a.y + h), hover && enabled);
     ImGui::EndDisabled();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (on) {
@@ -2393,8 +2419,11 @@ bool ctl_segment(const char* label, bool on, float w, float h) {
     const ImVec2 a = ImGui::GetCursorScreenPos();
     char id[48];
     snprintf(id, sizeof id, "##seg_%s", label);
-    const bool pressed = flat_selectable(id, ImVec2(w, h));
+    /* the box drawn is the box hovered (ImGui pads it with half the spacing each side, and the
+       padded boxes of neighbours overlapped: both lit with the mouse between them) */
+    const bool pressed = flat_selectable(id, ImVec2(w, h), (ImGuiSelectableFlags)ImGuiSelectableFlags_NoPadWithHalfSpacing);
     const bool hover = row_hot_now();
+    trace_row(label, "dlg", a, ImVec2(a.x + w, a.y + h), hover);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(on ? k_accent : (hover ? k_ce_hot : k_ce_raised)));
     const float tw = ImGui::CalcTextSize(label).x;
@@ -2654,7 +2683,8 @@ void ctl_cell(int row, int slot, float w, float h) {
     char id[24];
     snprintf(id, sizeof id, "##c%d_%d", row, slot);
     const ImVec2 a = ImGui::GetCursorScreenPos();
-    const bool pressed = flat_selectable(id, ImVec2(w, h), ImGuiSelectableFlags_AllowDoubleClick);
+    const bool pressed =
+        flat_selectable(id, ImVec2(w, h), ImGuiSelectableFlags_AllowDoubleClick | (ImGuiSelectableFlags)ImGuiSelectableFlags_NoPadWithHalfSpacing);
     const bool hover = !g_nav_kb && ImGui::IsItemHovered();
     /* the keyboard's or the controller's cursor selects the cell it moves to; the mouse selects
        only by a click (ImGui also moves its cursor to the cell under the mouse: following that,
@@ -2667,11 +2697,20 @@ void ctl_cell(int row, int slot, float w, float h) {
     if (pressed && g.capture == CAPTURE_NONE) {
         ctl.row = row;
         ctl.slot = slot;
-        if (!ImGui::IsItemClicked() || ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-            ctl_listen(row, slot);  /* Enter / A, or a double click */
+        /* Enter / A, or a double click, rebind; a single click only selects. (A click's press
+           comes on its release, a refresh or more after the button went down, when the click is
+           no longer "clicked": a single click was taken as Enter and started listening.) */
+        const bool mouse = ImGui::IsMouseReleased(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        if (!mouse || ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            ctl_listen(row, slot);
         }
     }
     const bool selected = ctl.row == row && ctl.slot == slot;
+    {
+        char tl[16];
+        snprintf(tl, sizeof tl, "c%d_%d", row, slot);
+        trace_row(tl, selected ? "dlg_selected" : "dlg", a, ImVec2(a.x + w, a.y + h), hover);
+    }
     if (selected && g.capture == CAPTURE_NONE && ctl.modal == CTL_NONE
         && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
         ctl_clear();
@@ -3695,17 +3734,7 @@ extern "C" bool overlay_game_rect(SDL_FRect* dst) {
     if (!SDL_GetRenderOutputSize(g.renderer, &w, &h) || w <= 0 || h <= 0) {
         return false;
     }
-    /* the bar's height as overlay_frame draws it: chosen from the window's size in its own units,
-       then in the renderer's pixels (the same unless the window has more pixels than units, a
-       high-density display) */
-    int ww = 0;
-    int wh = 0;
-    SDL_GetWindowSize(g.window, &ww, &wh);
-    if (ww <= 0 || wh <= 0) {
-        ww = w;
-        wh = h;
-    }
-    const int top = g.bar ? (int)roundf(bar_height_for(scale_for(ww, wh)) * ((float)h / (float)wh)) : 0;
+    const int top = g.bar ? (int)bar_height_for(scale_for(w, h)) : 0;
     const int area_h = h - top > 1 ? h - top : 1;
     const int k = scale_for(w, area_h);
     dst->w = (float)(256 * k);
@@ -3837,6 +3866,17 @@ const CaptureStep k_capture_steps[] = {
     {-2, {}, 0, 0, -1, "mouse_bar_diag", nullptr, false,
      "glide:6>bar:Video@0.5,0.5;click;wait:3;film:on;glide:8>row:Fullscreen@0.95,0.5;wait:3;glide:6>bar:Video@0.5,0.5;wait:2;"
      "glide:10>row:Window scale@0.95,0.5;wait:3;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_editor", nullptr, false,
+     "glide:6>bar:Controls;click;wait:3;glide:6>row:Keyboard and controllers...;wait:2;click;wait:6;film:on;"
+     "glide:10>row:c1_0;wait:3;click;wait:3;glide:12>row:c5_1;wait:3;glide:8>row:c3_0;wait:3;shot:hover_c3;"
+     "glide:8>row:Keyboard;wait:3;glide:8>row:Controller;wait:3;key:K;wait:3;shot:after_delete;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_paused", nullptr, false,
+     "glide:6>bar:Game;click;wait:3;glide:6>row:Pause game;wait:3;click;wait:6;film:on;glide:12>row:Quit;wait:3;"
+     "glide:12>row:Save state;wait:3;film:off;shot:paused_rows;glide:8>xy:0.5,0.7;wait:3;click;wait:3;glide:10>bar:Resume;"
+     "wait:3;shot:resume_hover;click;wait:4"},
+    {-2, {}, 0, 0, -1, "mouse_reset_right", nullptr, false,
+     "glide:6>bar:Game;click;wait:3;glide:8>row:Reset game@0.85,0.5;wait:10;shot:on_row;glide:6>row:Window scale@0.9,0.5;"
+     "wait:2;glide:6>bar:Video;wait:4;glide:8>row:Window scale@0.85,0.5;wait:10;shot:scale"},
     {-2, {}, 0, 0, -1, "mouse_sub_switch", nullptr, false,
      "glide:6>bar:Game;click;wait:3;glide:6>row:Current slot;wait:6;film:on;glide:6>row:Save to slot;wait:4;"
      "glide:6>row:Load from slot;wait:4;film:off"},
@@ -3855,7 +3895,7 @@ const int k_capture_step_count = (int)(sizeof k_capture_steps / sizeof k_capture
      glide:N>TARGET                   move there in N refreshes, in a straight line (TARGET as above)
      click / down / up                the left button
      leave / enter                    the mouse leaves / enters the window (with the next command)
-     key:K                            a key, down then up (D U L R E=Enter X=Esc F=F1 T=F10)
+     key:K                            a key, down then up (D U L R E=Enter X=Esc F=F1 T=F10 K=Delete)
      wait:N                           N refreshes
      shot:NAME                        save the picture now
      film:on / film:off               save every refresh's picture */
@@ -4018,7 +4058,8 @@ bool mouse_script_tick() {
         } else if (strncmp(c, "key:", 4) == 0) {
             const char k = c[4];
             g_key_up_next = k == 'D' ? SDLK_DOWN : k == 'U' ? SDLK_UP : k == 'L' ? SDLK_LEFT : k == 'R' ? SDLK_RIGHT
-                            : k == 'E' ? SDLK_RETURN : k == 'F' ? SDLK_F1 : k == 'T' ? SDLK_F10 : SDLK_ESCAPE;
+                            : k == 'E' ? SDLK_RETURN : k == 'F' ? SDLK_F1 : k == 'T' ? SDLK_F10 : k == 'K' ? SDLK_DELETE
+                                                                                                         : SDLK_ESCAPE;
             mouse_push_key(g_key_up_next, true);
             g_mouse_up_next = 2;
             return true;
@@ -4390,6 +4431,11 @@ extern "C" void overlay_frame(void) {
         capture_save("bar_paused");  /* the captures' last picture; then the game goes on */
         g.want_pause = 0;
         g_capture_dir = nullptr;
+        g_trace_on = false;
+        if (g_trace_file != nullptr) {
+            fclose(g_trace_file);
+            g_trace_file = nullptr;
+        }
         fflush(stdout);
     }
 }

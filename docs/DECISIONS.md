@@ -4647,3 +4647,92 @@ decomp's C reads, nothing below that.
   two players choosing identical controllers (one shared GUID) are untested. The race with four
   human players was not compared with the original (the bench has no multitap); its pictures are
   the port's own run.
+
+## Menu review before the release (2026-12-05)
+
+The owner approved the first release on one condition: a patient review of the menu at many
+window sizes, because "it gets a bit glitchy when the mouse passes over the options, sometimes".
+Done with `--menu-capture`'s new mouse scripts (below), at 256x250 (1x), 400x374, 512x474,
+600x900, 768x704, 1024x936, 1280x720, 1700x500, 1920x1080, 2560x1440 and 3840x2160, each refresh
+traced and the frames looked at as pictures; then the same scripts on a build of the menu before
+this review (only the harness added), for comparison. The look is unchanged. **Found and fixed
+(`port/platform/overlay.cpp`):**
+- **Two rows lit, or a row the mouse never touched.** A row was lit when under the mouse *or*
+  when it held ImGui's keyboard cursor (NavId), whether that cursor was shown or not. ImGui puts
+  its cursor on a dropdown's first row when the dropdown opens and moves it only for some rows
+  (not for sub-menu rows, not for disabled ones), so: the first row lit as soon as a dropdown
+  opened with a click (Pause game, Secret bonuses with its explanation, About), the last row
+  passed stayed lit while the mouse was on a separator, a note, a disabled row or a sub-menu row,
+  a sub-menu's first row lit while the mouse was still in its dropdown, and moving down lit the
+  old and the new row for a refresh. Now one rule (`row_hot_now`), decided once at the refresh's
+  start: while ImGui shows its cursor (a key or the d-pad moved it), the cursor's row as the
+  refresh began; otherwise only the row under the mouse. The mouse moving or clicking hides the
+  cursor. F1 / Guide also tell ImGui to ignore a resting mouse until it moves (its stale position,
+  now also refreshed when the menu starts drawing after being hidden, could open a sub-menu).
+  A sub-menu's row stays lit while its sub-menu is open, in grey while the mouse is on another
+  row of the same dropdown on its way there (ImGui keeps the sub-menu open meanwhile).
+  In the controls editor the same rule for the tabs, the player switch and the cells, and the
+  bar's Resume.
+- **The explanations beside the rows** flashed on and off as the mouse crossed the rows (every
+  row with one showed it at once), took their size a refresh late (ImGui tooltip windows measure
+  themselves first; their wrap width was also not the one measured, so the box could run past the
+  window's bottom), merged into one box when two rows asked in a refresh, and showed over an open
+  sub-menu (a sibling row's box covered the sub-menu the mouse was going to). Now drawn by us,
+  once a refresh, measured and wrapped the same way (`draw_tip`): beside the dropdown, else under
+  or over the row (never on it); with the mouse after it rests on the row 0.4 s (0.15 s right after
+  another explanation); at once for the keyboard's or the controller's cursor; never while a
+  sub-menu of that dropdown is open. **This replaces** "a row's longer explanation shows beside the
+  dropdown while the row is under the mouse or the cursor" ("Every option in the bar's dropdowns").
+- **Sub-menus over their dropdown.** With no room on either side ImGui opens a sub-menu over its
+  dropdown from the row's left: at 2x and 3x, Race > Speed units and Race pacing covered the rows
+  under them (the mouse going down was caught in the sub-menu) and Extras > Secret bonuses covered
+  all of Extras (161-266 pixels over, measured). A sub-menu's rows are now no wider than the
+  larger side's room (cut with "..." as before), so it opens beside; only in a window too narrow for
+  even 160 units (1x, up to about 400 wide) does it open over the dropdown, on its right part (the
+  hints), so the labels stay in sight and under the mouse (ImGui's sub-menu overlap, its style's
+  inner spacing, set for that one call). Reset game's sub-menu now asks "Start the game over?"
+  above "Yes, start over", so a sub-menu opened under the mouse there cannot take a click meant for
+  "Reset game".
+- **A blank refresh when menus switch.** ImGui hides a menu the refresh it opens (to measure it),
+  and going left along the bar it closed the open dropdown before drawing it: one or two refreshes
+  with no dropdown (a flicker along the bar and between sub-menus), and the new menu could not be
+  hovered until the refresh after. A menu shown before now opens at its last size, visible at once
+  (`drop_size_before` / `_after`; ImGui fits it again from the next refresh), and a label left of
+  the open one opens after the open dropdown has been drawn.
+- **The bar's labels.** ImGui's hit box for a label was the text's height plus spacing (4-6 pixels
+  dead at the top and bottom of the bar: the very top of a fullscreen window did nothing) and 12
+  units each side even where a narrow window draws the boxes smaller (1x: the neighbour's label
+  lit). The box is now the one drawn, the bar's whole height. A dropdown is wider than its label,
+  so a mouse going from the label to a row on the right crossed the next labels and switched to
+  them: while the mouse moves down toward the open dropdown the other labels are passed over, and
+  with a dropdown open a label takes over only after two refreshes under the mouse (no flash of the
+  dropdown of a label merely crossed). With none open a click opens at once, as before.
+- **Mouse events.** The mouse entering the window was not given to ImGui while only the bar is
+  shown; the backend then dropped a mouse that left over the bar's top edge and came back in the
+  same refresh (no label lit, a click lost until it moved). SDL drops the click that brings the
+  window to the front (`SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH`, now on): a click on the bar of a window
+  in the back did nothing the first time.
+- **The first row and the second overlapped by half a pixel** with an odd font size (13: 1x and
+  2x; 33: 8x and up): the dropdown's top padding was half a pixel off the rows' whole pixels, and
+  on that line both rows lit. The padding is now whole pixels.
+- **The controls editor:** a single click on a cell started listening for a key (ImGui reports the
+  click on its release, when it is no longer "clicked", so it was taken as Enter); it now only
+  selects, and a double click or Enter / A rebinds, as README says. The selection followed the
+  mouse over the table (ImGui moves its cursor to the cell under the mouse); now only a click, a
+  key or the d-pad selects. Delete clears the selected cell (not while a confirm box is up). Two
+  neighbouring cells (and tabs, player buttons) lit with the mouse in the gap between them (ImGui
+  pads each hit box by half the item spacing); their hit boxes are now the boxes drawn.
+- **Looked at and fine:** the menu is drawn once every refresh (60 a second, the pause's loop
+  included), after that refresh's events; the picture's redraw does not touch it; the window has
+  no high pixel density (no `SDL_WINDOW_HIGH_PIXEL_DENSITY`), so window units are pixels; IDs of
+  rows whose text changes are fixed (`##` ids or constant labels); dropdowns taller than the
+  window scroll (1700x500).
+- **Developers:** `--menu-capture`'s `mouse_*` steps move and click the mouse through SDL's own
+  event queue, a refresh at a time (`mouse_script_tick`; commands in overlay.cpp, targets by the
+  row's or label's name, so a script runs at every size), and write `DIR/trace.txt`: per refresh the
+  mouse, the rows lit, every row's box, the explanation's box and the open menus.
+  `TG3000_MENU_CAPTURE_ONLY=PREFIX` runs only the steps named so; the scripts go on while paused
+  (frame.c's pause loop ticks them). Pictures and traces stay in a scratch folder, never in git.
+- **Not checked:** a real mouse and its feel (only scripted moves, one position a refresh); a real
+  high-density display; macOS; a touch screen or pen; the menu in a real fullscreen window (only
+  windows of fullscreen sizes); a controller (scripted keys only).

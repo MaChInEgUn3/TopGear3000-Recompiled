@@ -803,6 +803,7 @@ static void hold_while_paused(void) {
             draw_game_texture();
         }
         overlay_frame();
+        overlay_capture_tick(g_frame_count);  /* developers' --menu-capture only: its scripts go on while paused */
         SDL_RenderPresent(g_renderer);
         SDL_Delay(16);
     }

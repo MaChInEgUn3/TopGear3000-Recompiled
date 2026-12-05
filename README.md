@@ -313,9 +313,11 @@ A menu bar sits above the game's picture: **Game**, **Video**, **Sound**, **Race
 or squeezed by it. It looks and works like the menu of the owner's Yu-Gi-Oh! Forbidden Memories
 port: a flat dark bar, the open menu in blue, square dropdowns with check boxes, radio buttons,
 values and shortcuts in grey, sub-menus beside them, and the row under the cursor in blue. Every
-setting is a row of a dropdown; a row's longer explanation shows beside it while it is under the
-mouse or the cursor. There is no settings panel: only the controls editor, the track records and
-About open a box of their own.
+setting is a row of a dropdown; a row's longer explanation shows beside it when the mouse rests on
+the row a moment, or at once when the keyboard or controller cursor is on it. One row is lit at a
+time: the one under the mouse, or the cursor's after a key or the d-pad. A click on the bar works
+even while another window is in front. There is no settings panel: only the controls editor, the
+track records and About open a box of their own.
 
 * **Opening it:** the mouse; **F1**; or on a controller the **Guide** button, or **Back + Start**
   together. Then the arrows or the d-pad move through the dropdowns and their sub-menus, Enter or A

@@ -147,7 +147,10 @@ unsigned blob is refused by Direct3D 12. The shaders read only the finished pict
 
 Developer options for checking them: `--renderer auto|gpu|classic`, `--picture-filter NAME`,
 `--crt-curvature` and `--menu-capture DIR FRAME W H` (a hidden window, sound off; it saves the
-window, menu bar included, from FRAME), with `SDL_GPU_DRIVER=vulkan` or `direct3d12` to pick
+window, menu bar included, from FRAME; its `mouse_*` steps move and click the mouse a refresh at a
+time through SDL's event queue and write `DIR/trace.txt`, one line a refresh: the mouse, the rows
+lit, the explanation box and the open menus; `TG3000_MENU_CAPTURE_ONLY=PREFIX` runs only the steps
+whose names start so; the script commands are listed in overlay.cpp, "mouse scripts"), with `SDL_GPU_DRIVER=vulkan` or `direct3d12` to pick
 the GPU renderer's backend; `--present-timing FIRST COUNT` prints the main thread's time for
 each part of putting a picture on the window.
 
