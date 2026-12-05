@@ -4539,8 +4539,9 @@ is unchanged (it never draws the road by shader).
   `--gpu-road-check` exits 77 ("no GPU renderer here; skipped").
 
 **Not checked:** a weak or integrated GPU (the goal's machines: measured only on an RTX 3080), an
-old Windows 10's Direct3D 12, the GPU road on Linux's Vulkan (the Linux test machine runs the
-suite without a GPU renderer: its two checks skip), the split and VS races and the JP/EU
+old Windows 10's Direct3D 12, the GPU road on Linux's Vulkan (on the Linux test machine SDL's GPU
+renderer does not start, the window falls back to the classic one, OpenGL there: "renderer opengl,
+no GPU renderer here; skipped", its two checks skip), the split and VS races and the JP/EU
 cartridges by shader (they fall back), a window resized or minimised while racing on the GPU road,
 a player's session by hand (only movies), the scanlines and CRT filters reading the GPU road's
 target (sharp and smooth only), the GPU's own time per picture (only the CPU's and the main
