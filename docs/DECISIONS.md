@@ -4690,9 +4690,14 @@ this review (only the harness added), for comparison. The look is unchanged. **F
   larger side's room (cut with "..." as before), so it opens beside; only in a window too narrow for
   even 160 units (1x, up to about 400 wide) does it open over the dropdown, on its right part (the
   hints), so the labels stay in sight and under the mouse (ImGui's sub-menu overlap, its style's
-  inner spacing, set for that one call). Reset game's sub-menu now asks "Start the game over?"
-  above "Yes, start over", so a sub-menu opened under the mouse there cannot take a click meant for
-  "Reset game".
+  inner spacing, set for that one call). At 1x a sub-menu of a dropdown that itself reaches the
+  window's right edge (Extras > Secret bonuses) still covers it: there is no room at all. Reset
+  game's sub-menu now asks "Start the game over?" above "Yes, start over": at 1x, where it opens
+  over the dropdown's right part and is pushed up a little to fit, most of the Reset row's height
+  lands on the question, not on "Yes" (measured: Reset game 204-230, the question 194-220, Yes
+  220-246, both only right of x 101), so a click on the right of "Reset game" seldom resets. The
+  first time ever a sub-menu opens there, its first visible refresh is placed by an estimate of
+  its width and moves about 20 pixels on the next.
 - **A blank refresh when menus switch.** ImGui hides a menu the refresh it opens (to measure it),
   and going left along the bar it closed the open dropdown before drawing it: one or two refreshes
   with no dropdown (a flicker along the bar and between sub-menus), and the new menu could not be
@@ -4706,7 +4711,8 @@ this review (only the harness added), for comparison. The look is unchanged. **F
   so a mouse going from the label to a row on the right crossed the next labels and switched to
   them: while the mouse moves down toward the open dropdown the other labels are passed over, and
   with a dropdown open a label takes over only after two refreshes under the mouse (no flash of the
-  dropdown of a label merely crossed). With none open a click opens at once, as before.
+  dropdown of a label merely crossed; the price: going along the bar, each label lights and opens
+  one refresh later, about 17 ms). With none open a click opens at once, as before.
 - **Mouse events.** The mouse entering the window was not given to ImGui while only the bar is
   shown; the backend then dropped a mouse that left over the bar's top edge and came back in the
   same refresh (no label lit, a click lost until it moved). SDL drops the click that brings the
@@ -4735,4 +4741,8 @@ this review (only the harness added), for comparison. The look is unchanged. **F
   (frame.c's pause loop ticks them). Pictures and traces stay in a scratch folder, never in git.
 - **Not checked:** a real mouse and its feel (only scripted moves, one position a refresh); a real
   high-density display; macOS; a touch screen or pen; the menu in a real fullscreen window (only
-  windows of fullscreen sizes); a controller (scripted keys only).
+  windows of fullscreen sizes); a controller (scripted keys only). **From reading the code, not
+  reproduced** (a hidden capture window cannot be behind another, and the scripts never put the
+  mouse at y 0 or between two narrow labels): the click that brings the window to the front, the
+  bar's top edge and the 1x labels' boxes, and the mouse position refreshed when F1 opens the menus
+  with the bar hidden.

@@ -935,8 +935,9 @@ bool drop_sub_begin(const char* label, const char* hint = nullptr, const char* t
             const int level = gc.BeginPopupStack.Size;
             const DropSize* known = drop_size_find(win->GetID(label), false);
             if (gc.OpenPopupStack.Size > level && gc.OpenPopupStack[level].PopupId == win->GetID(label)
-                && gc.OpenPopupStack[level].Window != nullptr && gc.OpenPopupStack[level].Window->Size.x > 0.0f) {
-                child_w = gc.OpenPopupStack[level].Window->Size.x;
+                && gc.OpenPopupStack[level].Window != nullptr && !gc.OpenPopupStack[level].Window->Hidden
+                && gc.OpenPopupStack[level].Window->Size.x > 0.0f) {
+                child_w = gc.OpenPopupStack[level].Window->Size.x;  /* (not the refresh ImGui hid it to measure it) */
             } else if (known != nullptr && known->u == g_u && known->size.x > 0.0f) {
                 child_w = known->size.x;
             }
