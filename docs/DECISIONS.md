@@ -4017,7 +4017,8 @@ road drawn by a shader (phase 3) is not done.
   at 8x), and the main thread spends longer in the present path (the 14 MB picture goes through SDL
   GPU's transfer buffer, a copy more than Direct3D 11's update, then waits for the previous frame);
   Direct3D 12's wall time varied fivefold between runs (its CPU time did not), so it is mostly
-  waiting. The gain is for phase 3: the road drawn by a shader, no large upload.
+  waiting. The gain is for phase 3: the road drawn by a shader, no large upload (done 2026-12-05:
+  "The race's road drawn by a shader", 2-4 ms a refresh at 8x).
 - **Not checked:** a weak or integrated GPU, an old Windows 10's Direct3D 12, Linux (Vulkan there;
   gpu_present.c not yet compiled on Linux), a window that is minimised or resized while on the GPU
   renderer, the scanlines filter at k >= 4 against the classic one (seen at 3x only), a player's
@@ -4461,3 +4462,63 @@ that picture; any SDL call failing.
 **The reference stays the CPU picture.** Acceptance: `--gpu-road-check K` draws every one-player
 race picture both ways at K (the CPU's `race_screen_draw_hd` into memory, the shader into a
 render target read back) and counts the pixels that differ (the tolerance: 0).
+
+**Built** (2026-12-05): `race_screen_gpu_facts` (race_screen.c) gives the inputs above; the road
+pictures are decoded again whenever the race load, the road tiles or the captured road map rows
+change (compared byte for byte), and a line holding a cell not drawn this way is marked, so a
+picture whose road rows reach one goes to the CPU. `gpu_road.c` sends the rows (16 texels a row:
+flags and span, each road's column and line, steps, then the 4 + 4 colours), the mask and, when
+they changed, the road pictures (one 1024x768 texture, 3 MB once per race) as ARGB8888 textures
+bound as the render state's own samplers (slots 1-3 after the picture), draws the 256x224 picture
+through `race_road.hlsl` into a 256k x 224k render target and hands that target to the filters
+(unchanged). At the GPU renderer's start the shader draws made-up facts (no game data) at k = 3
+and every pixel read back must equal the same rule worked out in C; a failure there prints "GPU
+road: its probe failed" and the CPU road draws (the renderer stays). `--gpu-road off`
+(developers) keeps the CPU road; the debug report's header records `gpu_road=on|off`.
+
+**Checked: the shader against the CPU road** (`--gpu-road-check K`; tolerance 0; RTX 3080):
+
+| movie | K | backend | race pictures | by the shader | pixels differing |
+|---|---|---|---|---|---|
+| shop_lvl5 (to 5300) | 8 | Direct3D 12 / Vulkan | 300 / 300 | all | 0 / 0 |
+| pause_hold | 4 / 3 | Direct3D 12 / Vulkan | 300 / 300 | all | 0 / 0 |
+| infra_race | 6 | Direct3D 12 | 1165 | all | 0 |
+| shop_2ae0 (to 34000) | 4 | Vulkan | 24446 | all | 0 |
+| race_lost (to 21000) | 3 | Direct3D 12 | 12684 | all | 0 |
+| engine_race | 5 | Direct3D 12 | 5602 | all | 0 |
+| autopilot_60k (to 30000) | 2 | Vulkan | 8154 | 8128 | 0 |
+
+The 26 autopilot pictures not by the shader are a split-race (mode 1) demo: the CPU drew them, as
+it does the whole of split_hold (300 of 300 at 4x) and the VS race (vs_menu, 300 of 300), each
+compared at 0 pixels too. The star-name movies (star_*.txt) end before their race starts, so they
+add nothing here. Tests: `game_race_gpu_road_check_8` (shop_lvl5) and `_4` (pause_hold), 300
+pictures each, all by the shader, 0 pixels; run one at a time (`RUN_SERIAL`), skipped (77) where
+there is no video or no GPU renderer; a GPU renderer whose road shader does not start fails them.
+
+**Measured** (the table's method in "The GPU renderer and the filters as shaders":
+`--present-timing 5000 250`, shop_lvl5, `--fast`, a 2048x1900 window via `--menu-capture`, the
+picture at 8x, sharp, RTX 3080, three runs each, other programs running; "upload" now also holds
+the GPU road's facts, their upload and the draw queued):
+
+| internal 8x, sharp | upload | present | total (wall) | process CPU a refresh |
+|---|---|---|---|---|
+| before: classic (Direct3D 11) | 1.5-2.3 | 0.6-0.9 | 2.2-3.2 ms | 14.7-18.4 ms |
+| before: GPU, Direct3D 12 | 3.3-4.9 | 0.9-1.6 | 4.2-6.6 ms | 14.4-20.6 ms |
+| before: GPU, Vulkan | 3.5-3.6 | 1.3-1.6 | 4.9-5.4 ms | 20.4-21.9 ms |
+| after: classic (Direct3D 11, the CPU road) | 1.6-1.9 | 0.7 | 2.3-2.7 ms | 14.6-16.1 ms |
+| **after: GPU road, Direct3D 12** | 0.9-1.2 | 0.8-1.0 | 1.7-2.2 ms | **1.9-2.9 ms** |
+| **after: GPU road, Vulkan** | 0.7 | 0.9 | 1.7-1.8 ms | **3.5-3.9 ms** |
+
+One run each besides: the GPU renderer with `--gpu-road off` at 8x, Direct3D 12 20.5 ms and Vulkan
+22.4 ms a refresh (the old path); and 1x (no internal resolution), classic 2.7 ms, Direct3D 12
+2.6 ms, Vulkan 3.0 ms. **It paid off:** on the GPU renderer the CPU time a refresh at 8x fell from
+about 14-22 ms to about 2-4 ms, the 1x figure: the larger road and the 14 MB upload are gone from
+the processor (the CPU still draws the 256x224 picture, as every test needs). The classic renderer
+is unchanged (it never draws the road by shader).
+
+**Not checked:** a weak or integrated GPU (the goal's machines: measured only on an RTX 3080), an
+old Windows 10's Direct3D 12, the GPU road on Linux's Vulkan (the Linux test machine has no GPU
+renderer: its two checks skip), the split and VS races and the JP/EU cartridges by shader (they
+fall back), a window resized or minimised while racing on the GPU road, a player's session by
+hand (only movies), the probe's failure path forced on a real device, the GPU's own time per
+picture (only the CPU's and the main thread's wall time were measured).
