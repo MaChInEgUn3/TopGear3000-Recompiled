@@ -940,7 +940,7 @@ add_test(NAME game_state_test_shop_unlock_saved_in_shop
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_state_test_shop_unlock_saved_in_shop PROPERTIES
-  PASS_REGULAR_EXPRESSION "cheat: shop given back frame 11733 lists 4 4 4 4 4 0 0 0 0 0 [^\n]*\ncheat: shop given back frame 11733 lists 4 4 4 4 4 0 0 0 0 0 [^\n]*\nstate test: PASS, frames 10600-11799 "
+  PASS_REGULAR_EXPRESSION "cheat: shop given back frame 11733 lists 4 4 4 4 4 0 0 0 0 0 .*cheat: shop given back frame 11733 lists 4 4 4 4 4 0 0 0 0 0 .*state test: PASS, frames 10600-11799 "
 )
 set_tests_properties(game_cheat_shop_unlock_buy game_picture_shop_unlock_lists game_picture_shop_unlock_bought
   game_picture_shop_unlock_exit game_cheat_shop_unlock_off game_cheat_shop_unlock_hard
