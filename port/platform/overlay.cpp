@@ -381,6 +381,43 @@ void apply_window(const port_settings& from, const port_settings& to) {
 
 float g_u = 1.0f;  /* the bar's and the dropdowns' unit, this frame (font / 13) */
 
+/* Developers' trace (--menu-capture with a mouse script, overlay_capture_tick): each row and bar
+   label drawn this refresh, whether it was lit, and the explanation box shown. Only filled while
+   a capture runs; a player's run records nothing. */
+struct TraceRow {
+    char label[48];
+    char win[48];
+    ImVec2 r0;
+    ImVec2 r1;
+    bool hot;
+    bool enabled;
+};
+const int k_trace_rows_max = 128;
+TraceRow g_trace_rows[k_trace_rows_max];
+int g_trace_row_count = 0;
+bool g_trace_on = false;
+bool g_trace_tip_shown = false;
+ImVec2 g_trace_tip0;
+ImVec2 g_trace_tip1;
+char g_trace_tip_text[24] = {};
+
+void trace_row(const char* label, const char* win, ImVec2 r0, ImVec2 r1, bool hot, bool enabled = true) {
+    if (!g_trace_on || g_trace_row_count >= k_trace_rows_max) {
+        return;
+    }
+    TraceRow& t = g_trace_rows[g_trace_row_count++];
+    const char* end = ImGui::FindRenderedTextEnd(label);
+    size_t n = (size_t)(end - label);
+    n = n < sizeof t.label - 1 ? n : sizeof t.label - 1;
+    memcpy(t.label, label, n);
+    t.label[n] = '\0';
+    snprintf(t.win, sizeof t.win, "%s", win);
+    t.r0 = r0;
+    t.r1 = r1;
+    t.hot = hot;
+    t.enabled = enabled;
+}
+
 ImU32 col(const ImVec4& c, float alpha = 1.0f) {
     return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * alpha));
 }
@@ -501,11 +538,21 @@ float drop_row_h() {
     return 2.0f * ImGui::GetFontSize();
 }
 
-/* The widest a dropdown's row may be: 420 units, and never wider than the window. */
+int g_force_depth = 0;  /* the sub-menu level being drawn (drop_sub_begin) */
+/* The widest a sub-menu's rows may be, by level (drop_sub_begin): what leaves it room beside its
+   dropdown. */
+float g_sub_cap[8] = {};
+
+/* The widest a dropdown's row may be: 420 units, never wider than the window, and in a sub-menu
+   never so wide that it cannot open beside its dropdown. */
 float drop_row_cap() {
-    const float cap = roundf(420.0f * g_u);
+    float cap = roundf(420.0f * g_u);
     const float room = ImGui::GetIO().DisplaySize.x - roundf(12.0f * g_u);
-    return cap < room ? cap : room;
+    cap = cap < room ? cap : room;
+    if (g_force_depth > 0 && g_force_depth < 8 && g_sub_cap[g_force_depth] < cap) {
+        cap = g_sub_cap[g_force_depth];
+    }
+    return cap;
 }
 
 /* The width a row needs inside the dropdown's 3-unit side padding (at most drop_row_cap). */
@@ -543,6 +590,7 @@ void drop_row_draw(ImDrawList* dl, ImVec2 r0, ImVec2 r1, const char* label, cons
     const float left = r0.x - roundf(3.0f * u);  /* the dropdown's edge */
     const float right = r1.x + roundf(3.0f * u);
     hot = hot && enabled;
+    trace_row(label, dl->_OwnerName != nullptr ? dl->_OwnerName : "?", r0, r1, hot, enabled);
     if (hot) {
         dl->AddRectFilled(r0, r1, col(k_accent));
     }
@@ -569,45 +617,129 @@ void drop_row_draw(ImDrawList* dl, ImVec2 r0, ImVec2 r1, const char* label, cons
     text_fit(dl, ImVec2(roundf(left + 34.0f * u), ty), ink, label, end - (left + 34.0f * u));
 }
 
-/* A row's longer explanation: shown beside the dropdown, level with the row, while the row is
-   under the mouse or the cursor (ImGui moves it to the other side when there is no room). */
-void drop_tip(const char* tip, float row_top) {
-    if (tip == nullptr || tip[0] == '\0') {
+/* The row lit this refresh, decided once at its start (overlay_frame) so that one row is lit at a
+   time and none lags behind the mouse: while the keyboard / controller cursor is shown, its row
+   (ImGui's NavId as the refresh began); otherwise only the row under the mouse. ImGui moves its
+   cursor to a row the mouse is over only for some rows, and puts it on a dropdown's first row
+   when it opens, so lighting the cursor's row while the mouse is in charge lit a second row, or
+   a row the mouse never touched (docs/DECISIONS.md, "Menu review before the release"). */
+bool g_nav_kb = false;
+ImGuiID g_nav_id = 0;
+
+/* The last item (a row just submitted) is the lit one. */
+bool row_hot_now() {
+    if (g_nav_kb) {
+        const ImGuiID id = ImGui::GetItemID();
+        return id != 0 && id == g_nav_id;
+    }
+    return ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+}
+
+/* A row's longer explanation: asked for by the lit row (drop_tip), drawn once at the refresh's
+   end (draw_tip) beside the dropdown, level with the row; else under or over the row, never on
+   it. Drawn here, not as an ImGui tooltip window: such a window takes its size a refresh late and
+   is hidden the refresh it reappears, and two rows asking in one refresh shared one window. With
+   the mouse it waits until the row has been under it a moment (0.4 s; 0.15 s right after another
+   explanation), so sweeping over the rows does not flash a box for each; with the keyboard or the
+   controller it shows at once. Never while a sub-menu of the same dropdown is open (it would
+   cover it). */
+struct TipAsk {
+    bool on;
+    bool kb;
+    ImGuiID id;
+    ImVec2 row0;
+    ImVec2 row1;
+    ImVec2 win0;
+    ImVec2 win1;
+    float font;
+    float u;
+    char text[640];
+};
+TipAsk g_tip_ask = {};
+ImGuiID g_tip_id = 0;           /* the row whose explanation is waited for, or shown */
+double g_tip_since = 0.0;       /* since when that row has asked */
+double g_tip_shown_at = -10.0;  /* when an explanation was last on the screen */
+
+void drop_tip(const char* tip, ImVec2 r0, ImVec2 r1, ImGuiID id) {
+    if (tip == nullptr || tip[0] == '\0' || g_tip_ask.on) {
         return;
     }
-    /* right of the dropdown when it fits, else left of it, else under the row against the window's
-       right edge; never past the window's bottom */
+    ImGuiContext& gc = *ImGui::GetCurrentContext();
+    if (gc.OpenPopupStack.Size > gc.BeginPopupStack.Size) {
+        return;  /* a sub-menu of this dropdown is open */
+    }
+    g_tip_ask.on = true;
+    g_tip_ask.kb = g_nav_kb;
+    g_tip_ask.id = id;
+    g_tip_ask.row0 = r0;
+    g_tip_ask.row1 = r1;
+    g_tip_ask.win0 = ImGui::GetWindowPos();
+    g_tip_ask.win1 = ImVec2(g_tip_ask.win0.x + ImGui::GetWindowSize().x, g_tip_ask.win0.y + ImGui::GetWindowSize().y);
+    g_tip_ask.font = ImGui::GetFontSize();
+    g_tip_ask.u = g_u;
+    snprintf(g_tip_ask.text, sizeof g_tip_ask.text, "%s", tip);
+}
+
+void draw_tip() {
+    const double now = ImGui::GetTime();
+    if (!g_tip_ask.on) {
+        g_tip_id = 0;
+        return;
+    }
+    const TipAsk& t = g_tip_ask;
+    if (t.id != g_tip_id) {
+        g_tip_id = t.id;
+        g_tip_since = now;
+    }
+    const double wait = t.kb ? 0.0 : (now - g_tip_shown_at < 0.3 ? 0.15 : 0.4);
+    g_tip_ask.on = false;
+    if (now - g_tip_since < wait) {
+        return;
+    }
     const ImVec2 disp = ImGui::GetIO().DisplaySize;
-    const float pad = roundf(10.0f * g_u);
-    const float gap = roundf(4.0f * g_u);
-    float wrap = ImGui::GetFontSize() * 24.0f;
+    const float u = t.u;
+    const float pad = roundf(10.0f * u);
+    const float pad_y = roundf(8.0f * u);
+    const float gap = roundf(4.0f * u);
+    float wrap = t.font * 24.0f - pad;
     if (wrap > disp.x - 2.0f * pad - 4.0f) {
         wrap = disp.x - 2.0f * pad - 4.0f;  /* a narrow window: never wider than it */
     }
-    const ImVec2 text = ImGui::CalcTextSize(tip, nullptr, false, wrap);
-    const float tw = text.x + 2.0f * pad + 2.0f;
-    const float th = text.y + 2.0f * roundf(8.0f * g_u) + 2.0f;
-    const float left = ImGui::GetWindowPos().x;
-    const float right = left + ImGui::GetWindowSize().x;
-    ImVec2 at(right + gap, row_top);
-    if (at.x + tw > disp.x) {
-        at.x = left - gap - tw >= 0.0f ? left - gap - tw : (disp.x - tw > 0.0f ? disp.x - tw : 0.0f);
-        if (left - gap - tw < 0.0f) {
-            at.y = disp.y - th;  /* no room either side: along the window's bottom, clear of the rows */
+    ImFont* font = ImGui::GetFont();
+    const ImVec2 text = font->CalcTextSizeA(t.font, FLT_MAX, wrap, t.text);
+    const float tw = ceilf(text.x) + 2.0f * pad + 2.0f;
+    const float th = ceilf(text.y) + 2.0f * pad_y + 2.0f;
+    ImVec2 at;
+    const float top_y = t.row0.y < disp.y - th ? t.row0.y : disp.y - th;
+    if (t.win1.x + gap + tw <= disp.x) {
+        at = ImVec2(t.win1.x + gap, top_y);  /* right of the dropdown */
+    } else if (t.win0.x - gap - tw >= 0.0f) {
+        at = ImVec2(t.win0.x - gap - tw, top_y);  /* left of it */
+    } else {
+        /* no room beside it: under the row, else over it, against the window's right edge if need be */
+        at.x = t.win0.x + tw <= disp.x ? t.win0.x : disp.x - tw;
+        if (t.row1.y + gap + th <= disp.y) {
+            at.y = t.row1.y + gap;
+        } else if (t.row0.y - gap - th >= 0.0f) {
+            at.y = t.row0.y - gap - th;
+        } else {
+            at.y = disp.y - th;
         }
     }
-    if (at.y + th > disp.y) {
-        at.y = disp.y - th > 0.0f ? disp.y - th : 0.0f;
+    at.x = roundf(at.x < 0.0f ? 0.0f : at.x);
+    at.y = roundf(at.y < 0.0f ? 0.0f : at.y);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const ImVec2 end(at.x + tw, at.y + th);
+    dl->AddRectFilled(at, end, col(k_drop));
+    dl->AddRect(at, end, col(k_drop_edge), 0.0f, ImDrawFlags_None, 1.0f);
+    dl->AddText(font, t.font, ImVec2(at.x + 1.0f + pad, at.y + 1.0f + pad_y), col(k_text), t.text, nullptr, wrap);
+    g_tip_shown_at = now;
+    if (g_trace_on) {
+        g_trace_tip_shown = true;
+        g_trace_tip0 = at;
+        g_trace_tip1 = end;
+        snprintf(g_trace_tip_text, sizeof g_trace_tip_text, "%s", t.text);
     }
-    ImGui::SetNextWindowPos(at, ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(10.0f * g_u), roundf(8.0f * g_u)));
-    if (ImGui::BeginTooltip()) {
-        ImGui::PushTextWrapPos(wrap);
-        ImGui::TextUnformatted(tip);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
-    }
-    ImGui::PopStyleVar();
 }
 
 /* One row: an action, a check box or a radio disc. True when chosen. A check or a radio keeps
@@ -624,14 +756,15 @@ bool drop_item(const char* label, const char* hint = nullptr, Mark mark = MARK_N
     }
     ImGui::BeginDisabled(!enabled);
     const bool pressed = flat_selectable("##item", ImVec2(w, 0.0f), flags);
-    const bool hot = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemFocused();
+    const bool hot = row_hot_now();
+    const ImGuiID id = ImGui::GetItemID();
     ImGui::EndDisabled();
     ImVec2 r0;
     ImVec2 r1;
     drop_row_rect(p, &r0, &r1);
     drop_row_draw(ImGui::GetWindowDrawList(), r0, r1, label, hint, mark, state, hot, enabled, false);
     if (hot) {
-        drop_tip(tip, r0.y);
+        drop_tip(tip, r0, r1, id);
     }
     ImGui::PopID();
     return pressed && enabled;
@@ -642,13 +775,14 @@ void drop_note(const char* text, const char* hint = nullptr, const char* tip = n
     ImGui::PushID(text);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(drop_row_w(text, hint, false), ImGui::GetFontSize()));
-    const bool hot = tip != nullptr && ImGui::IsItemHovered();
     ImVec2 r0;
     ImVec2 r1;
     drop_row_rect(p, &r0, &r1);
+    /* the whole row's height, as the rows that are choices (the item itself is only the text's) */
+    const bool hot = tip != nullptr && !g_nav_kb && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(r0, r1);
     drop_row_draw(ImGui::GetWindowDrawList(), r0, r1, text, hint, MARK_NONE, false, false, false, false);
     if (hot) {
-        drop_tip(tip, r0.y);
+        drop_tip(tip, r0, r1, ImGui::GetID("##note"));
     }
     ImGui::PopID();
 }
@@ -689,7 +823,64 @@ void push_drop_padding() {
     /* never taller than the window below the bar: a long dropdown in a small window scrolls */
     const float room = ImGui::GetIO().DisplaySize.y - 2.0f * f - 2.0f;
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, room > 4.0f * f ? room : 4.0f * f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(3.0f * g_u), roundf(4.0f * g_u) + f * 0.5f));
+    /* whole pixels: with half of an odd font size the first row began half a pixel lower than the
+       rest are placed (ImGui rounds each row's position down), and the first two rows overlapped by
+       half a pixel: both lit with the mouse on that line */
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(roundf(3.0f * g_u), roundf(4.0f * g_u + f * 0.5f)));
+}
+
+/* Each dropdown's and sub-menu's size as last shown (by its ImGui id, at this unit). ImGui hides a
+   menu the refresh it opens, to measure it: switching the bar's menus or a dropdown's sub-menus
+   showed no menu at all for that refresh (a flicker as the mouse went along the bar or down the
+   rows), and the new one could not be hovered until the refresh after. A menu shown before opens
+   at its last size instead, visible at once; ImGui fits it to its rows again from the next
+   refresh. */
+struct DropSize {
+    ImGuiID id;
+    float u;
+    ImVec2 size;
+};
+DropSize g_drop_sizes[48] = {};
+
+DropSize* drop_size_find(ImGuiID id, bool add) {
+    for (DropSize& d : g_drop_sizes) {
+        if (d.id == id) {
+            return &d;
+        }
+    }
+    if (add) {
+        for (DropSize& d : g_drop_sizes) {
+            if (d.id == 0) {
+                d.id = id;
+                return &d;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/* Before its BeginMenu: the size it opens at, if it was shown before at this unit. */
+void drop_size_before(ImGuiID id) {
+    const DropSize* d = drop_size_find(id, false);
+    if (d != nullptr && d->u == g_u && d->size.x > 0.0f) {
+        ImGui::SetNextWindowSize(d->size, ImGuiCond_Appearing);
+    }
+}
+
+/* Just after its BeginMenu said open: the refresh it opens, shown at once (with that size); the
+   others, its size noted. */
+void drop_size_after(ImGuiID id) {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    DropSize* d = drop_size_find(id, !w->Appearing);
+    if (w->Appearing) {
+        if (d != nullptr && d->u == g_u && d->size.x > 0.0f) {
+            w->Hidden = false;
+            w->HiddenFramesCannotSkipItems = 0;
+        }
+    } else if (d != nullptr) {
+        d->u = g_u;
+        d->size = w->Size;
+    }
 }
 
 /* Captures (--menu-capture) open a dropdown and a path of sub-menus in it without the mouse: the
@@ -697,7 +888,6 @@ void push_drop_padding() {
 int g_force_menu = -1;
 bool g_nav_on_sub = false;         /* this frame: the cursor stands on a row that opens a sub-menu */
 const char* g_force_path[4] = {};
-int g_force_depth = 0;  /* the sub-menu level being drawn (drop_sub_begin) */
 bool g_close_menus = false;
 
 /* A row that opens a sub-menu beside the dropdown, with its value (or a note) in grey before the
@@ -718,11 +908,59 @@ bool drop_sub_begin(const char* label, const char* hint = nullptr, const char* t
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, k_clear);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, k_clear);
     ImGui::PushStyleColor(ImGuiCol_NavCursor, k_clear);
+    float over = -1.0f;  /* a larger overlap with the dropdown, when it has no room beside it */
+    if (g_force_depth + 1 < 8) {
+        /* ImGui opens a sub-menu right of its dropdown, else left of it, else (no room either
+           side) over it from the row's left, where it hid the rows the mouse was going to (Race >
+           Speed units over the rows under it, Extras > Secret bonuses over the whole of Extras, at
+           3x): its rows are made no wider than the larger side's room, less its padding, a
+           scrollbar and its edge. In a window too narrow even for that (1x), it is at least 160
+           units wide and opens over the dropdown's right part (its hints), by the overlap ImGui
+           gives a sub-menu (the style's inner spacing, read when it is placed), so the dropdown's
+           labels stay in sight and under the mouse. */
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float overlap = st.ItemInnerSpacing.x;
+        const float pads = 2.0f * roundf(3.0f * g_u) + st.ScrollbarSize + 2.0f;
+        const float right_edge = win->Pos.x + win->Size.x - win->ScrollbarSizes.x;
+        const float right = ImGui::GetIO().DisplaySize.x - right_edge;
+        const float left = win->Pos.x;
+        const float room = (right > left ? right : left) + overlap - pads;
+        const float least = roundf(160.0f * g_u);
+        g_sub_cap[g_force_depth + 1] = room > least ? room : least;
+        if (room < least) {
+            ImGuiContext& gc = *ImGui::GetCurrentContext();
+            float child_w = least + pads;
+            const int level = gc.BeginPopupStack.Size;
+            if (gc.OpenPopupStack.Size > level && gc.OpenPopupStack[level].PopupId == win->GetID(label)
+                && gc.OpenPopupStack[level].Window != nullptr && gc.OpenPopupStack[level].Window->Size.x > 0.0f) {
+                child_w = gc.OpenPopupStack[level].Window->Size.x;  /* its width as last drawn */
+            }
+            if (child_w > (right > left ? right : left) + overlap) {  /* it fits neither side */
+                over = child_w - right + 1.0f;
+                over = over > overlap ? over : overlap;
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(over, st.ItemInnerSpacing.y));
+            }
+        }
+    }
     push_drop_padding();
+    const ImGuiID sub_id = win->GetID(label);
+    drop_size_before(sub_id);
     const bool open = ImGui::BeginMenu(label);
-    ImGui::PopStyleVar();
+    if (open) {
+        drop_size_after(sub_id);
+    }
+    ImGui::PopStyleVar(over > 0.0f ? 2 : 1);
     ImGui::PopStyleColor(5);
-    const bool hot = open || ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    bool hot = open || row_hot_now();
+    const ImGuiID id = ImGui::GetItemID();
+    if (open && !g_nav_kb && ImGui::GetCurrentContext()->HoveredWindow == win
+        && !ImGui::IsMouseHoveringRect(r0, r1, false)) {
+        /* its sub-menu open while the mouse is on another row of this dropdown (on its way to the
+           sub-menu, which ImGui keeps open meanwhile): grey, so that only the row under the mouse
+           is blue */
+        hot = false;
+        dl->AddRectFilled(r0, r1, col(k_bar_hover));
+    }
     if (ImGui::IsItemFocused() || open) {
         g_nav_on_sub = true;  /* Right opens this sub-menu, not the bar's next menu */
     }
@@ -732,7 +970,7 @@ bool drop_sub_begin(const char* label, const char* hint = nullptr, const char* t
     }
     drop_row_draw(dl, r0, r1, label, hint, MARK_NONE, false, hot, true, true);
     if (hot && !open) {
-        drop_tip(tip, r0.y);
+        drop_tip(tip, r0, r1, id);
     }
     if (open) {
         ++g_force_depth;
@@ -1405,9 +1643,17 @@ const int k_bar_menu_count = (int)(sizeof k_bar_menus / sizeof k_bar_menus[0]);
 /* One of the bar's labels, its box from *x: 12 units each side of the label, the whole bar's
    height; filled blue while its dropdown is open, grey under the mouse. */
 int g_bar_open = -1;              /* this frame: the bar's menu whose dropdown is open */
+int g_bar_open_before = -1;       /* ... and the last frame's, with its dropdown's box */
+ImRect g_bar_drop_before;
 ImGuiWindow* g_bar_popup = nullptr;  /* ... and its dropdown's window */
 float g_bar_pad = 12.0f;   /* this frame: each side of a bar label (12 units, less when the window is narrow) */
 float g_bar_scale = 1.0f;  /* this frame: the labels' size (smaller only when even that does not fit) */
+/* this frame: the mouse is on its way down into the open dropdown (draw_bar), so the other labels
+   it crosses in the bar do not take the dropdown over */
+bool g_bar_heading = false;
+/* this frame: the label left of the open menu that the mouse moved onto; it opens at the frame's
+   end (draw_bar), after the open dropdown has been drawn */
+int g_bar_switch_to = -1;
 
 void bar_menu(int i, float* x) {
     const BarMenu& m = k_bar_menus[i];
@@ -1422,12 +1668,20 @@ void bar_menu(int i, float* x) {
     const float x1 = x0 + ImGui::CalcTextSize(m.label).x + 2.0f * s;
     char id[32];
     snprintf(id, sizeof id, "%s##bar", m.label);
-    /* ImGui puts a bar label's box half its spacing left of the cursor */
-    ImGui::SetCursorPosX(x0 - wp.x + s * 0.5f);
+    /* ImGui's box for a bar label (what the mouse hovers and clicks) is the label and its item
+       spacing on each side, and only the text's height and its spacing: given the label's own
+       spacing (s each side; it was 12 units even where the window is narrow and the boxes drawn
+       smaller, so a label lit when the mouse was on its neighbour) and a spacing taller than the
+       bar (clipped to it), the box is the one drawn, the bar's whole height (the top edge of a
+       fullscreen window included). ImGui moves the cursor half its spacing right first. */
+    ImGui::SetCursorPosX(x0 - wp.x + (s - IM_TRUNC(s * 0.5f)));
     if (g_force_menu == i) {
         ImGui::OpenPopup(id);
         g_force_menu = -1;
         ImGui::SetNavCursorVisible(true);  /* opened from the keyboard or the controller: Enter / A act at once */
+        /* ... and the mouse, where it rests, lights and opens nothing until it moves */
+        ImGui::GetCurrentContext()->NavHighlightItemUnderNav = true;
+        g_nav_kb = true;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, k_clear);
     ImGui::PushStyleColor(ImGuiCol_Header, k_clear);
@@ -1435,16 +1689,37 @@ void bar_menu(int i, float* x) {
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, k_clear);
     ImGui::PushStyleColor(ImGuiCol_NavCursor, k_clear);
     push_drop_padding();
-    const bool open = ImGui::BeginMenu(id);
-    ImGui::PopStyleVar();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(s, 2.0f * bar_h));
+    const ImGuiID menu_id = ImGui::GetID(id);
+    drop_size_before(menu_id);
+    /* ImGui switches the bar's menus as soon as the mouse is on another label; for a label left
+       of the open one, that closed the open dropdown before it was drawn, so no dropdown at all
+       showed for that refresh (a flicker going left along the bar). That label opens instead at
+       the end of the bar, once the open dropdown is drawn. */
+    const bool was_open = ImGui::IsPopupOpen(id);  /* never disabled while open: that would close it */
+    bool defer = false;
+    if (!was_open && g_bar_open_before > i && !g_nav_kb && !g_bar_heading && ImGui::IsMousePosValid()
+        && ImGui::GetCurrentContext()->HoveredWindow == ImGui::GetCurrentWindow()) {
+        const ImVec2 mp = ImGui::GetIO().MousePos;
+        defer = mp.x >= x0 && mp.x < x1 && mp.y >= wp.y && mp.y < wp.y + bar_h;
+    }
+    if (defer) {
+        g_bar_switch_to = i;
+    }
+    const bool open = ImGui::BeginMenu(id, was_open || (!defer && (!g_bar_heading || g_bar_open_before == i)));
+    if (open) {
+        drop_size_after(menu_id);
+    }
+    ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(5);
     ImGui::PopFont();
-    const bool hovered = !open && ImGui::IsItemHovered();
+    const bool hovered = !open && (defer || ImGui::IsItemHovered());
     if (open || hovered) {
         dl->AddRectFilled(ImVec2(x0, wp.y), ImVec2(x1, wp.y + bar_h - 1.0f), col(open ? k_accent : k_bar_hover));
     }
     dl->AddText(ImGui::GetFont(), f, ImVec2(x0 + s, wp.y + roundf((bar_h - f) * 0.5f)), col(open ? k_white : k_text),
                 m.label);
+    trace_row(m.label, "bar", ImVec2(x0, wp.y), ImVec2(x1, wp.y + bar_h - 1.0f), open || hovered);
     *x = x1;
     if (open) {
         g_bar_open = i;
@@ -1491,11 +1766,38 @@ void draw_bar() {
     }
     float x = wp.x;
     const bool sub_was_open = ImGui::GetCurrentContext()->OpenPopupStack.Size > 1;  /* Left closes it first */
+    {
+        /* A dropdown is wider than its label: a mouse going from the label to a row on the right
+           crosses the next labels while still in the bar, and each would open its own dropdown
+           instead (ImGui switches the bar's menus on hover, with none of the allowance it gives a
+           sub-menu). While the mouse moves down toward the open dropdown's top edge (inside the
+           triangle from where it was to that edge), the other labels are passed over; resting
+           on one, or moving along the bar, still switches. */
+        const ImGuiIO& io = ImGui::GetIO();
+        g_bar_heading = false;
+        if (g_bar_open_before >= 0 && !g_nav_kb && ImGui::IsMousePosValid() && io.MouseDelta.y > 0.0f
+            && io.MousePos.y < wp.y + bar_h) {
+            const ImVec2 from(io.MousePos.x - io.MouseDelta.x, io.MousePos.y - io.MouseDelta.y);
+            const ImVec2 a(g_bar_drop_before.Min.x, g_bar_drop_before.Min.y + 1.0f);
+            const ImVec2 b(g_bar_drop_before.Max.x, g_bar_drop_before.Min.y + 1.0f);
+            g_bar_heading = ImTriangleContainsPoint(from, a, b, io.MousePos);
+        }
+    }
     g_bar_open = -1;
     g_bar_popup = nullptr;
     g_nav_on_sub = false;
+    g_bar_switch_to = -1;
     for (int i = 0; i < k_bar_menu_count; ++i) {
         bar_menu(i, &x);
+    }
+    if (g_bar_switch_to >= 0 && g_bar_open >= 0) {
+        char id[32];
+        snprintf(id, sizeof id, "%s##bar", k_bar_menus[g_bar_switch_to].label);
+        ImGui::OpenPopup(id);  /* drawn, visible at once (drop_size_before), from the next refresh */
+    }
+    g_bar_open_before = g_bar_open;
+    if (g_bar_popup != nullptr) {
+        g_bar_drop_before = g_bar_popup->Rect();
     }
     /* Left / Right in a dropdown (not on a sub-menu's row, not inside a sub-menu): the bar's
        previous / next menu, as the reference does */
@@ -1552,7 +1854,7 @@ void draw_bar() {
         if (ImGui::InvisibleButton("##resume", ImVec2(resume_w, bar_h - 1.0f))) {
             g.want_pause = 0;
         }
-        const bool hover = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+        const bool hover = row_hot_now();
         dl->AddRectFilled(ImVec2(rx, wp.y), ImVec2(wp.x + bar_w, wp.y + bar_h - 1.0f),
                           col(hover ? rgb(96, 154, 250) : k_accent));
         dl->AddText(ImVec2(rx + s, ty), col(k_white), "Resume");
@@ -2072,7 +2374,7 @@ bool ctl_tab(const char* label, bool on, bool enabled, float h) {
     snprintf(id, sizeof id, "##tab_%s", label);
     ImGui::BeginDisabled(!enabled);
     const bool pressed = flat_selectable(id, ImVec2(w, h));
-    const bool hover = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    const bool hover = row_hot_now();
     ImGui::EndDisabled();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (on) {
@@ -2092,7 +2394,7 @@ bool ctl_segment(const char* label, bool on, float w, float h) {
     char id[48];
     snprintf(id, sizeof id, "##seg_%s", label);
     const bool pressed = flat_selectable(id, ImVec2(w, h));
-    const bool hover = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    const bool hover = row_hot_now();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(on ? k_accent : (hover ? k_ce_hot : k_ce_raised)));
     const float tw = ImGui::CalcTextSize(label).x;
@@ -2353,14 +2655,14 @@ void ctl_cell(int row, int slot, float w, float h) {
     snprintf(id, sizeof id, "##c%d_%d", row, slot);
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const bool pressed = flat_selectable(id, ImVec2(w, h), ImGuiSelectableFlags_AllowDoubleClick);
-    const bool hover = ImGui::IsItemHovered();
-    const bool focused = ImGui::IsItemFocused();
+    const bool hover = !g_nav_kb && ImGui::IsItemHovered();
+    /* the keyboard's or the controller's cursor selects the cell it moves to; the mouse selects
+       only by a click (ImGui also moves its cursor to the cell under the mouse: following that,
+       the selection jumped from row to row as the mouse passed over the table) */
+    const bool focused = g_nav_kb && ImGui::IsItemFocused();
     if (focused && g.capture == CAPTURE_NONE) {
         ctl.row = row;
         ctl.slot = slot;
-        if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) {
-            ctl_clear();
-        }
     }
     if (pressed && g.capture == CAPTURE_NONE) {
         ctl.row = row;
@@ -2370,6 +2672,10 @@ void ctl_cell(int row, int slot, float w, float h) {
         }
     }
     const bool selected = ctl.row == row && ctl.slot == slot;
+    if (selected && g.capture == CAPTURE_NONE && ctl.modal == CTL_NONE
+        && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
+        ctl_clear();
+    }
     const bool listening = g.capture != CAPTURE_NONE && g.capture_button == row && ctl.slot == slot;
     const bool held = ctl_held(row, slot);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -3185,6 +3491,9 @@ extern "C" bool overlay_init(SDL_Window* window, SDL_Renderer* renderer) {
     g.focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
     g.sound_dirty = true;
     g.ready = true;
+    /* a click that brings the window to the front also reaches the bar: SDL drops it by default,
+       so with another window in front a click on Game or Video did nothing the first time */
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     /* the menu places the game's picture itself (overlay_game_rect): below the bar, whole scale */
     SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
     if (g.bar && !settings_current()->fullscreen) {
@@ -3253,9 +3562,13 @@ extern "C" bool overlay_event(const SDL_Event* e) {
         return false;
     }
     if (!g.engaged) {
-        /* only the bar, or nothing: the bar takes the mouse, the game keeps the rest */
+        /* only the bar, or nothing: the bar takes the mouse, the game keeps the rest. The mouse
+           entering the window too: ImGui's backend drops the mouse a refresh after it leaves
+           unless it comes back, so without it a mouse that left over the bar's top edge and came
+           back in the same refresh was taken as gone (no label lit, a click lost) until it moved */
         if (g.bar && (is_mouse_event(e->type) || e->type == SDL_EVENT_WINDOW_FOCUS_LOST
-                      || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED || e->type == SDL_EVENT_WINDOW_MOUSE_LEAVE)) {
+                      || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED || e->type == SDL_EVENT_WINDOW_MOUSE_LEAVE
+                      || e->type == SDL_EVENT_WINDOW_MOUSE_ENTER)) {
             ImGui_ImplSDL3_ProcessEvent(e);
             return is_mouse_event(e->type);
         }
@@ -3382,7 +3695,17 @@ extern "C" bool overlay_game_rect(SDL_FRect* dst) {
     if (!SDL_GetRenderOutputSize(g.renderer, &w, &h) || w <= 0 || h <= 0) {
         return false;
     }
-    const int top = g.bar ? (int)bar_height_for(scale_for(w, h)) : 0;
+    /* the bar's height as overlay_frame draws it: chosen from the window's size in its own units,
+       then in the renderer's pixels (the same unless the window has more pixels than units, a
+       high-density display) */
+    int ww = 0;
+    int wh = 0;
+    SDL_GetWindowSize(g.window, &ww, &wh);
+    if (ww <= 0 || wh <= 0) {
+        ww = w;
+        wh = h;
+    }
+    const int top = g.bar ? (int)roundf(bar_height_for(scale_for(ww, wh)) * ((float)h / (float)wh)) : 0;
     const int area_h = h - top > 1 ? h - top : 1;
     const int k = scale_for(w, area_h);
     dst->w = (float)(256 * k);
@@ -3432,6 +3755,7 @@ struct CaptureStep {
     const char* name;
     const char* keys = nullptr;  /* keys given after it opens (g_capture_keys) */
     bool peek = false;           /* opened as F1 does with the bar hidden */
+    const char* mouse = nullptr; /* a mouse script (mouse_script_tick); the step starts with nothing open */
 };
 const CaptureStep k_capture_steps[] = {
     {0, {}, 0, 0, -1, "menu_game"},
@@ -3476,12 +3800,296 @@ const CaptureStep k_capture_steps[] = {
     {-1, {}, DIALOG_NONE, 0, -1, "nav_f1_bar_hidden", nullptr, true},
     {-1, {}, DIALOG_RECORDS, 0, -1, "dialog_records"},
     {-1, {}, DIALOG_ABOUT, 0, -1, "dialog_about"},
+    /* the mouse (mouse_script_tick; docs/DECISIONS.md, "Menu review before the release") */
+    {-2, {}, 0, 0, -1, "mouse_game_sweep", nullptr, false,
+     "glide:6>bar:Game;click;film:on;wait:4;glide:30>row:Quit;wait:3;glide:30>row:Pause game;wait:2;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_video_diag", nullptr, false,
+     "glide:6>bar:Video;click;wait:3;glide:8>row:Window scale;wait:4;film:on;glide:12>row:6x@0.3,0.5;wait:3;"
+     "glide:20>row:Renderer;wait:5;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_extras_diag", nullptr, false,
+     "glide:6>bar:Extras;click;wait:3;glide:6>row:Secret bonuses;wait:4;film:on;glide:10>row:Star codes@0.3,0.5;wait:4;"
+     "film:off"},
+    {-2, {}, 0, 0, -1, "mouse_help_notes", nullptr, false,
+     "glide:6>bar:Help;click;wait:3;glide:6>row:About Top Gear 3000 Recompiled...;wait:2;film:on;glide:12>row:Fullscreen;"
+     "wait:3;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_bar_sweep", nullptr, false,
+     "glide:6>bar:Game;click;wait:3;film:on;glide:30>bar:Help;wait:3;glide:30>bar:Game;wait:2;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_race_tips", nullptr, false,
+     "glide:6>bar:Race;click;wait:3;film:on;glide:40>row:In effect now;wait:3;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_edge", nullptr, false,
+     "glide:6>bar:Game;wait:2;film:on;leave;enter;bar:Game@0.5,0.2;wait:3;leave;xy:0.1,0.0;wait:3;enter;bar:Game;wait:3;"
+     "film:off"},
+    {-2, {}, 0, 0, -1, "mouse_f1_then_mouse", nullptr, false,
+     "xy:0.5,0.6;key:F;wait:3;film:on;key:D;wait:2;glide:10>row:Quit;wait:3;key:U;wait:3;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_tips", nullptr, false,
+     "glide:6>bar:Video;click;wait:3;glide:8>row:Menu bar;wait:30;shot:menubar;glide:6>row:CRT curvature;wait:14;"
+     "shot:crt;glide:4>row:Picture filter;wait:8;glide:8>row:CRT@0.3,0.5;wait:30;shot:filter_crt;"
+     "glide:6>row:Sharp@0.3,0.5;wait:4;shot:filter_sharp_soon;wait:12;shot:filter_sharp"},
+    {-2, {}, 0, 0, -1, "mouse_tips_race", nullptr, false,
+     "glide:6>bar:Race;click;wait:3;glide:10>row:60 pictures a second;wait:30;shot:race60;glide:4>row:In effect now;"
+     "wait:14;shot:in_effect;glide:10>row:Bonus B mod;wait:30;shot:bonus_b"},
+    {-2, {}, 0, 0, -1, "mouse_tips_notes", nullptr, false,
+     "glide:6>bar:Extras;click;wait:3;glide:4>row:Secret bonuses@0.2,0.5;wait:6;glide:10>row:NITRO@0.2,0.5;wait:30;"
+     "shot:nitro;glide:10>row:Star codes@0.2,0.5;wait:30;shot:star"},
+    {-2, {}, 0, 0, -1, "mouse_keys_tips", nullptr, false,
+     "xy:0.5,0.6;key:F;wait:3;key:R;wait:2;key:R;wait:2;key:R;wait:3;shot:race_first;key:D;wait:2;shot:race_second;"
+     "key:D;wait:2;key:D;wait:2;key:D;wait:2;shot:race_fifth"},
+    {-2, {}, 0, 0, -1, "mouse_bar_diag", nullptr, false,
+     "glide:6>bar:Video@0.5,0.5;click;wait:3;film:on;glide:8>row:Fullscreen@0.95,0.5;wait:3;glide:6>bar:Video@0.5,0.5;wait:2;"
+     "glide:10>row:Window scale@0.95,0.5;wait:3;film:off"},
+    {-2, {}, 0, 0, -1, "mouse_sub_switch", nullptr, false,
+     "glide:6>bar:Game;click;wait:3;glide:6>row:Current slot;wait:6;film:on;glide:6>row:Save to slot;wait:4;"
+     "glide:6>row:Load from slot;wait:4;film:off"},
 };
 const int k_capture_step_count = (int)(sizeof k_capture_steps / sizeof k_capture_steps[0]);
+
+/* ---- mouse scripts (captures only): the mouse moved, clicked, a refresh at a time, through
+   SDL's own event queue (SDL_PushEvent: the same path as a player's mouse, overlay_event at the
+   next refresh's poll), each refresh traced (what was lit, the explanation box, the dropdowns),
+   and pictures saved when asked. Targets are found by what the last refresh drew, so a script
+   works at every window size.
+
+   Commands, separated by ';':
+     bar:LABEL / row:LABEL[@FX,FY]   move there at once (FX, FY: where in its box, 0..1; 0.5 if left out)
+     xy:FX,FY                         move to that fraction of the window
+     glide:N>TARGET                   move there in N refreshes, in a straight line (TARGET as above)
+     click / down / up                the left button
+     leave / enter                    the mouse leaves / enters the window (with the next command)
+     key:K                            a key, down then up (D U L R E=Enter X=Esc F=F1 T=F10)
+     wait:N                           N refreshes
+     shot:NAME                        save the picture now
+     film:on / film:off               save every refresh's picture */
+const char* g_mouse_script = nullptr;
+const char* g_mouse_name = "";
+ImVec2 g_mouse_at(-1.0f, -1.0f);
+ImVec2 g_glide_from;
+ImVec2 g_glide_to;
+int g_glide_n = 0;
+int g_glide_i = 0;
+int g_mouse_wait = 0;
+bool g_mouse_film = false;
+int g_mouse_up_next = 0;  /* 1: the button goes up next refresh; 2: a key */
+SDL_Keycode g_key_up_next = 0;
+FILE* g_trace_file = nullptr;
+unsigned long g_trace_frame = 0;
+
+/* A target's point from the last refresh's rows: false when not drawn. */
+bool mouse_target(const char* t, ImVec2* out) {
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    float fx = 0.5f;
+    float fy = 0.5f;
+    char label[64];
+    const bool bar = strncmp(t, "bar:", 4) == 0;
+    const bool row = strncmp(t, "row:", 4) == 0;
+    if (strncmp(t, "xy:", 3) == 0) {
+        if (sscanf(t + 3, "%f,%f", &fx, &fy) != 2) {
+            return false;
+        }
+        *out = ImVec2(floorf(disp.x * fx), floorf(disp.y * fy));
+        return true;
+    }
+    if (!bar && !row) {
+        return false;
+    }
+    size_t n = 0;
+    const char* p = t + 4;
+    while (p[n] != '\0' && p[n] != ';' && p[n] != '@' && n < sizeof label - 1) {
+        label[n] = p[n];
+        ++n;
+    }
+    label[n] = '\0';
+    if (p[n] == '@') {
+        sscanf(p + n + 1, "%f,%f", &fx, &fy);
+    }
+    for (int i = g_trace_row_count - 1; i >= 0; --i) {
+        const TraceRow& r = g_trace_rows[i];
+        if ((strcmp(r.win, "bar") == 0) == bar && strcmp(r.label, label) == 0) {
+            *out = ImVec2(floorf(r.r0.x + (r.r1.x - r.r0.x) * fx), floorf(r.r0.y + (r.r1.y - r.r0.y) * fy));
+            return true;
+        }
+    }
+    printf("menu capture: %s: target \"%s\" not drawn\n", g_mouse_name, label);
+    return false;
+}
+
+void mouse_push_motion(ImVec2 at) {
+    SDL_Event e{};
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.windowID = SDL_GetWindowID(g.window);
+    e.motion.x = at.x;
+    e.motion.y = at.y;
+    e.motion.xrel = g_mouse_at.x >= 0.0f ? at.x - g_mouse_at.x : 0.0f;
+    e.motion.yrel = g_mouse_at.y >= 0.0f ? at.y - g_mouse_at.y : 0.0f;
+    SDL_PushEvent(&e);
+    g_mouse_at = at;
+}
+
+void mouse_push_button(bool down) {
+    SDL_Event e{};
+    e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.windowID = SDL_GetWindowID(g.window);
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.down = down;
+    e.button.clicks = 1;
+    e.button.x = g_mouse_at.x;
+    e.button.y = g_mouse_at.y;
+    SDL_PushEvent(&e);
+}
+
+void mouse_push_window(Uint32 type) {
+    SDL_Event e{};
+    e.type = type;
+    e.window.windowID = SDL_GetWindowID(g.window);
+    SDL_PushEvent(&e);
+}
+
+void mouse_push_key(SDL_Keycode key, bool down) {
+    SDL_Event e{};
+    e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    e.key.windowID = SDL_GetWindowID(g.window);
+    e.key.key = key;
+    e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+    e.key.down = down;
+    SDL_PushEvent(&e);
+}
+
+/* One refresh of the script; false when it has ended. */
+bool mouse_script_tick() {
+    if (g_mouse_film) {
+        char name[96];
+        snprintf(name, sizeof name, "%s_f%03lu", g_mouse_name, g_trace_frame - 1);
+        capture_save(name);
+    }
+    if (g_mouse_up_next == 1) {
+        g_mouse_up_next = 0;
+        mouse_push_button(false);
+        return true;
+    }
+    if (g_mouse_up_next == 2) {
+        g_mouse_up_next = 0;
+        mouse_push_key(g_key_up_next, false);
+        return true;
+    }
+    if (g_glide_i < g_glide_n) {
+        ++g_glide_i;
+        const float t = (float)g_glide_i / (float)g_glide_n;
+        mouse_push_motion(ImVec2(floorf(g_glide_from.x + (g_glide_to.x - g_glide_from.x) * t),
+                                 floorf(g_glide_from.y + (g_glide_to.y - g_glide_from.y) * t)));
+        return true;
+    }
+    if (g_mouse_wait > 0) {
+        --g_mouse_wait;
+        return true;
+    }
+    while (g_mouse_script != nullptr && *g_mouse_script != '\0') {
+        const char* c = g_mouse_script;
+        const char* end = strchr(c, ';');
+        g_mouse_script = end != nullptr ? end + 1 : c + strlen(c);
+        ImVec2 at;
+        if (strncmp(c, "glide:", 6) == 0) {
+            const int n = atoi(c + 6);
+            const char* t = strchr(c, '>');
+            if (t != nullptr && n > 0 && mouse_target(t + 1, &at)) {
+                g_glide_from = g_mouse_at.x >= 0.0f ? g_mouse_at : at;
+                g_glide_to = at;
+                g_glide_n = n;
+                g_glide_i = 0;
+                return mouse_script_tick();
+            }
+        } else if (strncmp(c, "bar:", 4) == 0 || strncmp(c, "row:", 4) == 0 || strncmp(c, "xy:", 3) == 0) {
+            if (mouse_target(c, &at)) {
+                mouse_push_motion(at);
+                return true;
+            }
+        } else if (strncmp(c, "click", 5) == 0) {
+            mouse_push_button(true);
+            g_mouse_up_next = 1;
+            return true;
+        } else if (strncmp(c, "down", 4) == 0) {
+            mouse_push_button(true);
+            return true;
+        } else if (strncmp(c, "up", 2) == 0) {
+            mouse_push_button(false);
+            return true;
+        } else if (strncmp(c, "leave", 5) == 0) {
+            mouse_push_window(SDL_EVENT_WINDOW_MOUSE_LEAVE);  /* with the next command, the same refresh */
+        } else if (strncmp(c, "enter", 5) == 0) {
+            mouse_push_window(SDL_EVENT_WINDOW_MOUSE_ENTER);
+        } else if (strncmp(c, "key:", 4) == 0) {
+            const char k = c[4];
+            g_key_up_next = k == 'D' ? SDLK_DOWN : k == 'U' ? SDLK_UP : k == 'L' ? SDLK_LEFT : k == 'R' ? SDLK_RIGHT
+                            : k == 'E' ? SDLK_RETURN : k == 'F' ? SDLK_F1 : k == 'T' ? SDLK_F10 : SDLK_ESCAPE;
+            mouse_push_key(g_key_up_next, true);
+            g_mouse_up_next = 2;
+            return true;
+        } else if (strncmp(c, "wait:", 5) == 0) {
+            g_mouse_wait = atoi(c + 5) - 1;
+            return true;
+        } else if (strncmp(c, "shot:", 5) == 0) {
+            char name[96];
+            int n = (int)(g_mouse_script - c) - 5 - (end != nullptr ? 1 : 0);
+            snprintf(name, sizeof name, "%s_%.*s", g_mouse_name, n, c + 5);
+            capture_save(name);
+        } else if (strncmp(c, "film:on", 7) == 0) {
+            g_mouse_film = true;
+        } else if (strncmp(c, "film:off", 8) == 0) {
+            g_mouse_film = false;
+        }
+    }
+    return false;
+}
+
+/* The trace's line for this refresh (overlay_frame, after Render): the mouse, the lit rows, the
+   explanation box (where it was asked for, and the window ImGui drew), the open dropdowns. */
+void trace_write() {
+    if (!g_trace_on || g_trace_file == nullptr) {
+        return;
+    }
+    ImGuiContext& gc = *ImGui::GetCurrentContext();
+    const ImVec2 m = ImGui::GetIO().MousePos;
+    fprintf(g_trace_file, "F %lu %s mouse %.0f %.0f nav %d lit", g_trace_frame, g_mouse_name,
+            ImGui::IsMousePosValid() ? m.x : -1.0f, ImGui::IsMousePosValid() ? m.y : -1.0f, gc.NavCursorVisible ? 1 : 0);
+    for (int i = 0; i < g_trace_row_count; ++i) {
+        const TraceRow& r = g_trace_rows[i];
+        if (r.hot) {
+            fprintf(g_trace_file, " [%s|%s]", r.win, r.label);
+        }
+    }
+    fprintf(g_trace_file, " rows");
+    for (int i = 0; i < g_trace_row_count; ++i) {
+        const TraceRow& r = g_trace_rows[i];
+        fprintf(g_trace_file, " {%s|%s|%.0f,%.0f,%.0f,%.0f|%d}", r.win, r.label, r.r0.x, r.r0.y, r.r1.x, r.r1.y,
+                r.enabled ? 1 : 0);
+    }
+    fprintf(g_trace_file, " tip");
+    if (g_trace_tip_shown) {
+        fprintf(g_trace_file, " {%.0f,%.0f,%.0f,%.0f|%s}", g_trace_tip0.x, g_trace_tip0.y, g_trace_tip1.x, g_trace_tip1.y,
+                g_trace_tip_text);
+    }
+    ImGuiWindow* tw = ImGui::FindWindowByName("##Tooltip_00");
+    fprintf(g_trace_file, " tipwin");
+    if (tw != nullptr && tw->Active && !tw->Hidden) {
+        fprintf(g_trace_file, " {%.0f,%.0f,%.0f,%.0f}", tw->Pos.x, tw->Pos.y, tw->Pos.x + tw->Size.x, tw->Pos.y + tw->Size.y);
+    }
+    fprintf(g_trace_file, " popups");
+    for (int i = 0; i < gc.OpenPopupStack.Size; ++i) {
+        ImGuiWindow* w = gc.OpenPopupStack[i].Window;
+        if (w != nullptr) {
+            fprintf(g_trace_file, " {%s|%.0f,%.0f,%.0f,%.0f%s}", w->Name, w->Pos.x, w->Pos.y, w->Pos.x + w->Size.x,
+                    w->Pos.y + w->Size.y, w->Hidden ? "|hidden" : "");
+        } else {
+            fprintf(g_trace_file, " {?}");
+        }
+    }
+    fprintf(g_trace_file, "\n");
+}
 
 extern "C" void overlay_capture_tick(unsigned long frame) {
     if (!g.ready || g_capture_dir == nullptr || frame < g_capture_start) {
         return;
+    }
+    if (frame == g_capture_start) {
+        port_set_fast(false);  /* from here at the console's pace: the menu's timers as a player's */
     }
     const unsigned long k = frame - g_capture_start;
     if (g_capture_paused > 0) {
@@ -3493,19 +4101,75 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
     }
     /* nine refreshes a step: closed and opened at the first (a dropdown measures itself the
        refresh it opens and shows the next, one more for each sub-menu), its keys from the third
-       (one a refresh, down then up), saved at the last */
-    const int i = (int)((k - 1) / 9);
-    const unsigned long step = (k - 1) % 9;
+       (one a refresh, down then up), saved at the last. A mouse script's step runs until its
+       script ends. TG3000_MENU_CAPTURE_ONLY=PREFIX keeps only the steps named so. */
+    static int i = 0;
+    static unsigned long step = 0;
+    static bool scripted = false;
+    const char* only = getenv("TG3000_MENU_CAPTURE_ONLY");
+    if (step == 0) {
+        while (i < k_capture_step_count && only != nullptr
+               && strncmp(k_capture_steps[i].name, only, strlen(only)) != 0) {
+            ++i;
+        }
+    }
     if (i >= k_capture_step_count) {
-        if (i == k_capture_step_count && step == 0) {
+        if (i == k_capture_step_count && step == 0 && only == nullptr) {
             g_close_menus = true;
             close_dialog();
             g.want_pause = 1;
             g_capture_paused = 3;  /* overlay_frame saves it: no refresh runs while paused */
+        } else if (only != nullptr && step == 0) {
+            g_capture_dir = nullptr;  /* only some steps: the run ends here (the movie goes on) */
+            if (g_trace_file != nullptr) {
+                fclose(g_trace_file);
+                g_trace_file = nullptr;
+            }
+            g_trace_on = false;
+            printf("menu capture: done\n");
+            fflush(stdout);
         }
+        ++step;
         return;
     }
     const CaptureStep& c = k_capture_steps[i];
+    if (c.mouse != nullptr) {
+        if (step == 0) {
+            g_close_menus = true;
+            close_dialog();
+            g.bar = settings_current()->show_menu;
+            g_capture_keys = nullptr;
+            g_mouse_script = c.mouse;
+            g_mouse_name = c.name;
+            g_mouse_film = false;
+            g_glide_n = g_glide_i = 0;
+            g_mouse_wait = 0;
+            g_mouse_up_next = 0;
+            scripted = true;
+            if (g_trace_file == nullptr) {
+                char path[1024];
+                snprintf(path, sizeof path, "%s/trace.txt", g_capture_dir);
+                g_trace_file = fopen(path, "a");
+            }
+            g_trace_on = true;
+            g_mouse_at = ImVec2(-1.0f, -1.0f);
+            const ImVec2 disp = ImGui::GetIO().DisplaySize;
+            mouse_push_motion(ImVec2(floorf(disp.x * 0.5f), floorf(disp.y * 0.75f)));  /* over the picture */
+            ++step;
+            return;
+        }
+        if (scripted && !mouse_script_tick()) {
+            scripted = false;
+            step = 1000;  /* two more refreshes, then the last picture */
+        }
+        if (!scripted && ++step >= 1002) {
+            capture_save(c.name);
+            g_mouse_film = false;
+            ++i;
+            step = 0;
+        }
+        return;
+    }
     if (step == 0) {
         g_close_menus = true;
         close_dialog();
@@ -3532,6 +4196,10 @@ extern "C" void overlay_capture_tick(unsigned long frame) {
         }
     } else if (step == 8) {
         capture_save(c.name);
+    }
+    if (++step >= 9) {
+        step = 0;
+        ++i;
     }
 }
 
@@ -3583,13 +4251,33 @@ extern "C" void overlay_toast(const char* text) {
     g.toast_ms = SDL_GetTicks();
 }
 
+/* ImGui sees the mouse only while the bar is shown or the menu has the input (overlay_event); in
+   between, where it last saw the mouse is stale. */
+static bool g_mouse_stale = false;
+
 extern "C" void overlay_frame(void) {
     if (!g.ready || (!g.bar && !g.engaged && !g.peek && g.dialog == DIALOG_NONE && g_force_menu < 0 && !toast_live())) {
         g.popup_open = false;
+        g_mouse_stale = true;
         return;
     }
     if (SDL_GetWindowFlags(g.window) & SDL_WINDOW_MINIMIZED) {
         return;
+    }
+    if (!g.bar && !g.engaged) {
+        g_mouse_stale = true;
+    } else if (g_mouse_stale) {
+        /* the mouse where it is now, not where ImGui last saw it (under a row of the dropdown F1
+           opens, it would have lit or opened it) */
+        g_mouse_stale = false;
+        float mx = 0.0f;
+        float my = 0.0f;
+        SDL_GetMouseState(&mx, &my);
+        if (SDL_GetMouseFocus() == g.window) {
+            ImGui::GetIO().AddMousePosEvent(mx, my);
+        } else {
+            ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+        }
     }
     int w = 0;
     int h = 0;
@@ -3648,6 +4336,21 @@ extern "C" void overlay_frame(void) {
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    g_trace_row_count = 0;
+    g_trace_tip_shown = false;
+    {
+        /* who lights a row this refresh (row_hot_now): the mouse moved or clicked, so it takes over
+           from the keyboard's cursor; else the cursor while ImGui shows it */
+        ImGuiContext& gc = *ImGui::GetCurrentContext();
+        const bool mouse_acted = ImGui::IsMousePosValid()
+                                 && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || ImGui::IsMouseClicked(0)
+                                     || ImGui::IsMouseClicked(1));
+        if (mouse_acted && gc.NavCursorVisible) {
+            ImGui::SetNavCursorVisible(false);
+        }
+        g_nav_kb = gc.NavCursorVisible;
+        g_nav_id = gc.NavId;
+    }
     if (g_close_menus) {
         if (ImGui::GetCurrentContext()->OpenPopupStack.Size > 0) {
             ImGui::ClosePopupToLevel(0, true);  /* F1 again, or the captures' next step */
@@ -3667,12 +4370,15 @@ extern "C" void overlay_frame(void) {
         draw_dialog(top);
     }
     draw_toast(top);
+    draw_tip();
     g.popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     /* a bar shown only for a dropdown (F1 while hidden) goes again with the dropdown */
     if (g.peek && ++g.peek_age > 3 && !g.popup_open && g_force_menu < 0) {
         g.peek = false;
     }
     ImGui::Render();
+    trace_write();
+    ++g_trace_frame;
 
     float sx = 1.0f;
     float sy = 1.0f;
