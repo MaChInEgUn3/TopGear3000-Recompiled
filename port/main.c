@@ -149,7 +149,7 @@ static void print_usage(const char* prog) {
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
-            "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--state-test SAVE_FRAME LOAD_FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
@@ -349,6 +349,8 @@ int main(int argc, char* argv[]) {
             shop_unlock_opt = true;  /* the shop unlock cheat (cheats.h; docs/DECISIONS.md) */
         } else if (strcmp(argv[i], "--cheat-trace") == 0) {
             cheats_set_trace(true);  /* tests: each shop the unlock raises and gives back */
+        } else if (strcmp(argv[i], "--pads-trace") == 0) {
+            port_set_pads_trace(true);  /* tests: the game's pad words and VS players word */
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {

@@ -1,0 +1,36 @@
+# Player 3 alone behind the multitap (player 4 not plugged in): VS MODE, 3 PLAYERS, three names and
+# cars confirmed on each player's own pad, then player 3 alone holds X (accelerate) in the race.
+# pad3: present
+36 X
+48 .
+58 X
+69 .
+75 X
+88 .
+95 X
+105 .
+278 X
+290 .
+380 D
+386 .
+400 X
+406 .
+470 D
+474 .
+482 D
+486 .
+510 X
+516 .
+700 X
+700 2:X
+700 3:X
+706 .
+706 2:.
+706 3:.
+900 X
+900 2:X
+900 3:X
+906 .
+906 2:.
+906 3:.
+1500 3:X

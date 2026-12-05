@@ -31,9 +31,8 @@
 
 static FILE* g_rec = NULL;
 static char g_dir[1024];
-static uint16_t g_last1 = 0;
-static uint16_t g_last2 = 0;
-static int g_pad2_last = -1;
+static uint16_t g_last[4];        /* controller 1, players 2-4: the last buttons written */
+static int g_present_last[4] = {-1, -1, -1, -1};  /* players 2-4 ([1..3]): plugged in; -1 before the first frame */
 
 static void buttons_text(uint16_t mask, char out[16]) {
     static const char button_chars[] = "BYsSUDLRAXlr";
@@ -118,28 +117,35 @@ const char* port_report_dir(void) {
     return g_rec != NULL ? g_dir : NULL;
 }
 
-void port_report_inputs(unsigned long frame, uint16_t pad1, uint16_t pad2, bool pad2_present) {
+void port_report_inputs(unsigned long frame, const uint16_t pad[4], const bool present[4]) {
     if (g_rec == NULL) {
         return;
     }
     char text[16];
-    if (g_pad2_last < 0) {  /* after the first frame's events: the controllers plugged in */
-        fprintf(g_rec, "# pad2: %s\n", pad2_present ? "present" : "absent");
-        g_pad2_last = pad2_present ? 1 : 0;
+    if (g_present_last[1] < 0) {  /* after the first frame's events: the controllers plugged in */
+        /* players 3 and 4 (a multitap) are left out of a replay unless "present" */
+        for (int p = 1; p < 4; ++p) {
+            fprintf(g_rec, "# pad%d: %s\n", p + 1, present[p] ? "present" : "absent");
+            g_present_last[p] = present[p] ? 1 : 0;
+        }
     }
-    if (pad1 != g_last1) {
-        buttons_text(pad1, text);
-        fprintf(g_rec, "%lu %s\n", frame, text);
-        g_last1 = pad1;
+    for (int p = 0; p < 4; ++p) {
+        if (pad[p] != g_last[p]) {
+            buttons_text(pad[p], text);
+            if (p == 0) {
+                fprintf(g_rec, "%lu %s\n", frame, text);
+            } else {
+                fprintf(g_rec, "%lu %d:%s\n", frame, p + 1, text);
+            }
+            g_last[p] = pad[p];
+        }
     }
-    if (pad2 != g_last2) {
-        buttons_text(pad2, text);
-        fprintf(g_rec, "%lu 2:%s\n", frame, text);
-        g_last2 = pad2;
-    }
-    if ((pad2_present ? 1 : 0) != g_pad2_last) {
-        fprintf(g_rec, "# pad2 %s at frame %lu (not replayed)\n", pad2_present ? "plugged" : "unplugged", frame);
-        g_pad2_last = pad2_present ? 1 : 0;
+    for (int p = 1; p < 4; ++p) {
+        if ((present[p] ? 1 : 0) != g_present_last[p]) {
+            fprintf(g_rec, "# pad%d %s at frame %lu (not replayed)\n", p + 1, present[p] ? "plugged" : "unplugged",
+                    frame);
+            g_present_last[p] = present[p] ? 1 : 0;
+        }
     }
     fflush(g_rec);
 }
