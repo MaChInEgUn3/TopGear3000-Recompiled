@@ -933,7 +933,7 @@ void reset_pad() {
     settings_defaults(&d);
     memcpy(g.edit.pad, d.pad, sizeof g.edit.pad);
     memcpy(g.edit.pad_alt, d.pad_alt, sizeof g.edit.pad_alt);
-    changed("pad=defaults (both players, main and alternate)");
+    changed("pad=defaults (all players, main and alternate)");
 }
 
 void menu_game() {
@@ -1627,7 +1627,7 @@ void heading(const char* title) {
 /* ---- the controls editor (Controls > Keyboard and controllers...) ----
 
    After the reference's controls window (its design only; docs/DECISIONS.md, "The controls
-   editor"): Keyboard and Controller tabs, a Player 1 | Player 2 switch, "Unsaved changes" at the
+   editor"): Keyboard and Controller tabs, a Player 1 | 2 | 3 | 4 switch, "Unsaved changes" at the
    top; for the controller, which one plays as that player and its state; a SNES pad drawn here
    whose buttons can be clicked; the bindings grouped (D-pad, face buttons, shoulders, system),
    the controller's with a main and an alternate input each; a rebind that waits for everything to
@@ -1745,10 +1745,16 @@ void ctl_take() {
 }
 
 bool ctl_dirty() {
-    return memcmp(ctl.keys, g.edit.keys, sizeof ctl.keys) != 0 || memcmp(ctl.pad, g.edit.pad, sizeof ctl.pad) != 0
-           || memcmp(ctl.alt, g.edit.pad_alt, sizeof ctl.alt) != 0
-           || strcmp(ctl.controller[0], g.edit.controller[0]) != 0
-           || strcmp(ctl.controller[1], g.edit.controller[1]) != 0;
+    if (memcmp(ctl.keys, g.edit.keys, sizeof ctl.keys) != 0 || memcmp(ctl.pad, g.edit.pad, sizeof ctl.pad) != 0
+        || memcmp(ctl.alt, g.edit.pad_alt, sizeof ctl.alt) != 0) {
+        return true;
+    }
+    for (int p = 0; p < SETTINGS_PLAYERS; ++p) {
+        if (strcmp(ctl.controller[p], g.edit.controller[p]) != 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void ctl_apply() {
@@ -1759,8 +1765,9 @@ void ctl_apply() {
     memcpy(g.edit.pad, ctl.pad, sizeof ctl.pad);
     memcpy(g.edit.pad_alt, ctl.alt, sizeof ctl.alt);
     memcpy(g.edit.controller, ctl.controller, sizeof ctl.controller);
-    changed("controls: bindings and controllers applied (controller1=%s, controller2=%s)", ctl.controller[0],
-            ctl.controller[1]);
+    changed("controls: bindings and controllers applied (controller1=%s, controller2=%s, controller3=%s, "
+            "controller4=%s)",
+            ctl.controller[0], ctl.controller[1], ctl.controller[2], ctl.controller[3]);
     ctl_say(false, "Controls saved.");
 }
 
@@ -2065,7 +2072,7 @@ bool ctl_tab(const char* label, bool on, bool enabled, float h) {
     return pressed && enabled;
 }
 
-/* A segment of the Player 1 | Player 2 switch. */
+/* A segment of the Player 1 | 2 | 3 | 4 switch. */
 bool ctl_segment(const char* label, bool on, float w, float h) {
     const ImVec2 a = ImGui::GetCursorScreenPos();
     char id[48];
@@ -2163,25 +2170,41 @@ void ctl_controller_row(float row_h) {
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(8.0f * u), roundf(3.0f * u)));
     if (ImGui::BeginCombo("##controller", preview)) {
-        const int other = 1 - ctl.player;
         if (ImGui::Selectable("Automatic - first free controller", strcmp(choice_now, "auto") == 0)) {
             snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "auto");
         }
         if (ImGui::Selectable("None - no controller for this player", strcmp(choice_now, "none") == 0)) {
             snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "none");
         }
-        char guid_other[64];
-        ctl_guid_of(ctl.controller[other], guid_other, sizeof guid_other);
         for (int i = 0; i < count; ++i) {
             char guid[64];
             char label[160];
             port_input_pad_guid(i, guid, sizeof guid);
-            const bool theirs = port_input_player_pad_index(other) == i || strcmp(guid, guid_other) == 0;
-            snprintf(label, sizeof label, "%s #%d%s##dev%d", port_input_pad_name(i), i + 1, theirs ? " (other player)" : "",
-                     i);
+            /* another player plays on it now (-1: none), and another player chose it (-1: none) */
+            int playing_as = -1;
+            int chosen_by = -1;
+            for (int q = 0; q < SETTINGS_PLAYERS; ++q) {
+                if (q == ctl.player) {
+                    continue;
+                }
+                char guid_q[64];
+                ctl_guid_of(ctl.controller[q], guid_q, sizeof guid_q);
+                if (chosen_by < 0 && strcmp(guid, guid_q) == 0) {
+                    chosen_by = q;
+                }
+                if (playing_as < 0 && port_input_player_pad_index(q) == i) {
+                    playing_as = q;
+                }
+            }
+            const int theirs = chosen_by >= 0 ? chosen_by : playing_as;
+            char mark[24] = "";
+            if (theirs >= 0) {
+                snprintf(mark, sizeof mark, " (player %d)", theirs + 1);
+            }
+            snprintf(label, sizeof label, "%s #%d%s##dev%d", port_input_pad_name(i), i + 1, mark, i);
             if (ImGui::Selectable(label, connected_as == i)) {
-                if (strcmp(guid, guid_other) == 0) {
-                    ctl_say(true, "That controller belongs to the other player. Release it there first.");
+                if (chosen_by >= 0) {
+                    ctl_say(true, "That controller belongs to player %d. Release it there first.", chosen_by + 1);
                 } else {
                     snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "%s %s", guid,
                              port_input_pad_name(i));
@@ -2447,7 +2470,7 @@ void ctl_head() {
         ctl_take();
     }
     ctl_listen_tick();
-    if (ctl.player == 1) {
+    if (ctl.player != 0) {
         ctl.tab = 1;  /* the keyboard plays as player 1 only */
     }
     const float tab_h = roundf(28.0f * u);
@@ -2465,27 +2488,33 @@ void ctl_head() {
         ctl.tab = 1;
     }
     const float tabs_end = ImGui::GetItemRectMax().x;
-    /* Player 1 | Player 2 at the right of the tabs, or on a line of its own when there is no room */
+    /* Player 1 | 2 | 3 | 4 at the right of the tabs, or on a line of its own when there is no room;
+       "P1" ... when even that is too narrow for "Player 1" */
+    const int n = SETTINGS_PLAYERS;
     float seg_w = roundf(78.0f * u);
     const float seg_h = roundf(22.0f * u);
-    float sx = a.x + w - seg_w * 2.0f;
+    float sx = a.x + w - seg_w * (float)n;
     float sy = a.y + roundf((tab_h - seg_h) * 0.5f);
     float extra = 0.0f;
     if (sx < tabs_end + roundf(8.0f * u)) {
-        seg_w = floorf(w * 0.5f) < seg_w ? floorf(w * 0.5f) : seg_w;
-        sx = a.x + w - seg_w * 2.0f;
+        seg_w = floorf(w / (float)n) < seg_w ? floorf(w / (float)n) : seg_w;
+        sx = a.x + w - seg_w * (float)n;
         sy = a.y + tab_h + roundf(4.0f * u);
         extra = seg_h + roundf(4.0f * u);
     }
-    {
-        ImGui::SetCursorScreenPos(ImVec2(sx, sy));
-        if (ctl_segment("Player 1", ctl.player == 0, seg_w, seg_h) && g.capture == CAPTURE_NONE) {
-            ctl.player = 0;
+    const bool short_names = ImGui::CalcTextSize("Player 4").x + roundf(8.0f * u) > seg_w;
+    ImGui::SetCursorScreenPos(ImVec2(sx, sy));
+    for (int p = 0; p < n; ++p) {
+        char label[16];
+        snprintf(label, sizeof label, short_names ? "P%d" : "Player %d", p + 1);
+        if (p > 0) {
+            ImGui::SameLine();
         }
-        ImGui::SameLine();
-        if (ctl_segment("Player 2", ctl.player == 1, seg_w, seg_h) && g.capture == CAPTURE_NONE) {
-            ctl.player = 1;
-            ctl.tab = 1;
+        if (ctl_segment(label, ctl.player == p, seg_w, seg_h) && g.capture == CAPTURE_NONE) {
+            ctl.player = p;
+            if (p != 0) {
+                ctl.tab = 1;
+            }
         }
     }
     ImGui::PopStyleVar();
@@ -2820,7 +2849,7 @@ void ctl_modal() {
 /* Captures (--menu-capture): the editor's states, set without a keyboard or a controller. */
 void ctl_capture_state(int state) {
     ctl_take();
-    ctl.player = 0;
+    ctl.player = state == 6 ? 2 : (state == 7 ? 3 : 0);  /* 6, 7: players 3 and 4 */
     ctl.tab = state == 1 ? 0 : 1;
     ctl.row = 5;
     ctl.slot = 0;
@@ -3410,6 +3439,8 @@ const CaptureStep k_capture_steps[] = {
     {-1, {}, DIALOG_CONTROLS, 0, 4, "dialog_controls_close"},
     {-1, {}, DIALOG_CONTROLS, 0, 4, "dialog_controls_close_after_click", "M"},
     {-1, {}, DIALOG_CONTROLS, 0, 5, "dialog_controls_defaults"},
+    {-1, {}, DIALOG_CONTROLS, 0, 6, "dialog_controls_player3"},
+    {-1, {}, DIALOG_CONTROLS, 0, 7, "dialog_controls_player4"},
     /* the keyboard in the dropdowns: into a sub-menu and out, to the next menu, a check that
        keeps its dropdown, Esc a level at a time, an action that closes it all; F1 with the bar
        hidden */
