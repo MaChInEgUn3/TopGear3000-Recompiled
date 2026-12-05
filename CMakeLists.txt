@@ -1098,6 +1098,35 @@ set_tests_properties(game_tester_vs_race PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# Players 3 and 4 (input.c, a multitap in port 2; docs/DECISIONS.md, "Players 3 and 4 (the
+# multitap)"): tests/movies/vs_four_players.txt plugs both in ("# pad3: present", "# pad4:
+# present"). With four pads present the VS menu lights 1-4 PLAYERS; 4 PLAYERS sets $03DC = $00F2 (pads
+# 1-4 at bits 4-7, mode 2); each player confirms a name and a car on its own pad ("2:", "3:", "4:"
+# lines: the game's held words $0010/$0014/$0018 show it), and in the race players 3 and 4 alone hold
+# X: the bottom pair's views move (the picture), the top pair's stay at 0. The same movie without the
+# two headers shows 3 and 4 PLAYERS dimmed and never reaches the VS race (no match: 2026-12-05).
+add_test(NAME game_vs_four_players
+  COMMAND tg3000 --movie tests/movies/vs_four_players.txt --fast --frames 1991 --pads-trace --shot 1990 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_vs_four_players PROPERTIES
+  PASS_REGULAR_EXPRESSION "pads: frame 511 held 0040 0000 0000 0000 0001 vs 00F2\n.*pads: frame 701 held 0040 0040 0040 0040 0001 vs 00F2\n.*pads: frame 1501 held 0000 0000 0040 0040 0001 vs 00F2\n.*frame 1990 picture hash 97ff13002ea79455 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# Player 3 without player 4 (the multitap's pair 1 empty: pad 4 reads absent, 0001): 3 PLAYERS,
+# $03DC = $0072; player 3 alone drives.
+add_test(NAME game_vs_three_players
+  COMMAND tg3000 --movie tests/movies/vs_three_players.txt --fast --frames 1991 --pads-trace --shot 1990 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_vs_three_players PROPERTIES
+  PASS_REGULAR_EXPRESSION "pads: frame 511 held 0040 0000 0000 0001 0001 vs 0072\n.*pads: frame 701 held 0040 0040 0040 0001 0001 vs 0072\n.*pads: frame 1501 held 0000 0000 0040 0001 0001 vs 0072\n.*frame 1990 picture hash 05765ec63cc90e99 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The whole game in the original's order (decomp game_main): boot, title card, intro, options menu.
 add_test(NAME game_main_to_options
   COMMAND tg3000 --fast --frames 3400 --shot 3300 -

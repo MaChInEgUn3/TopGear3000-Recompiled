@@ -70,6 +70,8 @@ static unsigned long g_shots_every = 1;
 static unsigned long g_wram_out_frame = 0;
 /* --bonus-trace (tests): the secret-bonus helper's end-of-race state and prizes (bonus_helper.c). */
 static bool g_bonus_trace = false;
+/* --pads-trace (tests): a line whenever the game's pad words or its VS players word change. */
+static bool g_pads_trace PORT_UNSAVED = false;
 static const char* g_wram_out_path = NULL;
 /* --wram-at, repeatable (test only): the original's memory handed over at these refreshes */
 #define WRAM_AT_MAX 2048
@@ -101,14 +103,14 @@ static _Alignas(64) unsigned char g_task2_stack[TASK2_STACK_SIZE];
 typedef struct {
     long step;
     uint16_t mask;
-    uint8_t pad;                        /* 0: controller 1; 1: controller 2 (a "2:" line) */
+    uint8_t pad;                        /* 0: controller 1; 1-3: players 2-4 (a "2:", "3:" or "4:" line) */
 } MovieEvent;
 
 static MovieEvent* g_movie_events = NULL;
 static size_t g_movie_len = 0;
 static size_t g_movie_idx = 0;
 static uint16_t g_movie_held = 0;
-static uint16_t g_movie_held2 = 0;      /* controller 2's buttons ("2:" lines) */
+static uint16_t g_movie_held_p[4];      /* players 2-4's buttons ([1..3]: "2:", "3:", "4:" lines) */
 static long g_movie_offset = 0;
 /* --movie-offset-from FRAME N, given once per re-alignment (the console's longer loads): from
    port frame FRAME on, the offset is N; the switch with the latest FRAME not after the frame
@@ -134,8 +136,8 @@ static uint16_t movie_buttons_for_frame(unsigned long frame) {
     }
     long step = (long)frame + offset;
     while (g_movie_idx < g_movie_len && g_movie_events[g_movie_idx].step <= step) {
-        if (g_movie_events[g_movie_idx].pad == 1u) {
-            g_movie_held2 = g_movie_events[g_movie_idx].mask;
+        if (g_movie_events[g_movie_idx].pad != 0u) {
+            g_movie_held_p[g_movie_events[g_movie_idx].pad] = g_movie_events[g_movie_idx].mask;
         } else {
             g_movie_held = g_movie_events[g_movie_idx].mask;
         }
@@ -807,6 +809,23 @@ static void hold_while_paused(void) {
     g_next_frame_ns = 0;  /* the pacing starts again from now */
 }
 
+/* --pads-trace: what the game's pad read (decomp pads_read) left at its frame's end: the held
+   words of controller 1 and the four multitap pads ($000C, $0010, $0014, $0018, $001C; an absent
+   pad reads 0001), and $03DC (the VS race's players, vs_players_set: their pads at bits 4-7, mode
+   2). Printed at a refresh's start when one of them changed. */
+static void pads_trace(unsigned long frame) {
+    static uint16_t last[6] PORT_UNSAVED;
+    static bool started PORT_UNSAVED = false;
+    const uint16_t now[6] = {rd16(0x000C), rd16(0x0010), rd16(0x0014), rd16(0x0018), rd16(0x001C), rd16(0x03DC)};
+    if (started && memcmp(now, last, sizeof now) == 0) {
+        return;
+    }
+    started = true;
+    memcpy(last, now, sizeof last);
+    printf("pads: frame %lu held %04X %04X %04X %04X %04X vs %04X\n", frame, now[0], now[1], now[2], now[3], now[4],
+           now[5]);
+}
+
 static void pump_events_and_input(void) {
     poll_events();
     /* Test-only scripted press (--press) and movie replay (--movie): OR'd into controller 1. */
@@ -817,14 +836,19 @@ static void pump_events_and_input(void) {
     }
     test_mask |= movie_buttons_for_frame(g_frame_count);
     port_input_set_test_mask(test_mask);
-    port_input_set_test_mask2(g_movie_held2);  /* the movie's "2:" lines: controller 2 */
+    for (int p = 1; p < 4; ++p) {
+        port_input_set_test_mask_player(p, g_movie_held_p[p]);  /* the movie's "2:" ... "4:" lines */
+    }
     /* a password typed in (QoL): this refresh's buttons, from where the game's cursor is */
     password_typer_frame(g_frame_count, SDL_GetRenderWindow(g_renderer));
     test_effects_for_frame(g_frame_count);
     if (port_report_dir() != NULL) {  /* --debug-report: this frame's buttons, as the game reads them */
-        bool pad2_present = false;
-        const uint16_t pad2 = port_input_pad2_now(&pad2_present);
-        port_report_inputs(g_frame_count, input_pad1(), pad2, pad2_present);
+        uint16_t pad[4] = {input_pad1(), 0, 0, 0};
+        bool present[4] = {true, false, false, false};
+        for (int p = 1; p < 4; ++p) {
+            pad[p] = port_input_pad_now(p, &present[p]);
+        }
+        port_report_inputs(g_frame_count, pad, present);
     }
 
     for (int wa = 0; wa < g_wram_at_n; ++wa) {
@@ -845,6 +869,9 @@ static void pump_events_and_input(void) {
     }
     if (g_bonus_trace) {
         bonus_helper_trace(g_frame_count);
+    }
+    if (g_pads_trace) {
+        pads_trace(g_frame_count);
     }
     password_vault_frame(g_frame_count);  /* read only (QoL): the passwords shown, */
     track_records_frame(g_frame_count);   /* the race clock at each lap */
@@ -1351,6 +1378,10 @@ void port_set_split_smooth(bool on) {
     g_split_smooth = on;
 }
 
+void port_set_pads_trace(bool on) {
+    g_pads_trace = on;
+}
+
 void port_set_bonus_trace(bool on) {
     g_bonus_trace = on;
 }
@@ -1733,7 +1764,7 @@ void port_set_movie(const char* path, long offset) {
     g_movie_len = 0;
     g_movie_idx = 0;
     g_movie_held = 0;
-    g_movie_held2 = 0;
+    memset(g_movie_held_p, 0, sizeof g_movie_held_p);
     g_movie_offset = offset;
     g_movie_switches = 0;
 
@@ -1744,9 +1775,18 @@ void port_set_movie(const char* path, long offset) {
     char line[256];
     size_t cap = 0;
     bool pad2_absent = false;  /* a tester's session recorded with no controller 2 (report.c) */
+    /* players 3 and 4 (a multitap in port 2): only when the movie says so */
+    bool pad3_present = false;
+    bool pad4_present = false;
     while (fgets(line, sizeof(line), f) != NULL) {
         if (strncmp(line, "# pad2: absent", 14) == 0) {
             pad2_absent = true;
+        }
+        if (strncmp(line, "# pad3: present", 15) == 0) {
+            pad3_present = true;
+        }
+        if (strncmp(line, "# pad4: present", 15) == 0) {
+            pad4_present = true;
         }
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') {
             continue;
@@ -1756,11 +1796,12 @@ void port_set_movie(const char* path, long offset) {
         if (sscanf(line, "%ld %63s", &step, buttons) < 1) {
             continue;
         }
-        /* "2:<buttons>": controller 2 (the decomp bench's movie format since 2053ba1). */
+        /* "2:<buttons>": controller 2 (the decomp bench's movie format since 2053ba1); "3:" and
+           "4:" players 3 and 4, the port's own. */
         uint8_t pad = 0;
         const char* from = buttons;
-        if (buttons[0] == '2' && buttons[1] == ':') {
-            pad = 1;
+        if (buttons[0] >= '2' && buttons[0] <= '4' && buttons[1] == ':') {
+            pad = (uint8_t)(buttons[0] - '1');
             from = buttons + 2;
         }
         uint16_t mask = 0;
@@ -1785,7 +1826,9 @@ void port_set_movie(const char* path, long offset) {
         ++g_movie_len;
     }
     fclose(f);
-    port_input_set_pad2_present(!pad2_absent);
+    port_input_set_pad_present(1, !pad2_absent);
+    port_input_set_pad_present(2, pad3_present);
+    port_input_set_pad_present(3, pad4_present);
 }
 
 void port_set_movie_offset_from(unsigned long frame, long offset) {
@@ -1803,7 +1846,7 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
     g_screen_returned = false;
     g_movie_idx = 0;
     g_movie_held = 0;
-    g_movie_held2 = 0;
+    memset(g_movie_held_p, 0, sizeof g_movie_held_p);
     /* save states: the game's stack is this frame and the ones below it */
     savestate_init(__builtin_frame_address(0), g_ram);
 
@@ -1820,7 +1863,9 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
         free(g_movie_events);
         g_movie_events = NULL;
         g_movie_len = 0;
-        port_input_set_pad2_present(false);
+        for (int p = 1; p < 4; ++p) {
+            port_input_set_pad_present(p, false);
+        }
         if (g_texture != NULL) {
             SDL_DestroyTexture(g_texture);
             g_texture = NULL;

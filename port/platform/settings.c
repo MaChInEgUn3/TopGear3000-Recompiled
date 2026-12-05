@@ -241,22 +241,27 @@ static bool write_file(const char* path, const port_settings* s) {
             "; player 1's second binding for each SNES button, the same names as [pad]: either\n"
             "; one holds the button. The default has the left stick as the d-pad.\n");
     write_pad(f, s->pad_alt[0]);
-    fprintf(f,
-            "\n"
-            "[pad2]\n"
-            "; player 2's controller, as [pad]\n");
-    write_pad(f, s->pad[1]);
-    fprintf(f,
-            "\n"
-            "[pad2_alt]\n"
-            "; player 2's second binding, as [pad_alt]\n");
-    write_pad(f, s->pad_alt[1]);
+    for (int p = 1; p < SETTINGS_PLAYERS; ++p) {
+        /* players 3 and 4 play through a multitap: the game's VS race up to four players */
+        fprintf(f,
+                "\n"
+                "[pad%d]\n"
+                "; player %d's controller, as [pad]\n",
+                p + 1, p + 1);
+        write_pad(f, s->pad[p]);
+        fprintf(f,
+                "\n"
+                "[pad%d_alt]\n"
+                "; player %d's second binding, as [pad_alt]\n",
+                p + 1, p + 1);
+        write_pad(f, s->pad_alt[p]);
+    }
     fprintf(f,
             "\n"
             "[players]\n"
-            "; the controller each player uses: auto (the first connected one the other player\n"
-            "; does not have; the keyboard is always player 1's), none, or one the in-game menu\n"
-            "; chose (its SDL GUID, then its name)\n");
+            "; the controller each player uses: auto (the first connected one no other player\n"
+            "; has; the keyboard is always player 1's, players 3 and 4 play on controllers\n"
+            "; only), none, or one the in-game menu chose (its SDL GUID, then its name)\n");
     for (int p = 0; p < SETTINGS_PLAYERS; ++p) {
         fprintf(f, "controller%d=", p + 1);
         for (const char* c = s->controller[p]; *c != '\0'; ++c) {  /* one line, whatever the name */
@@ -317,10 +322,26 @@ static int button_index(const char* key) {
     return -1;
 }
 
+/* [pad], [pad2] ... [pad4] are SECTION_PAD with the player in section_player; the _alt ones
+   SECTION_PAD_ALT. */
 enum section {
     SECTION_NONE, SECTION_GAME, SECTION_SOUND, SECTION_CHEATS, SECTION_KEYS, SECTION_PAD, SECTION_PAD_ALT,
-    SECTION_PAD2, SECTION_PAD2_ALT, SECTION_PLAYERS, SECTION_UNKNOWN
+    SECTION_PLAYERS, SECTION_UNKNOWN
 };
+
+/* "pad", "pad2" ... "pad4" (player 0-3), with "_alt" after it when alt: the player, else -1. */
+static int pad_section_player(const char* name, bool alt) {
+    if (SDL_strncasecmp(name, "pad", 3) != 0) {
+        return -1;
+    }
+    const char* rest = name + 3;
+    int p = 0;
+    if (*rest >= '2' && *rest <= '0' + SETTINGS_PLAYERS) {
+        p = *rest - '1';
+        ++rest;
+    }
+    return SDL_strcasecmp(rest, alt ? "_alt" : "") == 0 ? p : -1;
+}
 
 static void warn(int line, const char* what, const char* key, const char* value) {
     fprintf(stderr, "%s line %d: %s \"%s\"", SETTINGS_FILE, line, what, key);
@@ -406,13 +427,13 @@ static void read_sound(port_settings* s, int line, const char* key, const char* 
     }
 }
 
-/* [players]: "auto", "none", or a device: an SDL GUID string (32 hex digits), then its name. */
+/* [players] controller1 ... controller4: "auto", "none", or a device: an SDL GUID string (32 hex
+   digits), then its name. */
 static void read_players(port_settings* s, int line, const char* key, const char* value) {
     int p = -1;
-    if (strcmp(key, "controller1") == 0) {
-        p = 0;
-    } else if (strcmp(key, "controller2") == 0) {
-        p = 1;
+    if (strncmp(key, "controller", 10) == 0 && key[10] >= '1' && key[10] <= '0' + SETTINGS_PLAYERS &&
+        key[11] == '\0') {
+        p = key[10] - '1';
     } else {
         warn(line, "unknown setting", key, NULL);
         return;
@@ -456,8 +477,11 @@ void settings_load_file(port_settings* s) {
         return;
     }
     enum section section = SECTION_NONE;
-    bool saw_pad2 = false;      /* a file from before [pad2]: player 2 used [pad] */
-    bool saw_pad2_alt = false;
+    int section_player = 0;     /* the player of a SECTION_PAD / SECTION_PAD_ALT */
+    /* A file from before [pad2] (player 2 used [pad]) or before [pad3] and [pad4]: a player
+       without its section takes player 1's. */
+    bool saw_pad[SETTINGS_PLAYERS] = {true};
+    bool saw_pad_alt[SETTINGS_PLAYERS] = {true};
     char buf[512];
     int line = 0;
     while (fgets(buf, sizeof buf, f) != NULL) {
@@ -484,18 +508,23 @@ void settings_load_file(port_settings* s) {
                 *close = '\0';
             }
             const char* name = trim(text + 1);
-            section = SDL_strcasecmp(name, "game") == 0       ? SECTION_GAME
-                      : SDL_strcasecmp(name, "sound") == 0    ? SECTION_SOUND
-                      : SDL_strcasecmp(name, "cheats") == 0   ? SECTION_CHEATS
-                      : SDL_strcasecmp(name, "keys") == 0     ? SECTION_KEYS
-                      : SDL_strcasecmp(name, "pad") == 0      ? SECTION_PAD
-                      : SDL_strcasecmp(name, "pad_alt") == 0  ? SECTION_PAD_ALT
-                      : SDL_strcasecmp(name, "pad2") == 0     ? SECTION_PAD2
-                      : SDL_strcasecmp(name, "pad2_alt") == 0 ? SECTION_PAD2_ALT
-                      : SDL_strcasecmp(name, "players") == 0  ? SECTION_PLAYERS
-                                                              : SECTION_UNKNOWN;
-            saw_pad2 = saw_pad2 || (close != NULL && section == SECTION_PAD2);
-            saw_pad2_alt = saw_pad2_alt || (close != NULL && section == SECTION_PAD2_ALT);
+            const int pad_player = pad_section_player(name, false);
+            const int alt_player = pad_section_player(name, true);
+            section = SDL_strcasecmp(name, "game") == 0      ? SECTION_GAME
+                      : SDL_strcasecmp(name, "sound") == 0   ? SECTION_SOUND
+                      : SDL_strcasecmp(name, "cheats") == 0  ? SECTION_CHEATS
+                      : SDL_strcasecmp(name, "keys") == 0    ? SECTION_KEYS
+                      : pad_player >= 0                      ? SECTION_PAD
+                      : alt_player >= 0                      ? SECTION_PAD_ALT
+                      : SDL_strcasecmp(name, "players") == 0 ? SECTION_PLAYERS
+                                                             : SECTION_UNKNOWN;
+            section_player = pad_player >= 0 ? pad_player : (alt_player >= 0 ? alt_player : 0);
+            if (close != NULL && section == SECTION_PAD) {
+                saw_pad[section_player] = true;
+            }
+            if (close != NULL && section == SECTION_PAD_ALT) {
+                saw_pad_alt[section_player] = true;
+            }
             if (close == NULL) {
                 fprintf(stderr, "%s line %d: no ']' after \"[%s\", the lines below it are ignored\n",
                         SETTINGS_FILE, line, name);
@@ -532,6 +561,7 @@ void settings_load_file(port_settings* s) {
         }
         if (section == SECTION_PLAYERS) {
             read_players(s, line, key, value);
+            continue;
         } else if (section == SECTION_CHEATS) {
             read_cheats(s, line, key, value);
             continue;
@@ -554,22 +584,22 @@ void settings_load_file(port_settings* s) {
                 s->keys[i] = sc;
             }
         } else {
-            pad_input* slot = section == SECTION_PAD       ? &s->pad[0][i]
-                              : section == SECTION_PAD_ALT ? &s->pad_alt[0][i]
-                              : section == SECTION_PAD2    ? &s->pad[1][i]
-                                                           : &s->pad_alt[1][i];
+            pad_input* slot = section == SECTION_PAD ? &s->pad[section_player][i]
+                                                     : &s->pad_alt[section_player][i];
             if (!settings_pad_input_parse(value, slot)) {
                 warn(line, "unknown controller button for", key, value);
             }
         }
     }
     fclose(f);
-    for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
-        if (!saw_pad2) {
-            s->pad[1][i] = s->pad[0][i];
-        }
-        if (!saw_pad2_alt) {
-            s->pad_alt[1][i] = s->pad_alt[0][i];
+    for (int p = 1; p < SETTINGS_PLAYERS; ++p) {
+        for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
+            if (!saw_pad[p]) {
+                s->pad[p][i] = s->pad[0][i];
+            }
+            if (!saw_pad_alt[p]) {
+                s->pad_alt[p][i] = s->pad_alt[0][i];
+            }
         }
     }
     *file_copy() = *s;

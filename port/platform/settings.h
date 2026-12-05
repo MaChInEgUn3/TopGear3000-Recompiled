@@ -15,14 +15,16 @@
 #define SETTINGS_BUTTONS 12
 
 typedef struct {
-    const char* name;  /* the key in [keys], [pad], [pad_alt], [pad2] and [pad2_alt] */
+    const char* name;  /* the key in [keys], [pad], [pad_alt], [pad2] ... [pad4_alt] */
     uint16_t bit;      /* the button's bit in the controller word ($8000 B ... $0010 R) */
 } settings_button;
 
 extern const settings_button settings_buttons[SETTINGS_BUTTONS];
 
-/* The players a controller can play as: [pad]/[pad_alt] player 1, [pad2]/[pad2_alt] player 2. */
-#define SETTINGS_PLAYERS 2
+/* The players a controller can play as: [pad]/[pad_alt] player 1, [pad2]/[pad2_alt] player 2,
+   [pad3]/[pad3_alt] and [pad4]/[pad4_alt] players 3 and 4 (a multitap in port 2, input.c; they
+   have no keyboard). */
+#define SETTINGS_PLAYERS 4
 
 /* A controller input a binding names: an SDL_GamepadButton (0 up), a stick direction or a
    trigger (PAD_*), or PAD_NONE. */
@@ -50,7 +52,7 @@ const char* settings_pad_input_name(pad_input in);
 /* The input a name gives (any case); false when unknown. */
 bool settings_pad_input_parse(const char* name, pad_input* out);
 
-/* [players] controller1/controller2: "auto", "none", or "<SDL GUID string> <name>". */
+/* [players] controller1 ... controller4: "auto", "none", or "<SDL GUID string> <name>". */
 #define SETTINGS_CONTROLLER_NAME_MAX 96
 
 typedef struct {
@@ -75,10 +77,11 @@ typedef struct {
     SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order (player 1) */
     /* The controller bindings, by settings_buttons' order; a SNES button is held when its main
        or its alternate input is. */
-    pad_input pad[SETTINGS_PLAYERS][SETTINGS_BUTTONS];     /* [pad] player 1, [pad2] player 2: the main binding */
-    pad_input pad_alt[SETTINGS_PLAYERS][SETTINGS_BUTTONS]; /* [pad_alt], [pad2_alt]: the alternate binding */
-    /* [players] controller1, controller2: "auto" (the first connected controller the other
-       player does not have), "none", or a device: "<SDL GUID string> <name>" (input.c). */
+    pad_input pad[SETTINGS_PLAYERS][SETTINGS_BUTTONS];     /* [pad] player 1, [pad2] ... [pad4]: the main binding */
+    pad_input pad_alt[SETTINGS_PLAYERS][SETTINGS_BUTTONS]; /* [pad_alt], [pad2_alt] ... [pad4_alt]: the alternate binding */
+    /* [players] controller1 ... controller4: "auto" (the first connected controller no other
+       player has), "none", or a device: "<SDL GUID string> <name>" (input.c). A file without
+       [pad3]/[pad4] (or their _alt) gives those players [pad]/[pad_alt], as one without [pad2]. */
     char controller[SETTINGS_PLAYERS][SETTINGS_CONTROLLER_NAME_MAX];
 } port_settings;
 

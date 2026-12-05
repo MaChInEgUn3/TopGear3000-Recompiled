@@ -37,6 +37,10 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
   race; the Japanese one plays as far, but its menus, intro, shop, race and ticker are not drawn
   yet (black). Some of their screens still follow the USA version's pictures, and a few helpers
   are off there.
+- VS MODE for three and four players: players 3 and 4 play on their own controllers (the port
+  plugs a multitap in when either has one), each with its own bindings (`[pad3]`, `[pad4]`) and a
+  Player 1-4 switch in the controls editor. Tested with scripted presses through the menus to a
+  four- and a three-player VS race; no real third and fourth controllers have been tried yet.
 - Quick save states inside one session: ten slots (F5 saves, F9 loads, F6 / F7 choose the slot,
   or the menu's Save states section), every screen included, with a notice on the picture.
 - Game > Reset game: back to the first screen without quitting, like the console's reset button.

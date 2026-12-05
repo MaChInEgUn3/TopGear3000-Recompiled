@@ -23,9 +23,11 @@
   `port_nmi_hook()` for `$0008`).
 - `port/platform/` — the port's side of the decomp's `platform.h`: `frame.c` (the frame boundary,
   `g_ram`/`g_rom`, timing, sound message, DSP-4 stop), `input.c` (keyboard and gamepads, mapped
-  by the settings: player 1 the keyboard and a controller, player 2 a controller, chosen by
+  by the settings: player 1 the keyboard and a controller, players 2-4 a controller each, chosen by
   `[players]`; each SNES button a main and an alternate controller input, a button, a stick
-  direction or a trigger), `settings.c` (`tg3000.ini` next to the program: a small INI reader, the
+  direction or a trigger; it answers the decomp's `input_pad1` / `input_multitap_pair`: port 2
+  holds player 2's standard controller, or a multitap with players 2-4 when player 3 or 4 is
+  plugged in), `settings.c` (`tg3000.ini` next to the program: a small INI reader, the
   defaults, the key and button mapping, per player; main.c reads it, then the command line over it; runs
   with `--frames` or `--movie` skip it; `settings_file()` is the file's own copy, which the
   menu edits and `settings_save_file` writes), `report.c` (`--debug-report`),

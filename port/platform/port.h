@@ -13,14 +13,17 @@ void port_fatal(const char* what);
 void port_input_event(const SDL_Event* event);
 const uint8_t* port_sound_last_message(void);
 
-/* Test only: buttons held by a script, OR'ed into controller 1. */
+/* Test only: buttons held by a script, OR'ed into controller 1; and into player 2, 3 or 4's
+   (`player` 1-3: a movie's "2:", "3:" and "4:" lines). */
 void port_input_set_test_mask(uint16_t mask);
-void port_input_set_test_mask2(uint16_t mask);
+void port_input_set_test_mask_player(int player, uint16_t mask);
 /* Typing a password in (password_typer.c): while active, controller 1 reads `mask` alone and the
    player's buttons (keyboard, controllers, a test movie's) are hidden from the game. */
 void port_input_set_typer(bool active, uint16_t mask);
-/* Test only: report a standard controller in port 2 (e.g. during --movie replay). */
-void port_input_set_pad2_present(bool present);
+/* Test only: report player 2, 3 or 4 (`player` 1-3) plugged in whatever the controllers: player 2
+   a standard controller in port 2 (during --movie replay), 3 or 4 a multitap there ("# pad3:
+   present", "# pad4: present" in the movie). */
+void port_input_set_pad_present(int player, bool present);
 /* Test only: hold A+B for 6 frames from press_frame (0 = never); expect_return makes
    port_run return 2 if the screen function has not returned when the frame limit ends. */
 void port_set_test_options(unsigned long press_frame, bool expect_return);
@@ -72,6 +75,9 @@ void port_set_race_60(bool on);
 /* Test only (--race-trace): one line per game second of the race (the refreshes the game counted
    since its loop's start, $1E9E summed): the clock, the player's car, the other cars' progress. */
 void port_set_race_trace(bool on);
+/* Test only (--pads-trace): a line when the game's pad words ($000C-$001C, held) or its VS players
+   word ($03DC) change. */
+void port_set_pads_trace(bool on);
 /* Test only (--bonus-trace): print the secret-bonus helper's race ends and prizes (bonus_helper.h). */
 void port_set_bonus_trace(bool on);
 /* Test only: the refresh count of each race step from a recording of the original (one count
@@ -81,7 +87,8 @@ bool port_set_race_refresh_replay(const char* path);
    program with the session's buttons (a movie), and on a stop or F12 the game's memory. */
 bool port_report_start(int argc, char* argv[]);
 const char* port_report_dir(void);
-void port_report_inputs(unsigned long frame, uint16_t pad1, uint16_t pad2, bool pad2_present);
+/* pad[0] is controller 1; pad[1..3] and present[1..3] players 2-4 as the game reads them. */
+void port_report_inputs(unsigned long frame, const uint16_t pad[4], const bool present[4]);
 void port_report_mark(unsigned long frame);
 void port_report_stop(unsigned long frame, const char* what);
 /* The in-game menu (overlay.cpp, set once per refresh by frame.c): while blocked the game sees
@@ -94,10 +101,11 @@ void port_input_hide_key(SDL_Scancode key);
 /* The debug report: a line "# menu: <what> at frame <frame>" (a setting changed in the in-game
    menu; the movie reader skips it). */
 void port_report_note(unsigned long frame, const char* what);
-/* Controller 2 as the game would read it now (input.c), and whether it is present. */
-uint16_t port_input_pad2_now(bool* present);
+/* Player 2, 3 or 4 (`player` 1-3) as the game would read it now (input.c), and whether it is
+   plugged in. */
+uint16_t port_input_pad_now(int player, bool* present);
 /* The connected controllers, for the in-game menu (input.c): how many, the i-th one's name and
-   SDL GUID string (in connection order; "" past the end), which of them plays as player 0 or 1
+   SDL GUID string (in connection order; "" past the end), which of them plays as player 0 to 3
    now ([players] in settings.h; -1: none), and whether an input is held on the i-th one now
    (`in` is a settings.h pad_input; a stick direction or a trigger past its 'on' threshold). */
 int port_input_pad_count(void);

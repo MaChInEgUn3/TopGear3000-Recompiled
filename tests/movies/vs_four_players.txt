@@ -1,0 +1,44 @@
+# Players 3 and 4 (a multitap in port 2): VS MODE, 4 PLAYERS, four names and cars confirmed
+# on each player's own pad, then players 3 and 4 alone hold X (accelerate) in the race.
+# pad3: present
+# pad4: present
+36 X
+48 .
+58 X
+69 .
+75 X
+88 .
+95 X
+105 .
+278 X
+290 .
+380 D
+386 .
+400 X
+406 .
+470 D
+474 .
+482 D
+486 .
+494 D
+498 .
+510 X
+516 .
+700 X
+700 2:X
+700 3:X
+700 4:X
+706 .
+706 2:.
+706 3:.
+706 4:.
+900 X
+900 2:X
+900 3:X
+900 4:X
+906 .
+906 2:.
+906 3:.
+906 4:.
+1500 3:X
+1500 4:X

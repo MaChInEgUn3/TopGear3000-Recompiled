@@ -202,9 +202,23 @@ a=none
 [pad2_alt]
 ...
 
+[pad3]
+...
+
+[pad3_alt]
+...
+
+[pad4]
+...
+
+[pad4_alt]
+...
+
 [players]
 controller1=auto
 controller2=auto
+controller3=auto
+controller4=auto
 ```
 
 * `[game]`: `split_smooth` é o mesmo que `--split-smooth`, `race_refreshes` é o mesmo que
@@ -241,11 +255,18 @@ controller2=auto
   `righty+`; os gatilhos `lefttrigger` e `righttrigger` (como botões: ligam depois de um terço do
   curso); `none`.
 * `[pad_alt]` é uma segunda ligação para cada botão (qualquer uma das duas aperta); por padrão o
-  analógico esquerdo é o direcional ali. `[pad2]` e `[pad2_alt]` são do jogador 2 (um arquivo sem
-  elas dá ao jogador 2 as de `[pad]`, como antes).
-* `[players]`: `controller1` e `controller2` dizem qual controle joga como cada jogador: `auto` (o
-  primeiro conectado que o outro jogador não tem; o padrão), `none`, ou um que o menu escolheu (o
-  GUID do SDL e o nome). O teclado é sempre do jogador 1.
+  analógico esquerdo é o direcional ali. `[pad2]` e `[pad2_alt]` são do jogador 2,
+  `[pad3]`/`[pad3_alt]` e `[pad4]`/`[pad4_alt]` dos jogadores 3 e 4 (um arquivo sem elas dá àquele
+  jogador as de `[pad]` e `[pad_alt]`, então um arquivo antigo carrega como antes).
+* `[players]`: `controller1` a `controller4` dizem qual controle joga como cada jogador: `auto` (o
+  primeiro conectado que nenhum outro jogador tem, jogadores em ordem; um jogador fica com o seu
+  controle enquanto ele estiver conectado; o padrão), `none`, ou um que o menu escolheu (o GUID do
+  SDL e o nome). O teclado é sempre do jogador 1; os jogadores 3 e 4 jogam só com controle.
+* **Jogadores 3 e 4:** o VS MODE do jogo aceita até quatro jogadores pelo multitap do SNES. O port
+  liga um multitap na segunda porta sempre que o jogador 3 ou o 4 tem um controle (sem nenhum dos
+  dois, a porta 2 tem só o controle do jogador 2, como antes); o menu VS acende uma quantidade por
+  controle conectado, até 4 PLAYERS (o jogo apaga as outras). Testado só com botões apertados por script: ainda não se experimentou um terceiro e um
+  quarto controles de verdade.
 * Comentários são linhas inteiras começando com `;` ou `#` (não depois de um valor: nomes de
   tecla podem ter esses caracteres). Uma linha que o port não entende é avisada no console (com o
   número da linha) e aquela configuração fica com o valor padrão.
@@ -278,9 +299,10 @@ Opções de linha de comando:
   race".
 
 * `--debug-report`: para quem testa. Cada sessão cria `reports/<data_hora>/` ao lado do programa:
-  - `inputs.txt`: cada mudança nos botões dos controles, por quadro (reproduza com
-    `--movie inputs.txt` e as opções listadas no cabeçalho dele: as configurações da sessão ficam
-    escritas ali);
+  - `inputs.txt`: cada mudança nos botões dos controles, por quadro, os jogadores 2 a 4 em linhas
+    `2:`, `3:` e `4:` (reproduza com `--movie inputs.txt` e as opções listadas no cabeçalho dele:
+    as configurações da sessão ficam escritas ali; os jogadores 3 e 4 são reproduzidos quando
+    estavam conectados no início);
   - numa parada: `stop.txt` (a mensagem e o quadro) e `wram_stop.bin` (a memória do jogo);
   - F12 marca um momento (uma linha em `inputs.txt` e a memória do jogo naquele quadro).
 
@@ -336,10 +358,11 @@ configurações: só o editor de controles, os recordes das pistas e o About abr
 **Controls > Keyboard and controllers...** abre o editor, no estilo da janela de controles do port
 de Forbidden Memories:
 
-* Abas **Keyboard** e **Controller** e a escolha **Player 1 | Player 2** no alto ("Unsaved changes"
-  aparece ali também). O teclado joga sempre como jogador 1.
-* **Controller:** qual controle joga como este jogador: *Automatic* (o primeiro conectado que o
-  outro jogador não tem; um jogador fica com o seu controle enquanto ele estiver conectado),
+* Abas **Keyboard** e **Controller** e a escolha **Player 1 | 2 | 3 | 4** no alto ("Unsaved
+  changes" aparece ali também; numa janela estreita a escolha vai para uma linha própria, e vira P1
+  a P4 quando nem assim cabe). O teclado joga sempre como jogador 1.
+* **Controller:** qual controle joga como este jogador: *Automatic* (o primeiro conectado que
+  nenhum outro jogador tem; um jogador fica com o seu controle enquanto ele estiver conectado),
   *None*, ou um dos controles conectados pelo nome; o estado à direita (Connected, Not connected,
   No controller found).
 * As ligações em grupos: direcional, botões da frente, ombros e sistema. Uma ligação de controle
