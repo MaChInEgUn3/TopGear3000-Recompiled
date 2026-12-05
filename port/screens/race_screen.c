@@ -1228,7 +1228,17 @@ static bool race_gpu_lines_good(int layer, int line, bool cont, int dline, int k
     return true;
 }
 
+/* Why race_screen_gpu_facts last declined (--gpu-road-check prints it). */
+static const char* g_gpu_why = "";
+
+const char* race_screen_gpu_declined(void) {
+    return g_gpu_why;
+}
+
 bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
+    g_gpu_why = g_hd_vs || assets_race_vs() ? "the VS race"
+                : assets_race_two_view()       ? "the split race (mode 1)"
+                                               : "not a one-player race picture";
     if (!g_hd_valid || g_hd_vs || k < 2 || assets_race_two_view() || assets_race_vs()
         || g_hd_rp == NULL || g_built_gen != g_hd_rp->generation) {
         return false;
@@ -1245,7 +1255,8 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
             continue;
         }
         if (r->band < 0 || r->band >= bd.n || r->wl < 0 || r->wr > 255 || r->wl > 255) {
-            return false;  /* above the first band (colour $21 of the last picture): the CPU's */
+            g_gpu_why = "a road row above the first band";
+            return false;  /* (colour $21 of the last picture): the CPU's */
         }
         const race_hd_row* n = y + 1 < SCREEN_HEIGHT ? &g_hd_rows[y + 1] : r;
         const bool joined = n != r && n->road && n->view == r->view && n->wl == r->wl && n->wr == r->wr;
@@ -1274,6 +1285,7 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
             if (uses[layer]
                 && (a->h < 0 || a->h >= RACE_ROAD_PIC_W
                     || !race_gpu_lines_good(layer, a->line, o->cont[layer], o->dline[layer], k))) {
+                g_gpu_why = "a road row reaching a road-picture cell not drawn this way";
                 return false;
             }
             for (int c = 0; c < 4; ++c) {

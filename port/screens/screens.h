@@ -181,5 +181,7 @@ typedef struct {
    race picture, a road row above the first band, a road-picture cell not drawn this way on a
    line a road row reaches): then race_screen_draw_hd draws it. */
 bool race_screen_gpu_facts(race_gpu_facts* f, int k);
+/* Why it last declined (tests). */
+const char* race_screen_gpu_declined(void);
 
 #endif

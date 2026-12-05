@@ -715,6 +715,7 @@ static void gpu_road_check_picture(void) {
     ++g_grc.checked;
     if (t == NULL) {
         ++g_grc.by_cpu;
+        printf("gpu road check: frame %lu by the CPU: %s\n", g_frame_count, race_screen_gpu_declined());
     } else {
         SDL_Texture* before = SDL_GetRenderTarget(g_renderer);
         SDL_Surface* s = SDL_SetRenderTarget(g_renderer, t) ? SDL_RenderReadPixels(g_renderer, NULL) : NULL;
