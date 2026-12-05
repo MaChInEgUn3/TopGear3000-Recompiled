@@ -314,8 +314,10 @@ configurações: só o editor de controles, os recordes das pistas e o About abr
   corrida dividida mais fluida, o ritmo da corrida (2 ou 3 atualizações por passo) e os 60 quadros
   por segundo experimentais. A última linha diz o que vale agora.
 * **Extras:** as regras e os valores dos bônus secretos (e como estão nesta corrida), os códigos do
-  próprio jogo e as senhas que o jogo mostrou (as mais novas primeiro; um clique copia; também em
-  `passwords.txt`), os recordes das pistas (uma caixa: a melhor volta e a melhor corrida do jogador
+  próprio jogo e as senhas que o jogo mostrou (as mais novas primeiro; também em `passwords.txt`; um clique
+  copia, ou, na tela PASSWORD do jogo, digita a senha para você, como o **Ctrl+V** faz com a da área
+  de transferência: o port aperta os botões do controle sobre as letras, então o jogo a confere
+  como se você a tivesse digitado; qualquer tecla interrompe; cartuchos americano e europeu), os recordes das pistas (uma caixa: a melhor volta e a melhor corrida do jogador
   1 em cada pista, pelo relógio do próprio jogo; guardados em `records.txt`, uma tabela por ritmo) e
   as trapaças (a seleção de pista do jogo, nunca ser eliminado, dinheiro; só nesta sessão, anotadas
   no relatório de depuração; e a loja toda liberada: da próxima loja em diante, todas as peças e

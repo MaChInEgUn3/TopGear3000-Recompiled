@@ -314,7 +314,10 @@ About open a box of their own.
   pacing (2 or 3 refreshes a step) and the experimental 60 pictures a second. The last row says
   what is in effect now.
 * **Extras:** the secret bonuses' rules and amounts (and this race's state), the game's own codes
-  and the passwords the game showed (newest first; a click copies one; also in `passwords.txt`),
+  and the passwords the game showed (newest first; also in `passwords.txt`; a click copies one,
+  or, on the game's PASSWORD screen, types it in for you, as does **Ctrl+V** the clipboard's: the
+  port presses the controller's buttons over the letters, so the game checks it as if you typed it;
+  any key stops it; USA and European cartridges),
   the track records (a box: player 1's best lap and race on each track, by the game's own race
   clock; kept in `records.txt`, one table per pacing), and the cheats (the game's track select,
   never failing to qualify, money; this session only, noted in a debug report; and the

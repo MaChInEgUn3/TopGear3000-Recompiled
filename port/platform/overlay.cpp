@@ -48,6 +48,7 @@ extern "C" {
 #include "gpu_present.h"
 #include "game_names.h"
 #include "mixer.h"
+#include "password_typer.h"
 #include "password_vault.h"
 #include "port.h"
 #include "savestate.h"
@@ -1285,17 +1286,24 @@ void menu_extras() {
     /* the passwords the game showed (password_vault.h): a click copies one */
     if (drop_sub_begin("Passwords", nullptr,
                        "Every password the game shows (at the end of each system), newest first; also in "
-                       "passwords.txt next to the program. Click one to copy it; type it on the game's PASSWORD "
-                       "screen to continue from there.")) {
+                       "passwords.txt next to the program. Click one to copy it; on the game's PASSWORD screen a "
+                       "click types it in for you (as Ctrl+V does the clipboard's), by pressing the controller's "
+                       "buttons; any key stops it.")) {
+        /* on the PASSWORD screen, typed in by the port's controller presses (password_typer.c) */
+        const bool can_type = password_typer_screen_ready();
         const int n = password_vault_count();
         for (int i = 0; i < n; ++i) {
             const vault_entry* e = password_vault_entry(i);
             char tip[220];
-            snprintf(tip, sizeof tip, "%s, %s, %s, %s. Click to copy it.", e->when, e->where, e->money, e->difficulty);
+            snprintf(tip, sizeof tip, "%s, %s, %s, %s. Click to %s.", e->when, e->where, e->money, e->difficulty,
+                     can_type ? "type it in" : "copy it");
             char id[48];
             snprintf(id, sizeof id, "%s##pw%d", e->password, i);
-            if (drop_item(id, e->where, MARK_NONE, false, true, tip)) {
-                if (SDL_SetClipboardText(e->password)) {
+            if (drop_item(id, can_type ? "type in" : e->where, MARK_NONE, false, true, tip)) {
+                if (can_type) {
+                    password_typer_request(e->password);
+                    g.want_pause = 0;
+                } else if (SDL_SetClipboardText(e->password)) {
                     note("password copied");
                 }
             }

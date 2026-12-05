@@ -10,6 +10,7 @@
 #include "crash.h"
 #include "gpu_present.h"
 #include "overlay.h"
+#include "password_typer.h"
 #include "password_vault.h"
 #include "port.h"
 #include "present_filter.h"
@@ -147,7 +148,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--records-trace] [--speed-units game|kph|mph] "
+            "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
             "[--state-test SAVE_FRAME LOAD_FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
@@ -327,6 +328,10 @@ int main(int argc, char* argv[]) {
             bonus_b_mod_opt = true;  /* tests: bonus B, a mod (bonus_mod.h); never on in tests otherwise */
         } else if (strcmp(argv[i], "--password-trace") == 0) {
             password_vault_set_trace(true);  /* tests: each password the game shows (password_vault.c) */
+        } else if (strcmp(argv[i], "--password-type") == 0 && i + 2 < argc) {
+            /* tests: TEXT typed in on the PASSWORD screen from FRAME, as Ctrl+V does (password_typer.c) */
+            const char* text = argv[++i];
+            password_typer_test(text, strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--records-trace") == 0) {
             track_records_set_trace(true);  /* tests: the race clock's laps (track_records.c) */
         } else if (strcmp(argv[i], "--speed-units") == 0 && i + 1 < argc) {

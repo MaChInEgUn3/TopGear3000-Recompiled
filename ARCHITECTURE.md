@@ -57,7 +57,11 @@
   (but its shop unlock from frame.c's `platform_task_split` / `task_cleanup_split`: the shop's
   list counts `$036F-$0378` raised while the shop's two tasks run, in tests too;
   docs/DECISIONS.md, "The shop unlock cheat"),
-  `speed_units.c` (both players' `$03A7`/`$03D6`),
+  `speed_units.c` (both players' `$03A7`/`$03D6`); `password_typer.c` writes no memory: on the
+  game's PASSWORD screen it types a password in by pressing controller 1's buttons (Ctrl+V in
+  frame.c's `poll_events`, a click in Extras > Passwords; one call a refresh before the frame code,
+  `port_input_set_typer`; not saved, a load stops it; USA and EU cartridges only;
+  docs/DECISIONS.md, "Typing a password in"),
   and `bonus_mod.c` + `bonus_mod.h` (Bonus B, a MOD not in the original game, off by default:
   `[game] bonus_b_mod` or `--bonus-b-mod`; sets bit 1 of a car's bonus word at the refresh's
   sync point, beside `overlay_sync`, when the last lap is counted with a jump or a warp active;
@@ -170,6 +174,9 @@ CLI modes:
   77 when the build has no save states (CMake option `TG3000_SAVE_STATES`, on by default, off where
   the linker check fails).
 - `--expect-return` (tests): exit 2 if the screen function has not returned by then.
+- `--password-type TEXT FRAME` (tests, up to 4): from FRAME, as soon as the PASSWORD screen takes
+  letters, type TEXT in as Ctrl+V does (password_typer.c) and print the game's verdict with
+  `$0444`, the money and the difficulty.
 - `--press F` (tests): hold A+B for 6 frames from frame F.
 - `--movie FILE --movie-offset N` (tests): replay a decomp bench input movie (lines
   `<step> <buttons>` for controller 1, `<step> 2:<buttons>` for controller 2; `--movie-offset-from FRAME N` switches the offset from port frame `FRAME` onwards; up to 16 of them, for the console's longer loads); `--wram-out F PATH`

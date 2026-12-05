@@ -4049,7 +4049,8 @@ The game has no save: at the end of each system it shows a password. The port ke
   appended (`date | password | where | money | difficulty`), read back at the start. Only a
   player's session (no `--frames`, no `--movie`) reads or writes it; git-ignored.
 - **The menu:** a Passwords section, newest first; a click (Enter / A) copies the password, as
-  shown, to the clipboard (`SDL_SetClipboardText`). The port does not type it for the player.
+  shown, to the clipboard (`SDL_SetClipboardText`); "Type in" types it on the game's PASSWORD
+  screen (below, "Typing a password in").
 - **Tests:** `--password-trace` prints each password (no date, no file). `game_password_vault_session`
   (local `shop_2ae0.txt`, a tester's session on the hard level: MERAK's three races, then the
   password `CSY9 LFR1 ZH19 B6RZ L26` at port frame 33979 for ZOSMAR's HAAHE, the letters on the
@@ -4058,7 +4059,74 @@ The game has no save: at the end of each system it shows a password. The port ke
 - **The files checked** (a temporary probe turning the files on in a replay, removed): shop_2ae0
   to 34000 twice: the first run wrote passwords.txt and records.txt, the second read them back (no
   lap or race printed as a new best) and appended the password again (a line per display).
-- **Not checked:** typing a kept password back on the PASSWORD screen; the clipboard.
+- **Not checked:** reading the clipboard itself (Ctrl+V's `SDL_GetClipboardText`); everything after
+  it is the tests' path below.
+
+### Typing a password in (2026-12-04)
+
+The game has no paste: a password is 19 letters typed with the d-pad. The port types it for the
+player (`port/platform/password_typer.c`), by **controller presses alone** (path (a) of the owner's
+brief; no memory write, so the game's own code types, checks and refuses).
+- **The entry screen, from the decomp** (src/password.c, `password_entry` $8A:B232): the typed text
+  at `$0D40` (21 letters at most, `password_type_char` $8A:B403), its count at D+`$80` (`$0180`);
+  the grid's cursor: its target `$0D88`/`$0D90` and where it is now `$0D80`/`$0D68`, gliding 2 pixels
+  a frame (`sprite_frame` $8A:A0F9, D+`$7A`/`$7C`); the grid 12 letters a row from `$8A:C572` (4 rows,
+  the last `. ? !`), x = `$FF8C` + 16 x column, y = `$64` + `$18` x row, and a 13th column (x =
+  `$64`) of SPACE, DEL, EXIT. A d-pad move is taken only when that axis has arrived
+  (`password_pad_right`..`down`; a held direction repeats at each arrival: the press word stays set
+  while held, `pad_update`); A (`password_press_a` $8A:B339) types the letter under `$0D80` on row
+  `$0D90`, or DEL/EXIT under `$0D80`/`$0D68` (`password_press_last_column`); right stops at `!`,
+  down into the last row only from its three columns. Each game frame moves the cursor first, then
+  reads A, then the d-pad (`password_entry_frame`, `password_entry_pads`). The typing loop runs
+  once `password_entry_ready` ($8A:B28C) set D+`$7A`/`$7C`/`$7E` = 2; EXIT's `password_entry_check`
+  ($8A:B2CE) sets 4/4/7, decodes (`password_decode`, the alphabet `$8A:BC5F`), checks the sum
+  (`password_checksum_ok`) and unpacks a valid password into `$03DC`, the money and `$0444` (D+`$6C`
+  + 1); otherwise the codes, then INVALID PASSWORD.
+- **"On the PASSWORD screen":** `menu_screen_active` names `password_entry`, D+`$7A`/`$7C`/`$7E` =
+  2/2/2, the count at most 21 and the cursor's target on the grid. The vault's **Type in** is
+  enabled only then; Ctrl+V elsewhere shows "Not on the PASSWORD screen".
+- **Cartridges:** USA and Europe only. The Japanese PASSWORD screen and alphabet differ and are not
+  checked, so there the button stays disabled and Ctrl+V says so; on Europe the alphabet and the
+  grid are read where the decomp's map puts them (`tg3000_rom`) and must be the USA's bytes
+  (`rom_release_same_or_off`). Only the USA cartridge is tested.
+- **What is typed:** the text without blanks, upper case, every letter from the alphabet read from
+  the cartridge, 4 to 21 of them; otherwise "Not a password" (the notices are `savestate_notify`'s:
+  on the picture and in the window's title for two seconds). The sum is the game's to check.
+- **How:** each refresh, before the game's frame reads the pads, the typer reads the cursor and the
+  text and chooses controller 1's buttons; every press lasts one refresh and is released at the
+  next. Goal: DEL while the text typed is not the start of the password (a cancelled or loaded
+  typing goes on from its letters), then the next letter, then EXIT. A move is pressed on each axis
+  whose glide ends in this frame (the frame moves the cursor before reading the d-pad), never one
+  the game would refuse; A when both axes are there, with the d-pad toward the next letter in the
+  same frame (read after A). The refresh after EXIT reads the result: D+`$6C` moved = accepted.
+  Nothing pressed for 120 refreshes (a glide is 20 at most) stops it.
+- **Timing (measured):** a press every 8 refreshes on a row (a column's 16 pixels at 2 a frame),
+  20 for the last column, 12 for a row change (in parallel with the columns). That is the game's
+  own limit: a move before the glide ends is refused. `CSY9 LFR1 ZH19 B6RZ L26`: 849 refreshes
+  (14.1 s), 110 presses, exactly the sum of the glides along its path. A first version that pressed
+  only once a glide had ended took 1058.
+- **While it types:** controller 1 is the typer's buttons alone; the player's keyboard and
+  controllers (and a test movie's controller 1) are hidden from the game, and after it the buttons
+  still held stay hidden until released (`port_input_set_typer`, as after the menu). Any key or
+  button stops it (not F5, F9, F6/F7, F12 or a modifier alone; Esc only stops it, it does not
+  quit).
+- **Save states:** the typer is the port's input, in no saved module (`savestate_*.ld`): F5 while it
+  types saves and it goes on; a load (F9 or the menu's Save states, any slot) stops it
+  (`state_point`, the second return of `savestate_save`). The loaded state holds the letters it had; a new Type in / Ctrl+V goes on from
+  them.
+- **Tests** (`--password-type TEXT FRAME`, the same request as Ctrl+V, waiting from FRAME for the
+  screen; the decomp's `password_del.txt` to the PASSWORD screen, cut at 3300 with
+  `--movie-offset-from`): `game_password_type_accepted` (`CSY9 LFR1 ZH19 B6RZ L26`: accepted, track
+  3, 176000, hard: the vault's values), `game_password_type_last_row` (`CSY9 LFR1 MH?J B6R1 V16`:
+  track 3, 380000, medium), `game_password_type_wrong` (last letter changed, lower case: refused, the
+  picture of frame 4158 the game's INVALID PASSWORD), `game_password_type_over_typed` (the movie's
+  own `KRA` first: three DELs), `game_password_type_state_load` (saved at 3500 while typing, loaded
+  at 3700: stopped; the state test's replay differs by design; a second request types on from the
+  4 letters), `game_password_type_not_a_password` (`KRAZ`).
+- **The menu** (`overlay.cpp`, Extras > Passwords): on the PASSWORD screen
+  (`password_typer_screen_ready`) a kept password's click types it in (its hint says "type in") and
+  resumes a pause; elsewhere the click copies it. Ctrl+V is frame.c's (`poll_events`, with F5/F9),
+  not the menu's.
 
 ## Track records (QoL, 2026-12-04)
 
