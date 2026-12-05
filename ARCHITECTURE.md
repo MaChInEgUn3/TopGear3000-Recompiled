@@ -87,9 +87,15 @@
   `gpu_present.c` (a player's window on SDL's GPU renderer, Vulkan or Direct3D 12: `[game] renderer`
   auto|gpu|classic, any failure falls back to the classic renderer; the filters as our own fragment
   shaders, `shaders/present_filters.hlsl`, compiled into `shaders/present_filters_blobs.h` by
-  `tools/shaders.sh`; and the developers' `--present-timing`). Presentation only: tests and
+  `tools/shaders.sh`; and the developers' `--present-timing`), `gpu_road.c` (GPU phase 3: on the
+  GPU renderer, the one-player race's larger road at the internal resolution drawn by our shader
+  `shaders/race_road.hlsl` (blobs in `shaders/race_road_blobs.h`) into a 256k x 224k texture,
+  from `race_screen_gpu_facts`: the 256x224 picture, the plain-road mask, 224 rows of road facts
+  and the two 1024x384 road pictures; checked at start-up by a drawn-and-read-back probe; anything
+  it does not draw (classic renderer, split, VS, JP/EU, a probe failure) falls back to
+  `race_screen_draw_hd` for that picture). Presentation only: tests and
   headless runs keep SDL's software renderer (main.c); docs/DECISIONS.md, "The GPU renderer and the
-  filters as shaders".
+  filters as shaders" and "The race's road drawn by a shader".
 - `port/screens/` — one drawing function per kind of screen: `menu_screen.c` (the menus' text
   screens: title card, password display, options menu with its two per-line effects, and VS
   screen), `results_screen.c` (the results screen with 3D starfield sprites and `$0D00`
@@ -168,7 +174,10 @@ CLI modes:
   `[game] renderer`, `picture_filter`, `crt_curvature`): a player's window only; `--menu-capture DIR F W
   H` (developers) saves the window from frame F in a hidden window (on SDL's Vulkan backend, which
   draws nothing for a hidden window, a shown one off every screen), sound off; `--present-timing F N`
-  (developers) prints the main thread's time for each part of the present over N pictures from F.
+  (developers) prints the main thread's time for each part of the present over N pictures from F;
+  `--gpu-road off` (developers) keeps the larger road on the CPU on the GPU renderer;
+  `--gpu-road-check K` (tests) draws every race picture's road at K both ways in a hidden window on
+  the GPU renderer and counts the pixels that differ (no GPU renderer: exit 77, skipped).
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).
 - `--state-test SAVE LOAD` (tests): save a state at the top of refresh SAVE, load it at the top of
   refresh LOAD, then check that refreshes SAVE..LOAD-1 run again exactly as the first time

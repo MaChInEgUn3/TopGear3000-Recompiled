@@ -231,9 +231,11 @@ controller4=auto
   brilho leve); só muda a apresentação. `crt_curvature` (`true` ou `false`) curva o vidro do filtro
   CRT como um tubo (renderizador GPU). `renderer` (o mesmo que `--renderer`, vale na próxima vez
   que o jogo abrir) é quem desenha a janela: `auto` (o padrão: o renderizador GPU do SDL, Vulkan ou
-  Direct3D 12, com os filtros de imagem como shaders na placa de vídeo; se ele não abrir, o
-  clássico), `gpu` (o mesmo) ou `classic` (o renderizador padrão do SDL, os filtros como antes). A
-  imagem do jogo é a mesma nos dois. `internal_scale` (de 1 a 8, o mesmo que
+  Direct3D 12, com os filtros de imagem como shaders na placa de vídeo e, com a resolução interna
+  em 2 ou mais, a estrada da corrida de um jogador desenhada por um shader na placa de vídeo
+  também, o que tira a maior parte desse trabalho do processador; se ele não abrir, o clássico),
+  `gpu` (o mesmo) ou `classic` (o renderizador padrão do SDL, os filtros e a estrada maior como
+  antes). A imagem do jogo é a mesma nos dois. `internal_scale` (de 1 a 8, o mesmo que
   `--internal-scale`) desenha a estrada de toda corrida (um jogador, tela dividida, VS) e as imagens
   em Mode 7 (a tela de título e a largada, o zoom da abertura, o ticker e o seu zoom) com essa
   quantidade de vezes mais linhas e colunas, até o tamanho da janela: curvas, bordas e faixas da

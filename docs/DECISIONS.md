@@ -4025,7 +4025,8 @@ road drawn by a shader (phase 3) is not done.
   at 8x), and the main thread spends longer in the present path (the 14 MB picture goes through SDL
   GPU's transfer buffer, a copy more than Direct3D 11's update, then waits for the previous frame);
   Direct3D 12's wall time varied fivefold between runs (its CPU time did not), so it is mostly
-  waiting. The gain is for phase 3: the road drawn by a shader, no large upload.
+  waiting. The gain is for phase 3: the road drawn by a shader, no large upload (done 2026-12-05:
+  "The race's road drawn by a shader", 2-4 ms a refresh at 8x).
 - **Not checked:** a weak or integrated GPU, an old Windows 10's Direct3D 12, Linux (Vulkan there;
   gpu_present.c not yet compiled on Linux), a window that is minimised or resized while on the GPU
   renderer, the scanlines filter at k >= 4 against the classic one (seen at 3x only), a player's
@@ -4400,6 +4401,159 @@ the decomp's run-time map (jp-2..jp-5/eu-1, pin d6bd7e4 since jp-5 (was a974313)
   returns to the frame's screen pick by `longjmp`, only on JP/EU and only inside the pick and
   draw; it never unwinds the game's C). On the USA ROM the guard is never armed. Skipped on JP
   today: the menu screens, the intro, the shop, the race, the ticker (docs/releases-jp-eu.md).
+
+## The race's road drawn by a shader (GPU phase 3, QoL, 2026-12-05)
+
+**The goal:** at internal resolution 8x the CPU spent about 19 ms a picture on the larger road
+(`race_screen_draw_hd`) and the 14 MB picture went up every refresh ("The GPU renderer and the
+filters as shaders"). Phase 3 moves that drawing to the graphics card, for the one-player race on
+the USA cartridge first. The 256x224 CPU picture is drawn exactly as before (every test reads it).
+
+**Written before the code: the shader's inputs, all of them** (`port/video/shaders/race_road.hlsl`,
+fed by `port/video/gpu_road.c` from `race_screen_gpu_facts`, which reads only what
+`race_view_draw`'s pass for the 256x224 picture recorded, the same facts `race_screen_draw_hd`
+uses):
+1. **The 256x224 picture** the CPU drew (the texture every renderer shows already).
+2. **The plain-road mask**, 256x224: 1 where that pass drew a road pixel with no HUD and no
+   object over it (`g_hd_road`), else 0.
+3. **The rows**, one entry per screen row (224): whether it is a road row (from the race's first
+   band down); the second road's span on that row (window 1 = window 2, `wl..wr`: BG2's road
+   inside, BG1's outside); for each of the two roads, the road picture's column (0..1023) and line
+   (0..383) on that row, and, where the next row continues this one (both road rows, the same
+   span, the line going on by 0 to 8), the steps to the next row's column (-512..511) and line
+   (0..8); and the row's band colours: the four colours of each road from the band list
+   (`race_bands_read`, `bands_merge`'s layout), converted to 24 bits and brightened by `$014B` on
+   the CPU.
+4. **The two road pictures**, 1024x384 each, of road colour numbers 1..4 (0: a cell the port does
+   not draw this way), decoded on the CPU once per race load from the race's road map rows 0-23
+   (track_backdrop_load's slices of `$98:9FEB`, captured by assets.c) and the road's tiles read
+   from the player's ROM at run time (16x16 cells from tile `$080`; BG1's palette 2, BG2's
+   palette 3). No map word, tile or palette goes to the graphics card.
+5. **k** (2..8) and the target's size (256k, 224k), a uniform.
+
+**What the shader does** (`race_screen_draw_hd`'s loop, line for line, integer maths, C's
+truncating division): for the output pixel (X, Y), y = Y / k, s = Y % k, x = X / k; outside a road
+row or the mask, the 256x224 picture's pixel; otherwise the road r = (x in wl..wr) ? the second :
+the first, H = column * k + (continued ? step * s : 0), line = line + (continued ? dl * s / k : 0),
+the colour number n = road picture r at (line, ((X + H) / k) & 1023), and the row's band colour n
+of road r.
+
+**Why it cannot draw another game** (the owner's rule: no model of the CPU, PPU, SPC700/S-DSP or
+DSP-4; a renderer that would show another SNES game handed its memory is an emulator):
+- It has no tile map, no tile graphics, no palette, no layers or priorities, no sprites, no
+  windows, no colour maths, no Mode 7: none of a console's picture parts. Its only picture is two
+  fixed 1024x384 pictures of four colour numbers, which the port builds only from TG3000's road
+  (`race_build`'s road tiles and `assets.c`'s captured road map, recognised by the measured
+  layouts), with the TG3000 sizes (1024 columns wrapping, 384 lines, two roads, one span a row,
+  the join rule) fixed in the HLSL.
+- Everything that is not plain road (the sky, the horizon, the HUD, the cars and objects, the
+  rows above the first band, the split, the VS race) comes from the 256x224 picture drawn by
+  `race_screen.c`, the port's TG3000-only race drawing: handed another game's memory it is never
+  picked (`race_screen_active` needs the race NMI's vector `$85:8377` and the race's pieces from
+  `assets.c`) or it stops (`race_stop`) on the first layout not measured. Without it the shader
+  has no input at all.
+- The rows are named race facts (the road entry of `scroll_tables_build`'s table, the second
+  road's window span, the band list's colours) produced by that pass, not register values.
+- **The resemblance left, for the owner's veto:** "a picture moved by an amount per row" is what
+  any raster scroll effect is. What keeps it from being a general one is that the picture, its
+  size and depth, the two roads, the span and the join rule are TG3000's road and nothing else:
+  a general background would need the map, the tiles, the palettes, the priorities and the other
+  layers, and none of them is an input.
+
+**Falls back to the CPU road** (`race_screen_draw_hd`, as before) for that picture, never a stop:
+the classic renderer; the GPU renderer's start failing, or the road shader failing its start-up
+probe (drawn once, read back); internal resolution off (k < 2); the split race (mode 1) and the
+VS race; the Japanese and European cartridges (no internal resolution there yet); a road row
+above the first band; a road picture cell the port does not draw on a line a road row reaches in
+that picture; any SDL call failing.
+
+**The reference stays the CPU picture.** Acceptance: `--gpu-road-check K` draws every one-player
+race picture both ways at K (the CPU's `race_screen_draw_hd` into memory, the shader into a
+render target read back) and counts the pixels that differ (the tolerance: 0).
+
+**Built** (2026-12-05): `race_screen_gpu_facts` (race_screen.c) gives the inputs above; the road
+pictures are decoded again whenever the race load, the road tiles or the captured road map rows
+change (compared byte for byte), and a line holding a cell not drawn this way is marked, so a
+picture whose road rows reach one goes to the CPU. `gpu_road.c` sends the rows (16 texels a row:
+flags and span, each road's column and line, steps, then the 4 + 4 colours), the mask and, when
+they changed, the road pictures (one 1024x768 texture, 3 MB once per race) as ARGB8888 textures
+bound as the render state's own samplers (slots 1-3 after the picture), draws the 256x224 picture
+through `race_road.hlsl` into a 256k x 224k render target and hands that target to the filters
+(unchanged). At the GPU renderer's start the shader draws made-up facts (no game data) at k = 3
+and every pixel read back must equal the same rule worked out in C; a failure there prints "GPU
+road: its probe failed" and the CPU road draws (the renderer stays). `--gpu-road off`
+(developers) keeps the CPU road; the debug report's header records `gpu_road=on|off`.
+- **Save states:** the road pictures are a cache of the presentation, not game state: kept out of
+  the saved sections (`PORT_UNSAVED`, the 768 KB pictures allocated, so no slot carries them),
+  keyed by the road map and road tiles they came from (compared byte for byte at each picture,
+  so a load that brings back another race's road decodes again), and their id only counts up,
+  so `gpu_road.c` never takes another race's pictures, already on the card, for the loaded ones.
+  `gpu_road.c` is not a saved module (its textures and render target are SDL's).
+
+**Checked: the shader against the CPU road** (`--gpu-road-check K`; tolerance 0; RTX 3080):
+
+| movie | K | backend | race pictures | by the shader | pixels differing |
+|---|---|---|---|---|---|
+| shop_lvl5 (to 5300) | 8 | Direct3D 12 / Vulkan | 300 / 300 | all | 0 / 0 |
+| pause_hold | 4 / 3 | Direct3D 12 / Vulkan | 300 / 300 | all | 0 / 0 |
+| infra_race | 6 | Direct3D 12 | 1165 | all | 0 |
+| shop_2ae0 (to 34000) | 4 | Vulkan | 24446 | all | 0 |
+| race_lost (to 21000) | 3 | Direct3D 12 | 12684 | all | 0 |
+| engine_race | 5 | Direct3D 12 | 5602 | all | 0 |
+| autopilot_60k (to 30000) | 2 | Vulkan | 8154 | 8128 | 0 |
+
+The 26 autopilot pictures not by the shader are a split-race (mode 1) demo: the CPU drew them, as
+it does the whole of split_hold (300 of 300 at 4x) and the VS race (vs_menu, 300 of 300), each
+compared at 0 pixels too. The star-name movies (star_*.txt) end before their race starts, so they
+add nothing here. The two other declines (a road row above the first band, a row reaching a
+road-picture cell not drawn this way) never happened in these pictures: those branches are not
+exercised. Tests: `game_race_gpu_road_check_8` (shop_lvl5) and `_4` (pause_hold), 300
+pictures each, all by the shader, 0 pixels; run one at a time (`RUN_SERIAL`), skipped (77) where
+there is no video or no GPU renderer; a GPU renderer whose road shader does not start fails them.
+
+**Measured** (the table's method in "The GPU renderer and the filters as shaders":
+`--present-timing 5000 250`, shop_lvl5, `--fast`, a 2048x1900 window via `--menu-capture`, the
+picture at 8x, sharp, RTX 3080, three runs each, other programs running; "upload" now also holds
+the GPU road's facts, their upload and the draw queued):
+
+| internal 8x, sharp | upload | present | total (wall) | process CPU a refresh |
+|---|---|---|---|---|
+| before: classic (Direct3D 11) | 1.5-2.3 | 0.6-0.9 | 2.2-3.2 ms | 14.7-18.4 ms |
+| before: GPU, Direct3D 12 | 3.3-4.9 | 0.9-1.6 | 4.2-6.6 ms | 14.4-20.6 ms |
+| before: GPU, Vulkan | 3.5-3.6 | 1.3-1.6 | 4.9-5.4 ms | 20.4-21.9 ms |
+| after: classic (Direct3D 11, the CPU road) | 1.6-1.9 | 0.7 | 2.3-2.7 ms | 14.6-16.1 ms |
+| **after: GPU road, Direct3D 12** | 0.9-1.2 | 0.8-1.0 | 1.7-2.2 ms | **1.9-2.9 ms** |
+| **after: GPU road, Vulkan** | 0.7 | 0.9 | 1.7-1.8 ms | **3.5-3.9 ms** |
+
+One run each besides: the GPU renderer with `--gpu-road off` at 8x, Direct3D 12 20.5 ms and Vulkan
+22.4 ms a refresh (the old path); and 1x (no internal resolution), classic 2.7 ms, Direct3D 12
+2.6 ms, Vulkan 3.0 ms. **It paid off:** on the GPU renderer the CPU time a refresh at 8x fell from
+about 14-22 ms to about 2-4 ms, the 1x figure: the larger road and the 14 MB upload are gone from
+the processor (the CPU still draws the 256x224 picture, as every test needs). The classic renderer
+is unchanged (it never draws the road by shader).
+
+**Checked besides:**
+- **The window**, not only the render target (`--menu-capture` at frame 5000 of shop_lvl5, 2048x1900,
+  8x): sharp on Direct3D 12 and on Vulkan with the GPU road against the classic renderer's capture
+  (the CPU road), 0 of 3891200 pixels, both for the bar's capture and the Game menu's; smooth (the
+  sampler reading the render target) the same, 0 pixels.
+- **Save states:** `--state-test 8000 11800` (race to race) and `--state-test 1300 9100` (saved in
+  the shop, loaded in the race after it) on shop_lvl5 with `--gpu-road-check 2`: PASS, and 7367 and
+  13578 race pictures by the shader, 0 pixels.
+- **The probe failing** (a temporary build that counted one pixel wrong, not committed): on Direct3D
+  12 and on Vulkan it prints "GPU road: its probe failed", the renderer stays and the CPU road
+  draws: the window's capture equals the classic one (0 pixels); `--gpu-road-check` then fails
+  (exit 1, "the road shader did not start"). With no GPU renderer (`SDL_GPU_DRIVER=nosuchdriver`)
+  `--gpu-road-check` exits 77 ("no GPU renderer here; skipped").
+
+**Not checked:** a weak or integrated GPU (the goal's machines: measured only on an RTX 3080), an
+old Windows 10's Direct3D 12, the GPU road on Linux's Vulkan (on the Linux test machine SDL's GPU
+renderer does not start, the window falls back to the classic one, OpenGL there: "renderer opengl,
+no GPU renderer here; skipped", its two checks skip), the split and VS races and the JP/EU
+cartridges by shader (they fall back), a window resized or minimised while racing on the GPU road,
+a player's session by hand (only movies), the scanlines and CRT filters reading the GPU road's
+target (sharp and smooth only), the GPU's own time per picture (only the CPU's and the main
+thread's wall time were measured).
 
 ## Players 3 and 4 (the multitap) (2026-12-05)
 

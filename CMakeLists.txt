@@ -175,6 +175,7 @@ add_executable(tg3000
   port/platform/speed_units.c
   port/video/present_filter.c
   port/video/gpu_present.c
+  port/video/gpu_road.c
   port/platform/frame.c
   port/platform/savestate.c
   port/platform/report.c
@@ -788,6 +789,32 @@ set_tests_properties(game_race_hd_check_8 PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# GPU phase 3 (docs/DECISIONS.md, "The race's road drawn by a shader"): the road the GPU renderer's
+# shader draws at K against the CPU's (race_screen_draw_hd), every pixel of 300 race pictures, in a
+# hidden window, silent. These need a graphics card: with no GPU renderer (no video, a headless
+# machine) they skip (77). One at a time: several GPU drivers starting at once crashed now and then
+# ("A crash's last words").
+foreach(_grc IN ITEMS "8;shop_lvl5;;5300" "4;pause_hold;150;9191")
+  list(GET _grc 0 _k)
+  list(GET _grc 1 _movie)
+  list(GET _grc 2 _offset)
+  list(GET _grc 3 _frames)
+  if(_offset STREQUAL "")
+    set(_offset 0)
+  endif()
+  add_test(NAME game_race_gpu_road_check_${_k}
+    COMMAND tg3000 --movie notes/movies/${_movie}.txt --movie-offset ${_offset} --fast --frames ${_frames}
+            --gpu-road-check ${_k}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_race_gpu_road_check_${_k} PROPERTIES
+    PASS_REGULAR_EXPRESSION "gpu road check: 300 race frames at ${_k}x: 300 by the shader, 0 by the CPU, 0 pixels differ"
+    FAIL_REGULAR_EXPRESSION "gpu road check mismatch|did not start|FATAL|unported"
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+    SKIP_RETURN_CODE 77
+    RUN_SERIAL TRUE
+  )
+endforeach()
 # The same for the Mode 7 screens (local movies; every picture of the screen in the run is checked,
 # the pass line comes once enough were, past the turned or scaled views): the title with its
 # launches (title_22fe.txt: about 2650 title pictures, 812 of them turned, from port frame 20970;

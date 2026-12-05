@@ -126,10 +126,12 @@ git submodule update --init --recursive
 
 ## Shaders
 
-The GPU renderer's picture filters are our own HLSL, `port/video/shaders/present_filters.hlsl`
-(one entry point per filter). Their compiled forms, SPIR-V (Vulkan) and DXIL (Direct3D 12), are
-in git as C arrays in `port/video/shaders/present_filters_blobs.h`, so **building needs no shader
-compiler**. Only after changing the HLSL, regenerate that header and commit both files:
+The GPU renderer's shaders are our own HLSL: the picture filters,
+`port/video/shaders/present_filters.hlsl` (one entry point per filter), and the race's road at the
+internal resolution, `port/video/shaders/race_road.hlsl`. Their compiled forms, SPIR-V (Vulkan)
+and DXIL (Direct3D 12), are in git as C arrays in `port/video/shaders/present_filters_blobs.h` and
+`race_road_blobs.h`, so **building needs no shader compiler**. Only after changing the HLSL,
+regenerate the headers and commit the HLSL with its header:
 
 1. Download Microsoft's DirectXShaderCompiler release (`dxc_YYYY_MM_DD.zip` from
    <https://github.com/microsoft/DirectXShaderCompiler/releases>; on Linux the

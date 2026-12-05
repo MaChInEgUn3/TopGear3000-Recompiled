@@ -9,6 +9,7 @@
 #include "bonus_mod.h"
 #include "crash.h"
 #include "gpu_present.h"
+#include "gpu_road.h"
 #include "overlay.h"
 #include "password_typer.h"
 #include "password_vault.h"
@@ -149,7 +150,7 @@ static void print_usage(const char* prog) {
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
-            "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--internal-scale K] "
+            "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
             "[--state-test SAVE_FRAME LOAD_FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
@@ -194,6 +195,7 @@ int main(int argc, char* argv[]) {
     unsigned long menu_capture_frame = 0;
     int menu_capture_w = 0, menu_capture_h = 0;
     int internal_scale_opt = 0;  /* --internal-scale K; 0: the settings file's */
+    int gpu_road_check = 0;      /* tests: --gpu-road-check K (a hidden window on the GPU renderer) */
     bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
@@ -324,6 +326,22 @@ int main(int argc, char* argv[]) {
             present_timing_start(first, strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--hd-check") == 0 && i + 1 < argc) {
             port_set_hd_check(atoi(argv[++i]));  /* tests: the race's internal resolution */
+        } else if (strcmp(argv[i], "--gpu-road-check") == 0 && i + 1 < argc) {
+            /* tests: the race's road drawn by the GPU renderer's shader against the CPU's, at K */
+            gpu_road_check = atoi(argv[++i]);
+            if (gpu_road_check < 2 || gpu_road_check > 8) {
+                print_usage(argv[0]);
+                return 1;
+            }
+            port_set_gpu_road_check(gpu_road_check);
+        } else if (strcmp(argv[i], "--gpu-road") == 0 && i + 1 < argc) {
+            /* developers: off keeps the larger road on the CPU on the GPU renderer (measuring) */
+            const char* v = argv[++i];
+            if (strcmp(v, "on") != 0 && strcmp(v, "off") != 0) {
+                print_usage(argv[0]);
+                return 1;
+            }
+            gpu_road_set_enabled(strcmp(v, "on") == 0);
         } else if (strcmp(argv[i], "--bonus-b-mod") == 0) {
             bonus_b_mod_opt = true;  /* tests: bonus B, a mod (bonus_mod.h); never on in tests otherwise */
         } else if (strcmp(argv[i], "--password-trace") == 0) {
@@ -565,21 +583,34 @@ int main(int argc, char* argv[]) {
         cfg->cheat_shop_unlock = true;
     }
 
-    if (menu_capture_dir != NULL) {
+    if (gpu_road_check != 0) {
+        cfg->renderer = RENDERER_GPU;  /* the check needs the GPU renderer, in a hidden window */
+    }
+    if (menu_capture_dir != NULL || gpu_road_check != 0) {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");  /* a developer's capture never plays sound */
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         rom_free(rom_data);
+        if (gpu_road_check != 0) {
+            printf("gpu road check: no video here; skipped\n");
+            return 77;
+        }
         return 1;
     }
 
     SDL_Window* window = SDL_CreateWindow(
         "Top Gear 3000", 256 * cfg->window_scale, 224 * cfg->window_scale,
         SDL_WINDOW_RESIZABLE | (cfg->fullscreen ? SDL_WINDOW_FULLSCREEN : 0)
-            | (menu_capture_dir != NULL ? SDL_WINDOW_HIDDEN : 0));  /* a developer's capture: never shown */
+            | (menu_capture_dir != NULL || gpu_road_check != 0 ? SDL_WINDOW_HIDDEN : 0));  /* a developer's capture: never shown */
     if (window == NULL) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
+        if (gpu_road_check != 0) {
+            printf("gpu road check: no window here; skipped\n");
+            SDL_Quit();
+            rom_free(rom_data);
+            return 77;
+        }
         SDL_Quit();
         rom_free(rom_data);
         return 1;
@@ -615,6 +646,20 @@ int main(int argc, char* argv[]) {
 
     gpu_present_note_renderer(renderer);
     SDL_SetRenderLogicalPresentation(renderer, 256, 224, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    if (gpu_road_check != 0) {
+        /* no GPU renderer here (a machine without one, a headless run): nothing to check */
+        if (no_gpu || !gpu_road_ready(renderer)) {
+            const bool gpu = !no_gpu && strncmp(gpu_present_in_use(), SDL_GPU_RENDERER, strlen(SDL_GPU_RENDERER)) == 0;
+            printf("gpu road check: renderer %s, %s\n", gpu_present_in_use(),
+                   gpu ? "the road shader did not start" : "no GPU renderer here; skipped");
+            SDL_DestroyRenderer(renderer);
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            rom_free(rom_data);
+            return gpu ? 1 : 77;
+        }
+        printf("gpu road check: renderer %s\n", gpu_present_in_use());
+    }
 
     /* The in-game menu (F10, overlay.cpp): for a player only. Never in tests or replays
        (--frames, --movie) nor without a real window (TG3000_HEADLESS, the dummy video driver):

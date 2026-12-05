@@ -27,6 +27,7 @@
 #include "platform.h"
 #include "port.h"
 #include "gpu_present.h"
+#include "gpu_road.h"
 #include "present_filter.h"
 #include "coroutine.h"
 #include "rom_release.h"
@@ -676,6 +677,99 @@ static void hd_check_screen(hd_screen* sc) {
     fflush(stdout);
 }
 
+/* Tests (--gpu-road-check K, a hidden window on the GPU renderer): every race picture's larger
+   road drawn both ways at K, the CPU's (race_screen_draw_hd) and the shader's (gpu_road.c, read
+   back), and the pixels that differ counted (docs/DECISIONS.md, "The race's road drawn by a
+   shader"). Pictures the shader declines are counted as the CPU's. */
+static int g_gpu_road_check PORT_UNSAVED;
+static struct {
+    unsigned long checked, by_shader, by_cpu, pixels;
+    unsigned largest;  /* the largest difference in one colour channel */
+    double ms;         /* the shader's draw and read-back */
+} g_grc PORT_UNSAVED;
+#define GPU_ROAD_CHECK_PASS 300u
+
+static void gpu_road_check_line(const char* what) {
+    printf("gpu road check%s: %lu race frames at %dx: %lu by the shader, %lu by the CPU, %lu pixels differ "
+           "(largest channel difference %u), %.2f ms a picture drawn and read back\n",
+           what, g_grc.checked, g_gpu_road_check, g_grc.by_shader, g_grc.by_cpu, g_grc.pixels, g_grc.largest,
+           g_grc.by_shader != 0u ? g_grc.ms / (double)g_grc.by_shader : 0.0);
+    fflush(stdout);
+}
+
+/* the whole run's count, at the end (the pass line comes at GPU_ROAD_CHECK_PASS) */
+static void gpu_road_check_total(void) {
+    gpu_road_check_line(" total");
+}
+
+void port_set_gpu_road_check(int k) {
+    g_gpu_road_check = k;
+    atexit(gpu_road_check_total);
+}
+
+static void gpu_road_check_picture(void) {
+    const int k = g_gpu_road_check;
+    if (!hd_buffer_for(k, false) || !race_screen_draw_hd(g_fb, g_hd, k)) {
+        return;  /* not a race picture drawn (a blank one) */
+    }
+    const uint64_t t0 = SDL_GetPerformanceCounter();
+    SDL_Texture* t = gpu_road_draw(g_renderer, g_texture, k);
+    ++g_grc.checked;
+    if (t == NULL) {
+        ++g_grc.by_cpu;
+        printf("gpu road check: frame %lu by the CPU: %s\n", g_frame_count, race_screen_gpu_declined());
+    } else {
+        SDL_Texture* before = SDL_GetRenderTarget(g_renderer);
+        SDL_Surface* s = SDL_SetRenderTarget(g_renderer, t) ? SDL_RenderReadPixels(g_renderer, NULL) : NULL;
+        SDL_SetRenderTarget(g_renderer, before);
+        SDL_Surface* argb = s;
+        if (s != NULL && s->format != SDL_PIXELFORMAT_ARGB8888) {
+            argb = SDL_ConvertSurface(s, SDL_PIXELFORMAT_ARGB8888);
+        }
+        g_grc.ms += (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+        const int W = SCREEN_WIDTH * k, H = SCREEN_HEIGHT * k;
+        if (argb == NULL || argb->w != W || argb->h != H) {
+            printf("gpu road check: frame %lu, no read-back (%s)\n", g_frame_count, SDL_GetError());
+            g_grc.pixels += (unsigned long)W * (unsigned long)H;
+        } else {
+            ++g_grc.by_shader;
+            unsigned long bad = 0;
+            for (int Y = 0; Y < H; ++Y) {
+                const uint32_t* got = (const uint32_t*)((const uint8_t*)argb->pixels + (size_t)Y * (size_t)argb->pitch);
+                const uint32_t* want = &g_hd[(size_t)Y * (size_t)W];
+                for (int X = 0; X < W; ++X) {
+                    const uint32_t a = got[X], b = want[X];
+                    if (((a ^ b) & 0x00FFFFFFu) == 0u) {
+                        continue;
+                    }
+                    ++bad;
+                    for (int sh = 0; sh <= 16; sh += 8) {
+                        const int d = (int)((a >> sh) & 0xFFu) - (int)((b >> sh) & 0xFFu);
+                        const unsigned ad = (unsigned)(d < 0 ? -d : d);
+                        if (ad > g_grc.largest) {
+                            g_grc.largest = ad;
+                        }
+                    }
+                }
+            }
+            if (bad != 0u) {
+                printf("gpu road check mismatch: frame %lu, %lu pixels\n", g_frame_count, bad);
+            }
+            g_grc.pixels += bad;
+        }
+        if (argb != NULL && argb != s) {
+            SDL_DestroySurface(argb);
+        }
+        if (s != NULL) {
+            SDL_DestroySurface(s);
+        }
+    }
+    if (g_grc.checked == GPU_ROAD_CHECK_PASS) {
+        gpu_road_check_line("");
+    }
+    fflush(stdout);
+}
+
 static void draw_game_texture(void) {
     SDL_Texture* tex = g_present_tex != NULL ? g_present_tex : g_texture;
     SDL_FRect dst;
@@ -1020,9 +1114,22 @@ static void present_frame(bool before_nmi) {
         if (hd_sc != NULL && g_hd_check >= 2) {
             hd_check_screen(hd_sc);
         }
+        if (hd_sc != NULL && g_gpu_road_check >= 2 && strcmp(hd_sc->name, "race") == 0) {
+            gpu_road_check_picture();
+        }
         /* (the internal resolution: on the USA cartridge only for now; its drawing has no guard) */
         const int hk = hd_sc != NULL && g_release == TG3000_USA ? hd_scale_now() : 1;
-        if (hk >= 2 && hd_buffer_for(hk, true) && hd_sc->draw(g_fb, g_hd, hk)) {
+        /* GPU phase 3: the race's larger road drawn by the GPU renderer's shader (gpu_road.c);
+           anything it does not draw, the CPU draws as before */
+        SDL_Texture* gpu_road = NULL;
+        if (hk >= 2 && strcmp(hd_sc->name, "race") == 0) {
+            pt = present_timing_now();  /* (--present-timing: the facts, their upload, the draw queued) */
+            gpu_road = gpu_road_draw(g_renderer, g_texture, hk);
+            present_timing_add(PRESENT_PART_UPLOAD, pt);
+        }
+        if (gpu_road != NULL) {
+            g_present_tex = gpu_road;
+        } else if (hk >= 2 && hd_buffer_for(hk, true) && hd_sc->draw(g_fb, g_hd, hk)) {
             pt = present_timing_now();
             SDL_UpdateTexture(g_hd_tex, NULL, g_hd, SCREEN_WIDTH * hk * (int)sizeof(uint32_t));
             present_timing_add(PRESENT_PART_UPLOAD, pt);
