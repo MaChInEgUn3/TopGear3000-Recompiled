@@ -296,7 +296,7 @@ void port_input_hide_key(SDL_Scancode key) {
 void port_input_set_typer(bool active, uint16_t mask) {
     if (g_typer && !active) {  /* done: what is held now stays hidden until released */
         g_hide1 = player_pad1();
-        g_hide2 = read_sdl_gamepad(g_gamepad2);
+        g_hide2 = read_player_gamepad(1);
     }
     g_typer = active;
     g_typer_mask = active ? mask : 0u;
