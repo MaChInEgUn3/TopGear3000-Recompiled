@@ -27,9 +27,10 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
 - The cartridge file asked for once at the first start and remembered; a 512-byte copier header
   is accepted.
 - **Experimental:** the Japanese and European cartridges, through the decomp's maps of those ROMs
-  (docs/releases-jp-eu.md). First runs: the Japanese cartridge stops on its first menu screen; the
-  European one plays the intro, title and demos, then stops in the first race. Some of their
-  screens still follow the USA version's pictures, and a few helpers are off there.
+  (docs/releases-jp-eu.md). The European cartridge plays the intro, title, demos and the first
+  race; the Japanese one plays as far, but its menus, intro, shop, race and ticker are not drawn
+  yet (black). Some of their screens still follow the USA version's pictures, and a few helpers
+  are off there.
 - Quick save states inside one session: ten slots (F5 saves, F9 loads, F6 / F7 choose the slot,
   or the menu's Save states section), every screen included, with a notice on the picture.
 - An optional mod, off by default and not in the original game: the unused secret bonus B

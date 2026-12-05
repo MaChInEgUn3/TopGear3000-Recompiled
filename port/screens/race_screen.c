@@ -244,6 +244,13 @@ typedef struct {
     bool m1;             /* a mode 1 table (race_table_m1) */
 } race_rows;
 
+/* The tables' ROM rows in bank $83 (the sky $83:A5DC, its second part $83:A7D8, the rows from
+   $83:A968), as scroll_tables_build names them: the loaded release's places (tg3000_rom16; the
+   European ROM has them one byte on, the Japanese $11 back: the same bytes, decomp maps). */
+#define SKY_AT tg3000_rom16(0x83A5DCu)
+#define SKY2_AT tg3000_rom16(0x83A7D8u)
+#define ROWS_AT tg3000_rom16(0x83A968u)
+
 static void race_table_stop(const char* which, uint16_t at, const uint8_t* b, int n) {
     char msg[160];
     int len = snprintf(msg, sizeof(msg), "%s scroll table in a layout not measured:", which);
@@ -281,16 +288,16 @@ static race_rows race_table(uint16_t at, uint16_t horizon_base, const char* whic
     }
     i = 3;
     /* the sky: ROM $83:A5DC, repeat; at 127 rows the routine goes on from $83:A7D8 */
-    if ((b[i] & 0x80u) == 0u || (b[i] & 0x7Fu) == 0u || RACE_PTR(i) != 0xA5DCu) {
+    if ((b[i] & 0x80u) == 0u || (b[i] & 0x7Fu) == 0u || RACE_PTR(i) != SKY_AT) {
         race_table_stop(which, at, b, 13);
     }
     r.sky = b[i] & 0x7F;
     i += 3;
-    if (r.sky == 0x7F && (b[i] & 0x80u) != 0u && (b[i] & 0x7Fu) != 0u && RACE_PTR(i) == 0xA7D8u) {
+    if (r.sky == 0x7F && (b[i] & 0x80u) != 0u && (b[i] & 0x7Fu) != 0u && RACE_PTR(i) == SKY2_AT) {
         r.sky += b[i] & 0x7F;
         i += 3;
     }
-    race_rows_add(&r, ROWS_SKY, r.sky, 0xA5DCu, true);
+    race_rows_add(&r, ROWS_SKY, r.sky, SKY_AT, true);
     /* the horizon (may be absent): one entry from WRAM $1536/$153A (BG2: $1556/$155A) */
     if ((b[i] & 0x80u) == 0u && b[i] != 0u
         && (RACE_PTR(i) == horizon_base || RACE_PTR(i) == horizon_base + 4u)) {
@@ -301,7 +308,7 @@ static race_rows race_table(uint16_t at, uint16_t horizon_base, const char* whic
     }
     /* rows from ROM $83:A968.. (may be absent) */
     int rest = 0;
-    if ((b[i] & 0x80u) != 0u && RACE_PTR(i) >= 0xA968u && RACE_PTR(i) < 0xA968u + 4u * 0xD8u) {
+    if ((b[i] & 0x80u) != 0u && RACE_PTR(i) >= ROWS_AT && RACE_PTR(i) < ROWS_AT + 4u * 0xD8u) {
         rest += b[i] & 0x7F;
         race_rows_add(&r, ROWS_A968, b[i] & 0x7F, RACE_PTR(i), true);
         i += 3;
@@ -360,8 +367,8 @@ static race_rows race_table_split(uint16_t at, int part, const char* which, int 
            horizon's map lines, race_row_scroll) */
         int ns = 0;
         uint16_t ps = 0;
-        if ((b[i] & 0x80u) != 0u && RACE_PTR(i) >= 0xA5DCu && RACE_PTR(i) < 0xA968u
-            && ((RACE_PTR(i) - 0xA5DCu) & 3u) == 0u) {
+        if ((b[i] & 0x80u) != 0u && RACE_PTR(i) >= SKY_AT && RACE_PTR(i) < ROWS_AT
+            && ((RACE_PTR(i) - SKY_AT) & 3u) == 0u) {
             ns = b[i] & 0x7F;
             ps = RACE_PTR(i);
             if (ns == 0 || i + 5 >= MAX_BYTES) {
@@ -383,8 +390,8 @@ static race_rows race_table_split(uint16_t at, int part, const char* which, int 
         /* rows from ROM $83:A968.. (may be absent, as one player's: repeat) */
         int nr = 0;
         uint16_t pr = 0;
-        if (i + 2 < MAX_BYTES && (b[i] & 0x80u) != 0u && RACE_PTR(i) >= 0xA968u
-            && RACE_PTR(i) < 0xA968u + 4u * 0xD8u) {
+        if (i + 2 < MAX_BYTES && (b[i] & 0x80u) != 0u && RACE_PTR(i) >= ROWS_AT
+            && RACE_PTR(i) < ROWS_AT + 4u * 0xD8u) {
             nr = b[i] & 0x7F;
             pr = RACE_PTR(i);
             i += 3;

@@ -4350,7 +4350,7 @@ remapping" that the left stick stays the d-pad and cannot be remapped.**
 ## The Japanese and European releases, experimental (2026-12-04)
 
 **Decided:** the port accepts the three cartridges (USA, Japan, Europe) with one binary, through
-the decomp's run-time map (jp-2..jp-4/eu-1, pin a974313: `src/release.c`, `map/jp_map.txt`,
+the decomp's run-time map (jp-2..jp-5/eu-1, pin d6bd7e4 since jp-5 (was a974313): `src/release.c`, `map/jp_map.txt`,
 `map/eu_map.txt`). Details and the list of what is off: docs/releases-jp-eu.md.
 - **Loading** (`port/rom.c`, `port/rom_release.c`): the release by SHA-1; a 512-byte copier header
   dropped (size % 1024 == 512); the map built into the program at configure time (the decomp's
@@ -4375,3 +4375,20 @@ the decomp's run-time map (jp-2..jp-4/eu-1, pin a974313: `src/release.c`, `map/j
   where that stays memory-safe (the shop is then not drawn natively).
 - **Experimental**, by the owner's word: neither cartridge was run here; the four release tests
   run where `input/TG3000_JP.sfc` / `input/TG3000_EU.sfc` exist and are skipped otherwise.
+
+## JP/EU: the release tests pass; a screen not measured is skipped, not stopped (2026-12-04)
+
+- **Europe, race 1:** not the inputs (race1.txt stays in step on the European cartridge: the same
+  screens on the same frames), but the race's scroll tables, which point at bank `$83` rows the
+  European ROM has one byte on. `race_screen.c` compares them with `tg3000_rom16($83:A5DC / A7D8 /
+  A968)`, as the decomp's scroll_tables_build writes them. The ticker after race 1 is then the
+  USA's picture, pixel for pixel.
+- **Japan:** race1.txt starts a two-player race there (its championship submenu takes one Down
+  less); `tests/movies/race1_jp.txt` is race1.txt without that Down, and reaches the USA's race 1.
+- **The owner's rule for the Japanese screens:** only measurements on that cartridge, keyed by
+  release; never a fallback that draws what the game uploaded (that would be a generic renderer).
+  Until a screen is measured, on JP/EU a measured fact that misses while a native screen is picked
+  or drawn skips that screen (black), noted once, and the game goes on (`frame.c`: `port_fatal`
+  returns to the frame's screen pick by `longjmp`, only on JP/EU and only inside the pick and
+  draw; it never unwinds the game's C). On the USA ROM the guard is never armed. Skipped on JP
+  today: the menu screens, the intro, the shop, the race, the ticker (docs/releases-jp-eu.md).

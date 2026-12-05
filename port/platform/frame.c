@@ -29,6 +29,7 @@
 #include "gpu_present.h"
 #include "present_filter.h"
 #include "coroutine.h"
+#include "rom_release.h"
 #include "savestate.h"
 #include "screens.h"
 #include "settings.h"
@@ -250,7 +251,10 @@ const uint8_t* port_sound_last_message(void) {
    dsp4_port_write16/dsp4_port_read16, so the port defines neither (all its DSP-4 is the decomp's
    native src/dsp4.c). */
 
+static bool screen_guard_trip(const char* what);
+
 void port_fatal(const char* what) {
+    screen_guard_trip(what);  /* another release, inside a screen's drawing: back, not drawn */
     fprintf(stderr, "FATAL (frame %lu): %s\n", g_frame_count, what);
     const char* dir = port_report_dir();
     port_report_stop(g_frame_count, what);
@@ -860,7 +864,56 @@ static void compare_picture(const char* path, const uint8_t* mask, const char* d
     fflush(stdout);
 }
 
-static void present_frame(bool before_nmi) {
+/* The Japanese and European releases (docs/releases-jp-eu.md): a native screen is drawn from
+   facts measured on the USA cartridge. On those releases a fact that misses does not stop the
+   game: port_fatal, while a screen is being picked or drawn, comes back here, the screen is noted
+   once (its name and the fact) and not drawn (black), and the game goes on. On the USA ROM the
+   guard is never armed: the same FATAL as always. */
+static jmp_buf g_screen_guard;
+static bool g_screen_guard_on = false;
+static const char* volatile g_guard_screen = "a screen";
+
+static bool screen_guard_trip(const char* what) {
+    if (!g_screen_guard_on) {
+        return false;
+    }
+    g_screen_guard_on = false;
+    static const char* noted[32];
+    static int n_noted;
+    const char* screen = g_guard_screen;
+    bool seen = false;
+    for (int i = 0; i < n_noted; ++i) {
+        seen = seen || noted[i] == screen;
+    }
+    if (!seen) {
+        if (n_noted < 32) {
+            noted[n_noted++] = screen;
+        }
+        fprintf(stderr, "release %s: %s not drawn (frame %lu, a fact measured on the USA cartridge: %s)\n",
+                rom_release_name(rom_release_current()), screen, g_frame_count, what);
+        fflush(stderr);
+    }
+    longjmp(g_screen_guard, 1);
+}
+
+static bool pick_and_draw_screen(bool before_nmi, const char** out_name);
+
+static bool pick_and_draw_guarded(bool before_nmi, const char** out_name) {
+    if (g_release == TG3000_USA) {
+        return pick_and_draw_screen(before_nmi, out_name);
+    }
+    g_guard_screen = "a screen";
+    if (setjmp(g_screen_guard) != 0) {
+        *out_name = "none";
+        return false;
+    }
+    g_screen_guard_on = true;
+    const bool any = pick_and_draw_screen(before_nmi, out_name);
+    g_screen_guard_on = false;
+    return any;
+}
+
+static bool pick_and_draw_screen(bool before_nmi, const char** out_name) {
     /* The pre-race screen alone is drawn before the NMI (race_start_screen_note_nmi); the
        others after it. */
     bool active_credits = !before_nmi && (credits_screen_active() || ending_screen_active());
@@ -882,6 +935,12 @@ static void present_frame(bool before_nmi) {
                           ? -1
                           : menu_screen_active();
     const char* drawn_name = "none";
+    g_guard_screen = active_credits ? "the ending or credits" : active_intro ? "the intro"
+                   : active_title ? "the title" : active_results ? "the results"
+                   : active_champ ? "the championship screen" : active_shop ? "the shop"
+                   : active_ticker ? "the ticker" : active_racestart ? "the pre-race screen"
+                   : active_race ? "the race" : active_menu >= 0 ? menu_screen_name(active_menu)
+                   : "a screen";
     if (active_credits && ending_screen_active()) {
         ending_screen_draw(g_fb);
         drawn_name = "ending";
@@ -916,9 +975,16 @@ static void present_frame(bool before_nmi) {
         menu_screen_draw(active_menu, g_fb);
         drawn_name = menu_screen_name(active_menu);
     }
+    *out_name = drawn_name;
+    return active_credits || active_intro || active_title || active_results || active_champ || active_shop
+           || active_ticker || active_racestart || active_race || active_menu >= 0;
+}
+
+static void present_frame(bool before_nmi) {
+    const char* drawn_name = "none";
+    const bool any_screen = pick_and_draw_guarded(before_nmi, &drawn_name);
     g_screen_shown = drawn_name;
-    if (active_credits || active_intro || active_title || active_results || active_champ || active_shop
-        || active_ticker || active_racestart || active_race || active_menu >= 0) {
+    if (any_screen) {
         uint64_t pt = present_timing_now();  /* developers' --present-timing only */
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
         present_timing_add(PRESENT_PART_UPLOAD, pt);
@@ -927,7 +993,8 @@ static void present_frame(bool before_nmi) {
         if (hd_sc != NULL && g_hd_check >= 2) {
             hd_check_screen(hd_sc);
         }
-        const int hk = hd_sc != NULL ? hd_scale_now() : 1;
+        /* (the internal resolution: on the USA cartridge only for now; its drawing has no guard) */
+        const int hk = hd_sc != NULL && g_release == TG3000_USA ? hd_scale_now() : 1;
         if (hk >= 2 && hd_buffer_for(hk, true) && hd_sc->draw(g_fb, g_hd, hk)) {
             pt = present_timing_now();
             SDL_UpdateTexture(g_hd_tex, NULL, g_hd, SCREEN_WIDTH * hk * (int)sizeof(uint32_t));
@@ -1035,7 +1102,7 @@ static void present_frame(bool before_nmi) {
     }
     /* Test only (--compare): the picture against a bench picture, where the screen drew. */
     if (g_compare_path != NULL && g_frame_count == g_compare_frame) {
-        compare_picture(g_compare_path, active_race ? race_screen_drawn_mask() : NULL, drawn_name);
+        compare_picture(g_compare_path, strcmp(drawn_name, "race") == 0 ? race_screen_drawn_mask() : NULL, drawn_name);
         g_compare_path = NULL;
     }
     /* Test only (--shots): every picture of a range of frames, for comparing with the bench. */

@@ -24,9 +24,10 @@ You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
   too, through the decomp's maps of those ROMs and its first per-release code. Some screens those
   releases changed are still drawn as the USA version's (the Japanese text screens and menus,
   among others), and a few helpers are off there: see
-  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). First runs on both cartridges (2026-12-04): the
-  Japanese one does not open yet (it stops on its first menu screen); the European one plays the
-  intro, the title and the demos, then stops in the first race.
+  [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Measured on both cartridges (2026-12-04): the
+  European one plays the intro, the title, the demos and the first race (its ticker the USA's
+  picture); the Japanese one plays to and through the first race too, but its menus, intro, shop,
+  race and ticker are not drawn yet (black: their graphics are the Japanese cartridge's own).
 * Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line. Or just
   start the game: when it finds no cartridge it asks for the file once (an open-file window),
   checks it, and remembers it in `tg3000.ini` (`[game] rom`).
