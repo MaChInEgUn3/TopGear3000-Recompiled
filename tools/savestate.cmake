@@ -8,6 +8,7 @@
 # (F5/F9 do nothing, the state tests are skipped) rather than not at all.
 
 option(TG3000_SAVE_STATES "In-session save states (F5 saves, F9 loads)" ON)
+option(TG3000_STATE_FILES "Save states kept on disk between runs (needs TG3000_SAVE_STATES; turns off the program's address randomisation)" ON)
 
 function(tg3000_enable_save_states target)
   if(NOT TG3000_SAVE_STATES)
@@ -86,4 +87,27 @@ INSERT AFTER .bss;
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_script}")
   set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/port/platform/savestate.c"
     APPEND PROPERTY COMPILE_DEFINITIONS TG3000_SAVE_STATES=1)
+
+  # Phase 2 (docs/DECISIONS.md, "Save states, phase 2"): the slots kept on disk. A state holds
+  # addresses, so the program must be at the same place in every run: not moved by address
+  # randomisation (Windows: no dynamic base, its relocations kept so a system that forces
+  # randomisation can still move it, which savestate.c then sees; Linux: not position-
+  # independent), and the code whose frames a state holds built without the stack protector
+  # (its canary is random per run: Ubuntu's GCC turns it on by default).
+  if(NOT TG3000_STATE_FILES)
+    message(STATUS "Save state files: off (TG3000_STATE_FILES=OFF): the slots are for the session only")
+    return()
+  endif()
+  foreach(_t ${target} tg3000_logic tg3000_rom)
+    target_compile_options(${_t} PRIVATE -fno-stack-protector)
+  endforeach()
+  if(WIN32)
+    target_link_options(${target} PRIVATE "-Wl,--disable-dynamicbase" "-Wl,--enable-reloc-section")
+  else()
+    set_property(TARGET ${target} PROPERTY POSITION_INDEPENDENT_CODE OFF)
+    target_link_options(${target} PRIVATE "-no-pie")
+  endif()
+  set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/port/platform/savestate.c"
+    APPEND PROPERTY COMPILE_DEFINITIONS TG3000_STATE_FILES=1)
+  message(STATUS "Save state files: on (the program at a fixed address)")
 endfunction()

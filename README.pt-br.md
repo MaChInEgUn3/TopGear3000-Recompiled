@@ -74,8 +74,8 @@ Desenhado de forma nativa e conferido pixel a pixel com o original:
 
 Onde o port encontra algo ainda não conferido com o original, ele para com uma mensagem em vez de adivinhar (com `--debug-report`, a mensagem, a memória do jogo e os botões ficam salvos; veja [Configurações](#configurações)).
 
-Ainda não há arquivos de save nem widescreen; já há estados salvos rápidos dentro de uma sessão
-(F5 / F9, dez espaços, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)) e um mod
+Ainda não há widescreen; já há estados salvos rápidos (F5 / F9, dez espaços, guardados depois que
+o jogo fecha, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)) e um mod
 opcional (desligado por padrão: [Bônus B](#bônus-secretos)). Configurações e mapeamento de
 teclas: veja [Configurações](#configurações).
 
@@ -106,9 +106,9 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
 
 * Mais opções de conforto: 60 quadros por segundo nas corridas (experimental), resolução interna
-  maior, estados salvos que sobrevivem ao fechar o jogo (as que já existem: a corrida dividida mais
-  suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos dentro de uma
-  sessão, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
+  maior (as que já existem: a corrida dividida mais
+  suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos guardados
+  depois que o jogo fecha, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
 * Um modo 3D experimental, depois do primeiro lançamento: a corrida desenhada como uma pista 3D de
   verdade a partir da pista e das posições dos carros que o jogo já calcula (o jogo em si igual, os
@@ -384,11 +384,21 @@ de Forbidden Memories:
 **F7** escolhem o espaço anterior / seguinte, de dez. O que é salvo é o próprio programa do port
 rodando: a memória do jogo, as telas e o tocador de som do port, e o ponto em que o código C do jogo
 está nas suas próprias chamadas, copiados entre dois quadros. Nada é emulado (docs/DECISIONS.md,
-"Save states (in-session)" e "Save states, phase 1.5"). Toda tela pode ser salva, inclusive o
-campeonato, a loja e o ticker. Por enquanto:
+"Save states (in-session)", "Save states, phase 1.5" e "Save states, phase 2"). Toda tela pode
+ser salva, inclusive o campeonato, a loja e o ticker.
 
-* os estados ficam só na memória (uns 3,7 MB cada): somem quando o jogo fecha (ainda não há
-  arquivo de save);
+* Os espaços **ficam guardados depois que o jogo fecha**: cada um é um arquivo de uns 3,7 MB numa
+  pasta `states` ao lado do `tg3000.ini` (`slot1.tgstate` ... `slot10.tgstate`, e um arquivo
+  `key`), carregado de volta na próxima vez. Um estado é a memória do programa, então só funciona
+  com **o mesmo arquivo do programa e o mesmo cartucho**: depois de uma atualização (ou de outra
+  compilação, ou de outro cartucho) os espaços antigos são recusados com um aviso ("Slot 3 was
+  saved by a different build") e nada muda; salve de novo. Um arquivo copiado de outro computador
+  ou mexido à mão também é recusado ("Slot 3 is damaged (or was made on another computer)"):
+  nunca carregue um estado feito por outra pessoa.
+* Para que um estado fique no mesmo lugar a cada vez, o programa desliga para si mesmo a
+  aleatorização de endereços do Windows e do Linux (uma proteção contra ataques); uma compilação
+  com `-DTG3000_STATE_FILES=OFF` mantém essa proteção, e os espaços dela duram só enquanto o jogo
+  roda.
 * um aviso na imagem diz o que aconteceu ("Saved to slot 3", "Loaded slot 3", "Nothing in slot 3",
   "Slot 4: Race, 0:12:34"), também em tela cheia com a barra escondida; o menu **Game** lista os
   espaços com a tela e o tempo de jogo de cada um, e salva ou carrega;
@@ -398,7 +408,7 @@ campeonato, a loja e o ticker. Por enquanto:
 * F5, F6, F7 e F9 são teclas do próprio port: o editor de controles não as aceita para um botão do jogo.
 * **Game > Reset game** recomeça o jogo da primeira tela, como o botão de reset do console (mais um
   clique confirma). Suas configurações e os dez espaços ficam; o progresso que não está numa senha
-  se perde (docs/DECISIONS.md, "Reset").
+  se perde (docs/DECISIONS.md, "Reset"). A foto do começo que o reset usa nunca vai para o disco.
 
 ### Bônus secretos
 

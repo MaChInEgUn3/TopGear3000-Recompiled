@@ -53,33 +53,35 @@ static SDL_Texture* g_texture PORT_UNSAVED = NULL;
 static bool g_texture_shown PORT_UNSAVED = false;  /* the last picture was g_texture (the menu's pause shows it again) */
 static const char* g_screen_shown = "none";  /* the screen the last picture showed (a save state's label) */
 static uint32_t g_fb[SCREEN_WIDTH * SCREEN_HEIGHT];
-static unsigned long g_frame_limit = 0;
 static unsigned long g_frame_count = 0;
 static uint64_t g_next_frame_ns PORT_UNSAVED = 0;
-static jmp_buf g_quit_jmp;
-static unsigned long g_test_press_frame = 0;
-static bool g_test_expect_return = false;
 static volatile bool g_screen_returned = false;  /* read after longjmp */
-static unsigned long g_shot_frame = 0;
-static const char* g_start_wram_path = NULL;
-static const char* g_shot_path = NULL;
-static unsigned long g_shots_first = 0;
-static unsigned long g_shots_last = 0;
-static const char* g_shots_dir = NULL;
-static unsigned long g_shots_every = 1;
-static unsigned long g_wram_out_frame = 0;
+/* The run's options and the C library's jump buffer are this process's: a state from another run
+   (a save state file, docs/DECISIONS.md "Save states, phase 2") must not bring back its own. */
+static unsigned long g_frame_limit PORT_UNSAVED = 0;
+static jmp_buf g_quit_jmp PORT_UNSAVED;
+static unsigned long g_test_press_frame PORT_UNSAVED = 0;
+static bool g_test_expect_return PORT_UNSAVED = false;
+static unsigned long g_shot_frame PORT_UNSAVED = 0;
+static const char* g_start_wram_path PORT_UNSAVED = NULL;
+static const char* g_shot_path PORT_UNSAVED = NULL;
+static unsigned long g_shots_first PORT_UNSAVED = 0;
+static unsigned long g_shots_last PORT_UNSAVED = 0;
+static const char* g_shots_dir PORT_UNSAVED = NULL;
+static unsigned long g_shots_every PORT_UNSAVED = 1;
+static unsigned long g_wram_out_frame PORT_UNSAVED = 0;
 /* --bonus-trace (tests): the secret-bonus helper's end-of-race state and prizes (bonus_helper.c). */
-static bool g_bonus_trace = false;
+static bool g_bonus_trace PORT_UNSAVED = false;
 /* --pads-trace (tests): a line whenever the game's pad words or its VS players word change. */
 static bool g_pads_trace PORT_UNSAVED = false;
-static const char* g_wram_out_path = NULL;
+static const char* g_wram_out_path PORT_UNSAVED = NULL;
 /* --wram-at, repeatable (test only): the original's memory handed over at these refreshes */
 #define WRAM_AT_MAX 2048
-static unsigned long g_wram_at_frame[WRAM_AT_MAX];
-static const char* g_wram_at_path[WRAM_AT_MAX];
-static int g_wram_at_n = 0;
-static unsigned long g_compare_frame = 0;
-static const char* g_compare_path = NULL;
+static unsigned long g_wram_at_frame[WRAM_AT_MAX] PORT_UNSAVED;
+static const char* g_wram_at_path[WRAM_AT_MAX] PORT_UNSAVED;
+static int g_wram_at_n PORT_UNSAVED = 0;
+static unsigned long g_compare_frame PORT_UNSAVED = 0;
+static const char* g_compare_path PORT_UNSAVED = NULL;
 static bool g_fast PORT_UNSAVED = false;
 
 /* The two-task screens (platform_task_split): task 2 runs on this thread, on a stack the port
@@ -96,9 +98,42 @@ static bool g_task2_running = false;
 static bool g_task2_started = false;
 static bool g_in_task2 = false;
 static void (*g_task2_fn)(uint16_t) = NULL;
-static coro_ctx g_task1_ctx;
+/* task 1's side of the switch: the refresh, on the thread's own stack (this process's) */
+static coro_ctx g_task1_ctx PORT_UNSAVED;
 static coro_ctx g_task2_ctx;
 static _Alignas(64) unsigned char g_task2_stack[TASK2_STACK_SIZE];
+
+/* The game's code on its own stack (coroutine.h; docs/DECISIONS.md, "Save states, phase 2"): its
+   context, where it waits for a refresh, is saved (the stack's part in use is copied with it);
+   the refresh's side, on the thread's own stack, is this process's. The screens to run are the
+   command line's. */
+static coro_ctx g_game_ctx;
+static coro_ctx g_host_ctx PORT_UNSAVED;
+#define SCREEN_LIST_MAX 16
+static char g_screen_list[256] PORT_UNSAVED;
+static char* g_screen_names[SCREEN_LIST_MAX] PORT_UNSAVED;
+static int g_screen_count PORT_UNSAVED;
+#define GAME_GUARD_WORDS 16u
+
+static void game_stack_check(void) {
+    const uint64_t* guard = (const uint64_t*)(const void*)coro_game_stack();
+    for (unsigned i = 0; i < GAME_GUARD_WORDS; ++i) {
+        if (guard[i] != TASK2_GUARD) {
+            port_fatal("the game's code ran past the bottom of its stack");
+        }
+    }
+}
+
+static void refresh(void);
+
+/* A refresh asked by the game's code (its frame waits): back to the refresh's side, which runs
+   it and comes back. */
+static void game_refresh(void) {
+    if (g_in_task2) {
+        port_fatal("a refresh asked from the two-task screen's second task");
+    }
+    coro_switch(&g_game_ctx, &g_host_ctx, NULL, 0);
+}
 
 typedef struct {
     long step;
@@ -106,19 +141,19 @@ typedef struct {
     uint8_t pad;                        /* 0: controller 1; 1-3: players 2-4 (a "2:", "3:" or "4:" line) */
 } MovieEvent;
 
-static MovieEvent* g_movie_events = NULL;
-static size_t g_movie_len = 0;
+static MovieEvent* g_movie_events PORT_UNSAVED = NULL;  /* the movie: this run's (its place is saved) */
+static size_t g_movie_len PORT_UNSAVED = 0;
 static size_t g_movie_idx = 0;
 static uint16_t g_movie_held = 0;
 static uint16_t g_movie_held_p[4];      /* players 2-4's buttons ([1..3]: "2:", "3:", "4:" lines) */
-static long g_movie_offset = 0;
+static long g_movie_offset PORT_UNSAVED = 0;
 /* --movie-offset-from FRAME N, given once per re-alignment (the console's longer loads): from
    port frame FRAME on, the offset is N; the switch with the latest FRAME not after the frame
    wins. */
 #define MAX_MOVIE_OFFSET_SWITCHES 16
-static unsigned long g_movie_switch_frame[MAX_MOVIE_OFFSET_SWITCHES];
-static long g_movie_switch_value[MAX_MOVIE_OFFSET_SWITCHES];
-static int g_movie_switches = 0;
+static unsigned long g_movie_switch_frame[MAX_MOVIE_OFFSET_SWITCHES] PORT_UNSAVED;
+static long g_movie_switch_value[MAX_MOVIE_OFFSET_SWITCHES] PORT_UNSAVED;
+static int g_movie_switches PORT_UNSAVED = 0;
 
 static uint16_t movie_buttons_for_frame(unsigned long frame) {
     if (g_movie_events == NULL) {
@@ -164,8 +199,8 @@ bool sound_is_ready(void) {
    one (the file starts with the original's song request), so that the native player hears what
    the original's driver heard: in a race, the engine and the race's effects (the port cannot
    run a race yet). */
-static uint8_t (*g_replay)[16];
-static size_t g_replay_len;
+static uint8_t (*g_replay)[16] PORT_UNSAVED;  /* the recording: this run's (its place is saved) */
+static size_t g_replay_len PORT_UNSAVED;
 static size_t g_replay_at;
 static bool g_replay_on;
 
@@ -224,9 +259,9 @@ unsigned long port_frame_number(void) {
 /* Test only (--sound-effect FRAME ID): at FRAME, the menus' effect request ID, written as the
    game's own menu code writes it (func_80894E: volume $FF, note 0, all voices). */
 #define MAX_TEST_EFFECTS 32
-static unsigned long g_test_effect_frame[MAX_TEST_EFFECTS];
-static uint8_t g_test_effect_id[MAX_TEST_EFFECTS];
-static int g_test_effects;
+static unsigned long g_test_effect_frame[MAX_TEST_EFFECTS] PORT_UNSAVED;
+static uint8_t g_test_effect_id[MAX_TEST_EFFECTS] PORT_UNSAVED;
+static int g_test_effects PORT_UNSAVED;
 
 void port_add_test_effect(unsigned long frame, uint8_t id) {
     if (g_test_effects >= MAX_TEST_EFFECTS) port_fatal("--sound-effect: too many");
@@ -990,7 +1025,7 @@ static void compare_picture(const char* path, const uint8_t* mask, const char* d
    game: port_fatal, while a screen is being picked or drawn, comes back here, the screen is noted
    once (its name and the fact) and not drawn (black), and the game goes on. On the USA ROM the
    guard is never armed: the same FATAL as always. */
-static jmp_buf g_screen_guard;
+static jmp_buf g_screen_guard PORT_UNSAVED;  /* set and used inside one refresh */
 static bool g_screen_guard_on = false;
 static const char* volatile g_guard_screen = "a screen";
 
@@ -1286,8 +1321,8 @@ static void pace_frame(void) {
    and paced to 60.0988 Hz. Test only: --race-refresh-replay plays the counts the original took,
    recorded on the decomp's bench (like --movie, a recording, not a model). */
 static int g_race_refreshes PORT_UNSAVED = 2;
-static uint8_t* g_rr_replay;
-static size_t g_rr_len;
+static uint8_t* g_rr_replay PORT_UNSAVED;  /* the recording: this run's (its place is saved) */
+static size_t g_rr_len PORT_UNSAVED;
 static size_t g_rr_at = 1;  /* the file's step 1 has no wait to go to (race_wait_refreshes) */
 
 bool port_set_race_refreshes(int n) {
@@ -1404,7 +1439,7 @@ void platform_view_flagged(uint16_t bit) {
         n = (++g_split_flags % 4u) == 0u ? 2 : 1;
     }
     for (int i = 0; i < n; ++i) {
-        refresh();
+        game_refresh();
     }
 }
 
@@ -1480,7 +1515,7 @@ static void run_vs_irqs(void) {
    side speed +$21) and
    the 20 cars' progress ($FAB5/$FAB7/$FAD3 + n*$35). One line a step; the reader picks the game
    times both runs reach. */
-static bool g_race_trace = false;
+static bool g_race_trace PORT_UNSAVED = false;
 static uint32_t g_trace_gen = 0xFFFFFFFFu;
 static unsigned long g_trace_game = 1;
 
@@ -1551,7 +1586,7 @@ void platform_frame_overrun(void) {
         && rd16(0x0146u) == 0u) {
         const int n = g_race_60 ? 1 : g_race_refreshes;
         for (int i = 0; i < n; ++i) {
-            refresh();
+            game_refresh();
         }
     }
 }
@@ -1563,7 +1598,7 @@ void platform_wait_vblank(void) {
     }
     int n = g_split_active ? 1 : race_wait_refreshes();
     for (int i = 0; i < n; ++i) {
-        refresh();
+        game_refresh();
     }
 }
 
@@ -1584,30 +1619,30 @@ static const char* screen_label(void) {
     return "Menu";
 }
 
-/* Save states (savestate.h; docs/DECISIONS.md, "Save states (in-session)" and "phase 1.5"): the
-   save point, the top of a refresh (or the menu's pause held there), the game's code waiting for
-   its frame. F5/F9 (poll_events), the menu or --state-test ask; the request is taken here. The
-   two-task screens save too: task 2's stack and context are frame.c's globals. A load on such a
-   screen leaves its task 2 (the loaded state brings back its own, or none). savestate_save
-   returns a second time when a load jumps back to it: the refresh then goes on from the saved
-   state. */
+/* Save states (savestate.h; docs/DECISIONS.md, "Save states (in-session)", "phase 1.5" and
+   "phase 2"): the save point, the top of a refresh (or the menu's pause held there), on the
+   thread's own stack, the game's code waiting on its own stack for this refresh. F5/F9
+   (poll_events), the menu or --state-test ask; the request is taken here. The two-task screens
+   save too: task 2's stack and context are frame.c's globals. A load writes the state back while
+   the game waits; this refresh then goes on from the loaded state. A load on a two-task screen
+   leaves its task 2 (the loaded state brings back its own, or none). */
+static void state_loaded(SDL_Window* window, const char* text, const char* why) {
+    track_records_note_load();  /* no record across a load (track_records.h) */
+    /* a password being typed in is the port's input, not the game's: a load stops it */
+    password_typer_cancel(g_frame_count, window, why);
+    savestate_notify(window, g_frame_count, text);
+}
+
 static void state_point(void) {
-    /* Reset (docs/DECISIONS.md, "Reset"): the first refresh's snapshot, taken at its save point;
-       a reset returns from this call a second time, the game then at its first refresh again. */
-    if (savestate_boot(g_frame_count) == 1) {
-        SDL_Window* window = SDL_GetRenderWindow(g_renderer);
-        track_records_note_load();
-        password_typer_cancel(g_frame_count, window, "the game reset");
-        savestate_notify(window, g_frame_count, "Game reset");
-        return;
-    }
+    /* Reset (docs/DECISIONS.md, "Reset"): the first refresh's snapshot, taken quietly here. */
+    savestate_boot(g_frame_count);
     int slot = 0;
     const int req = savestate_take_request(g_frame_count, &slot);
     if (req == SAVESTATE_NONE) {
         return;
     }
     SDL_Window* window = SDL_GetRenderWindow(g_renderer);
-    char text[96];
+    char text[192];
     if (req == SAVESTATE_RESET) {
         if (!savestate_can_reset()) {
             savestate_notify(window, g_frame_count, "Cannot reset: save states are off in this build");
@@ -1617,21 +1652,19 @@ static void state_point(void) {
             task_cleanup_split();
         }
         savestate_reset();
+        state_loaded(window, "Game reset", "the game reset");
         return;
     }
     if (req == SAVESTATE_SAVE) {
         const int r = savestate_save(slot, screen_label(), g_frame_count);
-        if (r == 1) {
-            track_records_note_load();  /* no record across a load (track_records.h) */
-            snprintf(text, sizeof text, "Loaded slot %d", savestate_loaded_slot() + 1);
-        } else if (r == 0) {
+        if (r == 0) {
             snprintf(text, sizeof text, "Saved to slot %d", slot + 1);
+        } else if (r == 1) {
+            snprintf(text, sizeof text, "Saved to slot %d, for this session only (%s)", slot + 1,
+                     savestate_last_note());
         } else {
             snprintf(text, sizeof text, "Cannot save on this screen (%s)",
                      r == -1 ? "save states are off in this build" : "out of memory");
-        }
-        if (r == 1) {  /* a password being typed in is the port's input, not the game's: a load stops it */
-            password_typer_cancel(g_frame_count, window, "a state loaded");
         }
         savestate_notify(window, g_frame_count, text);
     } else if (req == SAVESTATE_LOAD) {
@@ -1640,11 +1673,18 @@ static void state_point(void) {
             savestate_notify(window, g_frame_count, text);
             return;
         }
+        /* a state kept on disk is read and checked first: refused, nothing changes */
+        if (!savestate_load_ready(slot)) {
+            savestate_notify(window, g_frame_count, savestate_last_note());
+            return;
+        }
         if (g_split_active) {
             savestate_notify(window, g_frame_count, "loading on a two-task screen: its second task ended");
             task_cleanup_split();
         }
         savestate_load(slot);
+        snprintf(text, sizeof text, "Loaded slot %d", slot + 1);
+        state_loaded(window, text, "a state loaded");
     }
 }
 
@@ -1838,6 +1878,96 @@ void port_set_movie_offset_from(unsigned long frame, long offset) {
     ++g_movie_switches;
 }
 
+/* The game's side, on its own stack: the screens asked for, one after the other. */
+static void run_screen(const char* name);
+
+static void game_entry(void) {
+    for (int i = 0; i < g_screen_count; ++i) {
+        const char* name = g_screen_names[i];
+        run_screen(name);
+        printf("screen %s returned at frame %lu (game frame counter %u)\n", name, g_frame_count,
+               (unsigned)rd16(FRAME_COUNTER));
+        fflush(stdout);
+    }
+    g_screen_returned = true;
+    for (;;) {
+        platform_wait_vblank();
+    }
+}
+
+static void run_screen(const char* name) {
+    if (strcmp(name, "game") == 0) {
+        game_main();  /* the whole game, the original's order (decomp f3f7d5a); never returns */
+    } else if (strcmp(name, "boot") == 0) {
+        game_boot();  /* the game's own start-up (decomp b284d72) */
+    } else if (strcmp(name, "title_card") == 0) {
+        title_card_show();
+    } else if (strcmp(name, "intro") == 0) {
+        intro_screen();
+        results_init();
+    } else if (strcmp(name, "title") == 0) {
+        title_screen_run(rd16(0x047B));  /* as game_main's call (boot.c) */
+    } else if (strcmp(name, "password_show") == 0) {
+        password_show();
+    } else if (strcmp(name, "lost") == 0) {
+        options_entry(3);  /* the championship lost: FAILED TO QUALIFY ($8A:C379) */
+    } else if (strcmp(name, "vs") == 0) {
+        vs_screen();
+    } else if (strcmp(name, "options") == 0) {
+        options_screens(0);
+    } else if (strcmp(name, "results") == 0) {
+        results_screen_run();
+    } else if (strcmp(name, "ticker") == 0) {
+        ticker_screen();
+    } else if (strcmp(name, "race") == 0) {
+        /* The one-player race from its wrapper (with --wram notes/race/wram_before_race.bin,
+           the original's memory at $82:8342, dumped on the decomp's bench by
+           tools/make_reference_memory.sh) */
+        race_wrapper();
+    } else if (strcmp(name, "ending") == 0) {
+        /* Test only: the game's ending from its entry (ending_run, $8A:D017; with --wram, the
+           original's memory there, dumped on the decomp's bench at that PC from ending.txt):
+           its scenes and its credits without the last race before them */
+        ending_run(0);
+    } else if (strcmp(name, "race_wait") == 0) {
+        /* Test only: the race loop's wait alone (race_frame_wait), from the original's memory
+           at that wait with the frame requested (with --wram notes/race/wram_race_wait.bin,
+           dumped on the decomp's bench by tools/make_reference_memory.sh): the refreshes
+           one race step takes in the port, and what its NMIs left (the count $00BA the
+           step will keep, the request bits of $00B8: bit 2 cleared by the HUD's NMI). */
+        unsigned long from = g_frame_count;
+        uint16_t b8 = rd16(0x00B8);
+        race_frame_wait();
+        printf("race wait: %lu refreshes, $00BA %u, $00B8 %04X -> %04X\n", g_frame_count - from,
+               (unsigned)rd16(0x00BA), (unsigned)b8, (unsigned)rd16(0x00B8));
+        fflush(stdout);
+    } else if (strcmp(name, "sound_menu") == 0) {
+        /* The menus' set as the game loads it after a race: the driver's start-up first
+           (the native player reads its balance table), then the set and its song request,
+           with the master volume faded up as the game does after loading it. */
+        sound_boot(DP);
+        sound_load_menu(DP, 1);
+        wr16(0x03E0, 0x0001);
+        port_sound_print_set_summary();
+    } else if (strncmp(name, "sound_set", 9) == 0 && name[9] >= '0' && name[9] <= '7' && name[10] == '\0') {
+        /* Test scaffold: set N (the race sets 3-6 cannot be reached in the port yet) loaded by
+           the game's own loader after the driver's start-up, its song asked for, the music,
+           effect and master volumes full (as the race and VS loaders leave them, and as the
+           race sends them). With --sound-replay, the original's recorded messages follow. */
+        sound_boot(DP);
+        sound_load_set(DP, (uint16_t)(name[9] - '0'));
+        wr8(0x045D, 0x7F);
+        wr8(0x045E, 0x7F);
+        wr8(0x045C, 0x7F);
+        wr8(0x045F, 0x01);
+        port_sound_print_set_summary();
+    } else {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "unknown screen: %s", name);
+        port_fatal(msg);
+    }
+}
+
 int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
     g_renderer = r;
     g_frame_limit = frame_limit;
@@ -1847,8 +1977,8 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
     g_movie_idx = 0;
     g_movie_held = 0;
     memset(g_movie_held_p, 0, sizeof g_movie_held_p);
-    /* save states: the game's stack is this frame and the ones below it */
-    savestate_init(__builtin_frame_address(0), g_ram);
+    /* save states: the game's stack (coroutine.h), its context, the game memory's place */
+    savestate_init(coro_game_stack(), CORO_GAME_STACK_SIZE, &g_game_ctx, g_ram);
 
     if (g_texture == NULL) {
         g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
@@ -1903,87 +2033,25 @@ int port_run(SDL_Renderer* r, const char* screen, unsigned long frame_limit) {
 
     /* `screen` may list several screens, comma-separated, run one after the other in the same
        game memory (tests: what the port draws when one screen follows another). */
-    char names[256];
-    snprintf(names, sizeof(names), "%s", screen);
-    for (char* name = strtok(names, ","); name != NULL; name = strtok(NULL, ",")) {
-        if (strcmp(name, "game") == 0) {
-            game_main();  /* the whole game, the original's order (decomp f3f7d5a); never returns */
-        } else if (strcmp(name, "boot") == 0) {
-            game_boot();  /* the game's own start-up (decomp b284d72) */
-        } else if (strcmp(name, "title_card") == 0) {
-            title_card_show();
-        } else if (strcmp(name, "intro") == 0) {
-            intro_screen();
-            results_init();
-        } else if (strcmp(name, "title") == 0) {
-            title_screen_run(rd16(0x047B));  /* as game_main's call (boot.c) */
-        } else if (strcmp(name, "password_show") == 0) {
-            password_show();
-        } else if (strcmp(name, "lost") == 0) {
-            options_entry(3);  /* the championship lost: FAILED TO QUALIFY ($8A:C379) */
-        } else if (strcmp(name, "vs") == 0) {
-            vs_screen();
-        } else if (strcmp(name, "options") == 0) {
-            options_screens(0);
-        } else if (strcmp(name, "results") == 0) {
-            results_screen_run();
-        } else if (strcmp(name, "ticker") == 0) {
-            ticker_screen();
-        } else if (strcmp(name, "race") == 0) {
-            /* The one-player race from its wrapper (with --wram notes/race/wram_before_race.bin,
-               the original's memory at $82:8342, dumped on the decomp's bench by
-               tools/make_reference_memory.sh) */
-            race_wrapper();
-        } else if (strcmp(name, "ending") == 0) {
-            /* Test only: the game's ending from its entry (ending_run, $8A:D017; with --wram, the
-               original's memory there, dumped on the decomp's bench at that PC from ending.txt):
-               its scenes and its credits without the last race before them */
-            ending_run(0);
-        } else if (strcmp(name, "race_wait") == 0) {
-            /* Test only: the race loop's wait alone (race_frame_wait), from the original's memory
-               at that wait with the frame requested (with --wram notes/race/wram_race_wait.bin,
-               dumped on the decomp's bench by tools/make_reference_memory.sh): the refreshes
-               one race step takes in the port, and what its NMIs left (the count $00BA the
-               step will keep, the request bits of $00B8: bit 2 cleared by the HUD's NMI). */
-            unsigned long from = g_frame_count;
-            uint16_t b8 = rd16(0x00B8);
-            race_frame_wait();
-            printf("race wait: %lu refreshes, $00BA %u, $00B8 %04X -> %04X\n", g_frame_count - from,
-                   (unsigned)rd16(0x00BA), (unsigned)b8, (unsigned)rd16(0x00B8));
-            fflush(stdout);
-        } else if (strcmp(name, "sound_menu") == 0) {
-            /* The menus' set as the game loads it after a race: the driver's start-up first
-               (the native player reads its balance table), then the set and its song request,
-               with the master volume faded up as the game does after loading it. */
-            sound_boot(DP);
-            sound_load_menu(DP, 1);
-            wr16(0x03E0, 0x0001);
-            port_sound_print_set_summary();
-        } else if (strncmp(name, "sound_set", 9) == 0 && name[9] >= '0' && name[9] <= '7' && name[10] == '\0') {
-            /* Test scaffold: set N (the race sets 3-6 cannot be reached in the port yet) loaded by
-               the game's own loader after the driver's start-up, its song asked for, the music,
-               effect and master volumes full (as the race and VS loaders leave them, and as the
-               race sends them). With --sound-replay, the original's recorded messages follow. */
-            sound_boot(DP);
-            sound_load_set(DP, (uint16_t)(name[9] - '0'));
-            wr8(0x045D, 0x7F);
-            wr8(0x045E, 0x7F);
-            wr8(0x045C, 0x7F);
-            wr8(0x045F, 0x01);
-            port_sound_print_set_summary();
-        } else {
-            char msg[128];
-            snprintf(msg, sizeof(msg), "unknown screen: %s", name);
-            port_fatal(msg);
-        }
-        printf("screen %s returned at frame %lu (game frame counter %u)\n", name, g_frame_count,
-               (unsigned)rd16(FRAME_COUNTER));
-        fflush(stdout);
+    snprintf(g_screen_list, sizeof g_screen_list, "%s", screen);
+    g_screen_count = 0;
+    for (char* name = strtok(g_screen_list, ","); name != NULL && g_screen_count < SCREEN_LIST_MAX;
+         name = strtok(NULL, ",")) {
+        g_screen_names[g_screen_count++] = name;
     }
-    g_screen_returned = true;
+    memset(coro_game_stack(), 0, CORO_GAME_STACK_SIZE);
+    for (unsigned i = 0; i < GAME_GUARD_WORDS; ++i) {
+        ((uint64_t*)(void*)coro_game_stack())[i] = TASK2_GUARD;
+    }
 
+    /* The game's code runs on its own stack (coroutine.h; docs/DECISIONS.md, "Save states, phase
+       2"); each refresh it asks for comes back here, on the thread's own stack, where the refresh
+       runs (SDL, the menu, the drawing never run on the game's stack), then the game goes on. */
+    coro_start(&g_host_ctx, coro_game_stack(), CORO_GAME_STACK_SIZE, game_entry);
     for (;;) {
-        platform_wait_vblank();
+        game_stack_check();
+        refresh();
+        coro_switch(&g_host_ctx, &g_game_ctx, coro_game_stack(), CORO_GAME_STACK_SIZE);
     }
 }
 

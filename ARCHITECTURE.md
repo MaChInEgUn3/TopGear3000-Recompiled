@@ -41,17 +41,26 @@
   says (below the bar; the logical presentation when the menu is not running), calls
   `overlay_frame` just before the present, and holds the loop while it is paused; see
   `docs/DECISIONS.md`, "The in-game menu (F10)"),
-  `savestate.c` + `savestate.h` (in-session save states, ten slots: F5 saves, F9 loads, F6/F7
+  `savestate.c` + `savestate.h` (save states, ten slots: F5 saves, F9 loads, F6/F7
   choose the slot, the menu's Save states section; Game > Reset game loads a hidden snapshot of the
   first refresh, `savestate_boot` / `savestate_reset`; a notice on the picture, `overlay_toast`; the game-state modules' globals,
   which `savestate_pe.ld` / `savestate_elf.ld` gather in two sections of their own, plus the state
-  heap, an arena for the blocks those modules free and allocate while playing, plus the main
-  thread's stack from `port_run` down to the save point, the top of `refresh` in frame.c;
-  `PORT_UNSAVED` marks the variables of saved modules a load leaves alone; `tools/savestate.cmake`
-  adds the script after checking the linker; docs/DECISIONS.md, "Save states (in-session)" and
-  "Save states, phase 1.5"), `coroutine.c` + `coroutine.h` (the two-task screens' second task on
-  a 128 KB stack in frame.c's globals, on the main thread, switched with `__builtin_setjmp` /
-  `__builtin_longjmp`: saved with the state; crash.c's vectored handler reports a fault there),
+  heap, an arena for the blocks those modules free and allocate while playing, plus the game's
+  own stack (coroutine.c) from where its code waits up to its top; the save point is the top of
+  `refresh` in frame.c, on the thread's own stack, the game waiting;
+  `PORT_UNSAVED` marks the variables of saved modules a load leaves alone (and everything that is
+  one run's own: jump buffers, test options, the movie); `tools/savestate.cmake`
+  adds the script after checking the linker. Phase 2: the slots kept on disk, `states/slotN.tgstate`
+  next to tg3000.ini (`savestate_use_dir`, `--state-dir` for tests): the program linked at a fixed
+  address (Windows no dynamic base, Linux `-no-pie`, no stack protector), the ROM copied to
+  `rom_fixed_copy`'s buffer, the assets' once-only blocks from `port_fixed_alloc`; a file carries
+  the program file's SHA-1, every address, the ROM's and the fixed blocks' SHA-1 and an HMAC with
+  the folder's `key`, and is refused with a notice when any differs; docs/DECISIONS.md, "Save
+  states (in-session)", "Save states, phase 1.5" and "Save states, phase 2"), `coroutine.c` +
+  `coroutine.h` (the game's code on a 1 MB stack of the port's own, in the program's `.bss`,
+  each refresh a switch back to the thread's own stack where the refresh runs; the two-task
+  screens' second task on a 128 KB stack in frame.c's globals; both on the main thread, switched
+  with `__builtin_setjmp` / `__builtin_longjmp`; crash.c's vectored handler reports a fault there),
   the QoL modules that only read game memory (frame.c calls them once a refresh, before the
   frame code; files only in a player's session, a `--...-trace` print for tests):
   `password_vault.c` (each password shown, `passwords.txt`), `track_records.c` (the race
@@ -127,9 +136,11 @@
 
 ## Current data flow (step 2)
 ```
-main() -> rom_load() [1048576 bytes + SHA-1] -> g_rom -> SDL window + renderer (logical 256x224,
-  integer scale) -> port_run(screen): zero g_ram, interrupt_vectors_init(), call the game's
-  screen function (blocking) -> ... the game calls platform_wait_vblank() at every frame wait:
+main() -> rom_load() [1048576 bytes + SHA-1] -> g_rom (rom_fixed_copy) -> SDL window + renderer
+  (logical 256x224, integer scale) -> port_run(screen): zero g_ram, interrupt_vectors_init(), then
+  the game's screen function on the game's own stack (coroutine.h; blocking) -> ... the game calls
+  platform_wait_vblank() at every frame wait, which switches back to port_run's loop on the
+  thread's own stack for the refresh, then back to the game:
     (first, the save point: a save or load asked by F5/F9 or --state-test, savestate.c)
     0. SDL events (quit/Escape -> longjmp back to port_run; input state; F5/F9 ask a save/load,
        F6/F7 the slot), overlay_sync, bonus_mod_sync (the sync point)
@@ -185,6 +196,12 @@ CLI modes:
   (picture, game memory, sound message, mixer output) and print `state test: PASS` or `FAIL`; exits
   77 when the build has no save states (CMake option `TG3000_SAVE_STATES`, on by default, off where
   the linker check fails).
+- `--state-dir DIR` (tests): keep the save state slots in DIR (a player's run: `states/` next to
+  tg3000.ini). `--state-file-test save SAVE END` saves slot 1 there at refresh SAVE and records
+  refreshes SAVE..END-1; `load AT` (another process) loads it at refresh AT and checks the replay;
+  `twin SAVE 0` (another process, its heap shifted) checks its state at SAVE is the file's, byte for
+  byte; `build SAVE AT` / `damage SAVE AT` change the file and check it is refused with its notice.
+  Exits 77 without save state files (`TG3000_STATE_FILES`, on by default with save states).
 - `--expect-return` (tests): exit 2 if the screen function has not returned by then.
 - `--password-type TEXT FRAME` (tests, up to 4): from FRAME, as soon as the PASSWORD screen takes
   letters, type TEXT in as Ctrl+V does (password_typer.c) and print the game's verdict with

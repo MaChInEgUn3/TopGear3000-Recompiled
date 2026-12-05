@@ -68,10 +68,11 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS* info) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-/* A fault on the two-task screens' second stack (coroutine.h): Windows' search for a handler
-   cannot walk from that stack back to the thread's start, so the filter above is never called
-   (seen on a small program); a vectored handler sees the fault first. Only faults on that stack,
-   only the kinds no code of the port handles. */
+/* A fault on a stack of the port's own (coroutine.h: the game's code's, the two-task screens'
+   second task's): Windows' search for a handler cannot walk from such a stack back to the
+   thread's start, so the filter above is never called (seen on a small program); a vectored
+   handler sees the fault first. Only faults on those stacks, only the kinds no code of the port
+   handles (SDL, the drivers and the menu run on the thread's own stack). */
 static LONG WINAPI crash_vectored(EXCEPTION_POINTERS* info) {
     const DWORD code = info->ExceptionRecord->ExceptionCode;
     const bool fault = code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_ILLEGAL_INSTRUCTION

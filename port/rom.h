@@ -27,5 +27,8 @@ rom_status rom_load(const char* path, uint8_t** out_data, size_t* out_size);
 bool rom_identify(const uint8_t* data, size_t size, TgRelease* release);
 const char* rom_status_text(rom_status status);
 void rom_free(uint8_t* data);
+/* A copy of the 1 MB ROM in the program's own memory (the same address in every run, for the
+   save state files); returns `data` itself when it is not 1 MB. */
+const uint8_t* rom_fixed_copy(const uint8_t* data, size_t size);
 
 #endif
