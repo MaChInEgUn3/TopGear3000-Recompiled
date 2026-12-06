@@ -185,7 +185,9 @@ CLI modes:
 - `--renderer auto|gpu|classic`, `--picture-filter NAME`, `--crt-curvature` (settings, as
   `[game] renderer`, `picture_filter`, `crt_curvature`): a player's window only; `--menu-capture DIR F W
   H` (developers) saves the window from frame F in a hidden window (on SDL's Vulkan backend, which
-  draws nothing for a hidden window, a shown one off every screen), sound off; `--present-timing F N`
+  draws nothing for a hidden window, a shown one off every screen), sound off; its mouse scripts
+  push mouse and key events through SDL's queue a refresh at a time and trace each refresh to
+  `DIR/trace.txt` (`TG3000_MENU_CAPTURE_ONLY=PREFIX` picks steps; BUILDING.md); `--present-timing F N`
   (developers) prints the main thread's time for each part of the present over N pictures from F;
   `--gpu-road off` (developers) keeps the larger road on the CPU on the GPU renderer;
   `--gpu-road-check K` (tests) draws every race picture's road at K both ways in a hidden window on

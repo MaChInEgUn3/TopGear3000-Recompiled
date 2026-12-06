@@ -316,8 +316,11 @@ nunca é coberta nem espremida por ela. O visual e o jeito de usar são os do me
 Yu-Gi-Oh! Forbidden Memories do mesmo autor: uma barra escura e lisa, o menu aberto em azul, menus
 quadrados com caixas de marcar, botões de opção, valores e atalhos em cinza, submenus ao lado, e a
 linha sob o cursor em azul. Toda configuração é uma linha de um menu; a explicação mais longa de
-uma linha aparece ao lado dela enquanto o mouse ou o cursor está nela. Não há painel de
-configurações: só o editor de controles, os recordes das pistas e o About abrem uma caixa própria.
+uma linha aparece ao lado dela quando o mouse para um instante sobre ela, ou na hora quando o cursor
+do teclado ou do controle está nela. Só uma linha fica acesa por vez: a que está sob o mouse, ou a
+do cursor depois de uma tecla ou do direcional. Um clique na barra funciona mesmo com outra janela
+na frente. Não há painel de configurações: só o editor de controles, os recordes das pistas e o
+About abrem uma caixa própria.
 
 * **Para abrir:** o mouse; **F1**; ou, no controle, o botão **Guide**, ou **Back + Start** juntos.
   Depois as setas ou o direcional andam pelos menus e submenus, Enter ou A escolhe, Esc ou B volta.

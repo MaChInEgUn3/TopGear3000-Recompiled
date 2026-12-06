@@ -51,6 +51,15 @@ is the tg3000-decomp project's C; its pictures and sound are drawn and played by
 - An optional mod, off by default and not in the original game: the unused secret bonus B
   (50,000) paid for crossing the last lap's line with a JUMP or a WARP active.
 
+- The menu reviewed at window sizes from 1x to 4K before the release (docs/DECISIONS.md, "Menu
+  review before the release"): one row lit at a time (a second row, or a row the mouse never
+  touched, was lit before); a row's explanation waits until the mouse rests on it a moment and no
+  longer flashes, jumps or covers an open sub-menu; sub-menus open beside their dropdown instead
+  of over it; no blank flash when the mouse moves from one menu to the next; the bar's labels
+  react on their whole box (the very top of a fullscreen window included) and to the click that
+  brings the window to the front; in the controls editor a single click selects a cell and no
+  longer starts listening for a key, and the selection no longer follows the mouse.
+
 **Known limits**
 - Secret bonus B (50,000) is never awarded by the original game (no code gives it); only the
   optional mod above pays it.

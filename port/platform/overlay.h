@@ -46,10 +46,11 @@ bool overlay_paused(void);
 /* A short notice on the game's picture for two seconds ("Saved to slot 3"), drawn even with the
    bar hidden (fullscreen). */
 void overlay_toast(const char* text);
-/* Developers (--menu-capture): from game frame `frame`, the bar alone and then each panel tab,
-   one every two frames, saved as BMPs in `dir` (window pixels; never in a player's run). */
+/* Developers (--menu-capture): from game frame `frame`, the bar, each dropdown, sub-menu and dialog,
+   the keyboard's and the mouse's scripted steps, saved as BMPs in `dir` with a trace of the mouse
+   scripts (dir/trace.txt; window pixels; never in a player's run). */
 void overlay_capture_start(const char* dir, unsigned long frame);
-/* Once a frame, after overlay_frame and before the present. */
+/* Once a refresh, after overlay_frame and before the present (the pause's loop too). */
 void overlay_capture_tick(unsigned long frame);
 
 #ifdef __cplusplus
