@@ -135,9 +135,10 @@ git submodule update --init --recursive
 
 The GPU renderer's shaders are our own HLSL: the picture filters,
 `port/video/shaders/present_filters.hlsl` (one entry point per filter), and the race's road at the
-internal resolution, `port/video/shaders/race_road.hlsl`. Their compiled forms, SPIR-V (Vulkan)
-and DXIL (Direct3D 12), are in git as C arrays in `port/video/shaders/present_filters_blobs.h` and
-`race_road_blobs.h`, so **building needs no shader compiler**. Only after changing the HLSL,
+internal resolution, `port/video/shaders/race_road.hlsl`, and the experimental 3D race's vertex
+and fragment shaders, `port/video/shaders/race_3d.hlsl`. Their compiled forms, SPIR-V (Vulkan)
+and DXIL (Direct3D 12), are in git as C arrays in `port/video/shaders/present_filters_blobs.h`,
+`race_road_blobs.h` and `race_3d_blobs.h`, so **building needs no shader compiler**. Only after changing the HLSL,
 regenerate the headers and commit the HLSL with its header:
 
 1. Download Microsoft's DirectXShaderCompiler release (`dxc_YYYY_MM_DD.zip` from
@@ -159,7 +160,11 @@ time through SDL's event queue and write `DIR/trace.txt`, one line a refresh: th
 lit, the explanation box and the open menus; `TG3000_MENU_CAPTURE_ONLY=PREFIX` runs only the steps
 whose names start so; the script commands are listed in overlay.cpp, "mouse scripts"), with `SDL_GPU_DRIVER=vulkan` or `direct3d12` to pick
 the GPU renderer's backend; `--present-timing FIRST COUNT` prints the main thread's time for
-each part of putting a picture on the window.
+each part of putting a picture on the window. For the experimental 3D race: `--race-3d on`,
+`--race-3d-check N` (a hidden window: the race pictures drawn in 3D counted, with the reasons for
+any shown in 2D), `--race-3d-shots FIRST EVERY DIR` (with the check: the 3D pictures saved as
+BMPs; keep them out of git) and `--race-3d-camera game` (the 3D camera at the game's own: the scene
+should then lie over the 2D picture, compare with `--shots`).
 
 ## Reference Memories for the Picture Tests
 

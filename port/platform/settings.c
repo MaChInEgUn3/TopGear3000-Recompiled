@@ -97,6 +97,7 @@ void settings_defaults(port_settings* s) {
     s->crt_curvature = false;
     s->renderer = RENDERER_AUTO;
     s->internal_scale = 1;
+    s->race_3d = false;
     s->speed_units = SPEED_UNITS_GAME;
     s->music_volume = 100;
     s->effects_volume = 100;
@@ -199,6 +200,11 @@ static bool write_file(const char* path, const port_settings* s) {
             "; the cartridge file chosen at the first start (empty: input/TG3000.sfc or TG3000.sfc)\n"
             "rom=%s\n"
             "\n"
+            "[video]\n"
+            "; EXPERIMENTAL: on draws the one-player race as a 3D scene (the GPU renderer only;\n"
+            "; anything it cannot draw is shown as the original picture), off the original\n"
+            "race_3d=%s\n"
+            "\n"
             "[sound]\n"
             "; the music's and the sound effects' volume, 0 to 100 (%%); effects include the engine\n"
             "music=%d\n"
@@ -219,7 +225,8 @@ static bool write_file(const char* path, const port_settings* s) {
             s->bonus_helper ? "true" : "false", s->bonus_b_mod ? "true" : "false",
             present_filter_names[s->picture_filter],
             s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->internal_scale,
-            speed_units_names[s->speed_units], s->rom_path, s->music_volume, s->effects_volume,
+            speed_units_names[s->speed_units], s->rom_path, s->race_3d ? "on" : "off", s->music_volume,
+            s->effects_volume,
             s->mute_unfocused ? "true" : "false", s->cheat_shop_unlock ? "true" : "false");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
         /* "none": a key cleared in the controls editor */
@@ -325,7 +332,7 @@ static int button_index(const char* key) {
 /* [pad], [pad2] ... [pad4] are SECTION_PAD with the player in section_player; the _alt ones
    SECTION_PAD_ALT. */
 enum section {
-    SECTION_NONE, SECTION_GAME, SECTION_SOUND, SECTION_CHEATS, SECTION_KEYS, SECTION_PAD, SECTION_PAD_ALT,
+    SECTION_NONE, SECTION_GAME, SECTION_VIDEO, SECTION_SOUND, SECTION_CHEATS, SECTION_KEYS, SECTION_PAD, SECTION_PAD_ALT,
     SECTION_PLAYERS, SECTION_UNKNOWN
 };
 
@@ -406,6 +413,21 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         return;
     }
     if (!ok) {
+        warn(line, "bad value for", key, value);
+    }
+}
+
+/* [video] race_3d: on|off (true|false taken too) */
+static void read_video(port_settings* s, int line, const char* key, const char* value) {
+    if (strcmp(key, "race_3d") != 0) {
+        warn(line, "unknown setting", key, NULL);
+        return;
+    }
+    if (SDL_strcasecmp(value, "on") == 0) {
+        s->race_3d = true;
+    } else if (SDL_strcasecmp(value, "off") == 0) {
+        s->race_3d = false;
+    } else if (!parse_bool(value, &s->race_3d)) {
         warn(line, "bad value for", key, value);
     }
 }
@@ -511,6 +533,7 @@ void settings_load_file(port_settings* s) {
             const int pad_player = pad_section_player(name, false);
             const int alt_player = pad_section_player(name, true);
             section = SDL_strcasecmp(name, "game") == 0      ? SECTION_GAME
+                      : SDL_strcasecmp(name, "video") == 0   ? SECTION_VIDEO
                       : SDL_strcasecmp(name, "sound") == 0   ? SECTION_SOUND
                       : SDL_strcasecmp(name, "cheats") == 0  ? SECTION_CHEATS
                       : SDL_strcasecmp(name, "keys") == 0    ? SECTION_KEYS
@@ -553,6 +576,10 @@ void settings_load_file(port_settings* s) {
         }
         if (section == SECTION_GAME) {
             read_game(s, line, key, value);
+            continue;
+        }
+        if (section == SECTION_VIDEO) {
+            read_video(s, line, key, value);
             continue;
         }
         if (section == SECTION_SOUND) {

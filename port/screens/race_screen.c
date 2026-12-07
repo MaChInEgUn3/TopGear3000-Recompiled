@@ -786,8 +786,19 @@ static uint8_t g_hd_bright;
 static bool g_hd_vs;
 static bool race_screen_draw_hd_vs(const uint32_t* fb, uint32_t* hd, int k);
 
+/* 3D mode (experimental): what the one-player picture's pass leaves for race_screen_3d_facts,
+   recorded only while frame.c asks (race_screen_3d_record). Presentation only: outside the saved
+   state (the buffers allocated, their pointers PORT_UNSAVED). Per pixel its kind and, under an
+   object, the background colour the object hid (unlit). */
+enum { RACE_3D_PX_BACK, RACE_3D_PX_HUD, RACE_3D_PX_OBJECT, RACE_3D_PX_UNDRAWN };
+static bool g_3d_rec PORT_UNSAVED;
+static bool g_3d_valid PORT_UNSAVED;
+static uint8_t* g_3d_kind PORT_UNSAVED;
+static uint32_t* g_3d_back PORT_UNSAVED;
+
 /* A new picture: no row is a road row until a view's pass says so. */
 static void race_hd_begin(void) {
+    g_3d_valid = false;
     g_hd_valid = false;
     g_hd_vs = false;
     for (int y = 0; y < SCREEN_HEIGHT; ++y) {
@@ -1076,6 +1087,7 @@ void race_screen_draw(uint32_t* fb) {
     g_hd_backs[0] = back;
     g_hd_bright = bright;
     g_hd_valid = true;
+    g_3d_valid = g_3d_rec && g_3d_kind != NULL && g_3d_back != NULL;
 }
 
 /* A colour at the game's brightness 0..15 (screen_apply_brightness's rule, one pixel). */
@@ -1328,6 +1340,405 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
     return true;
 }
 
+/* ---- 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)") ----
+   The scene's facts from the rows road_rows_project ($85:B3D7) and road_rows_project2 ($85:B828)
+   left for the picture just drawn (the game waits at its frame wait while the port draws, so they
+   are that picture's), the band list race_view_draw read, the road pictures of GPU phase 3, and the
+   layers the pass recorded. Every check that fails gives false and a reason, never a stop. */
+
+static const char* g_3d_why PORT_UNSAVED = "";
+static uint32_t* g_3d_layers PORT_UNSAVED;  /* 256 x RACE_3D_LAYER_ROWS */
+static uint8_t* g_3d_hud_px PORT_UNSAVED;   /* 256x224: the minimap dots' boxes */
+static race_bands g_3d_bands PORT_UNSAVED;
+
+void race_screen_3d_record(bool on) {
+    if (on && g_3d_layers == NULL) {
+        g_3d_kind = (uint8_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
+        g_3d_hud_px = (uint8_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
+        g_3d_back = (uint32_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
+        g_3d_layers = (uint32_t*)malloc((size_t)SCREEN_WIDTH * RACE_3D_LAYER_ROWS * sizeof(uint32_t));
+        if (g_3d_kind == NULL || g_3d_hud_px == NULL || g_3d_back == NULL || g_3d_layers == NULL) {
+            free(g_3d_kind);
+            free(g_3d_hud_px);
+            free(g_3d_back);
+            free(g_3d_layers);
+            g_3d_kind = NULL;
+            g_3d_hud_px = NULL;
+            g_3d_back = NULL;
+            g_3d_layers = NULL;
+        }
+    }
+    g_3d_rec = on && g_3d_layers != NULL;
+}
+
+const char* race_screen_3d_declined(void) {
+    return g_3d_why;
+}
+
+/* One road picture line's runs of one colour number, across the road from its centre (the edge
+   between columns 511 and 512, which shows at 128 - x h / 32768 on screen). At lines 191 and 383
+   (scale 1) a column is one world unit. False on a cell not drawn this way. */
+static bool race_3d_runs(int layer, int line, race_3d_run* out, int* n) {
+    int cnt = 0, start = 0;
+    uint8_t prev = RACE_GPU_PIC(layer, line, 0);
+    for (int bx = 1; bx <= RACE_ROAD_PIC_W; ++bx) {
+        const uint8_t c = bx < RACE_ROAD_PIC_W ? RACE_GPU_PIC(layer, line, bx) : 0xFFu;
+        if (c == prev) {
+            continue;
+        }
+        if (prev < 1u || prev > 4u || cnt >= RACE_3D_RUNS) {
+            return false;
+        }
+        out[cnt].u0 = (float)start - 512.0f;
+        out[cnt].u1 = (float)bx - 512.0f;
+        out[cnt].n = prev;
+        ++cnt;
+        start = bx;
+        prev = c;
+    }
+    *n = cnt;
+    return true;
+}
+
+/* The depth of the road shown on screen line L: 1/Z is linear in the line along a straight piece
+   of road, between the camera's own line (220, where the rows begin: d 0, Z 152) and the rows
+   that drew lines; above the farthest of them, its depth. */
+static float race_3d_z_at(const race_3d_facts* f, float L) {
+    float la = RACE_3D_HORIZON + 51.0f, ia = 1.0f / RACE_3D_FOCAL;  /* 51: the line limit $33 */
+    if (L >= la) {
+        return RACE_3D_FOCAL;
+    }
+    for (int j = 0; j < f->rows; ++j) {
+        const race_3d_row* r = &f->row[j];
+        if (!r->shown) {
+            continue;
+        }
+        const float lb = (float)r->line, ib = 1.0f / r->z;
+        if (L >= lb) {
+            const float t = la > lb ? (la - L) / (la - lb) : 1.0f;
+            return 1.0f / (ia + (ib - ia) * t);
+        }
+        la = lb;
+        ia = ib;
+    }
+    return 1.0f / ia;
+}
+
+static int race_3d_root(int* parent, int i) {
+    while (parent[i] != i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    return i;
+}
+
+/* The cards: the sprite table's entries on screen, grouped where their boxes touch (and groups
+   whose boxes overlap merged), each group one card at the depth of the road on its bottom line.
+   The minimap's two dots (minimap_car: the list's first entries, tile $0FD) are the HUD's. */
+static void race_3d_cards(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px) {
+    typedef struct {
+        int x0, y0, x1, y1;
+    } box;
+    box b[128];
+    int parent[128];
+    bool used[128];
+    for (int k = 0; k < 128; ++k) {
+        parent[k] = k;
+        used[k] = false;
+        const uint8_t* e = &oam[k * 4];
+        const uint8_t hi = (uint8_t)((oam[0x200 + (k >> 2)] >> ((k & 3) * 2)) & 3u);
+        const int dim = (hi & 2u) ? 16 : 8;
+        int x = e[0] | ((hi & 1u) << 8);
+        if (x >= 256) {
+            x -= 512;
+        }
+        const int y = e[1];
+        if (y >= 224) {
+            continue;  /* off screen (a sprite wrapping to the top shows only on the HUD's frame rows) */
+        }
+        box r = {x < 0 ? 0 : x, y < 4 ? 4 : y, x + dim > SCREEN_WIDTH ? SCREEN_WIDTH : x + dim,
+                 y + dim > RACE_TABLE_ROWS_END ? RACE_TABLE_ROWS_END : y + dim};
+        if (r.x0 >= r.x1 || r.y0 >= r.y1) {
+            continue;
+        }
+        const unsigned tile = e[2] | ((e[3] & 1u) << 8);
+        if (k < 2 && tile == 0x0FDu) {
+            for (int yy = r.y0; yy < r.y1; ++yy) {
+                memset(&hud_px[yy * SCREEN_WIDTH + r.x0], 1, (size_t)(r.x1 - r.x0));
+            }
+            continue;
+        }
+        b[k] = r;
+        used[k] = true;
+    }
+    for (int i = 0; i < 128; ++i) {
+        for (int j = i + 1; used[i] && j < 128; ++j) {
+            if (used[j] && b[i].x0 <= b[j].x1 && b[j].x0 <= b[i].x1 && b[i].y0 <= b[j].y1 && b[j].y0 <= b[i].y1) {
+                parent[race_3d_root(parent, j)] = race_3d_root(parent, i);
+            }
+        }
+    }
+    box g[128];
+    bool have[128] = {false};
+    for (int k = 0; k < 128; ++k) {
+        if (!used[k]) {
+            continue;
+        }
+        const int r = race_3d_root(parent, k);
+        if (!have[r]) {
+            g[r] = b[k];
+            have[r] = true;
+        } else {
+            g[r].x0 = b[k].x0 < g[r].x0 ? b[k].x0 : g[r].x0;
+            g[r].y0 = b[k].y0 < g[r].y0 ? b[k].y0 : g[r].y0;
+            g[r].x1 = b[k].x1 > g[r].x1 ? b[k].x1 : g[r].x1;
+            g[r].y1 = b[k].y1 > g[r].y1 ? b[k].y1 : g[r].y1;
+        }
+    }
+    for (bool merged = true; merged;) {  /* groups whose boxes overlap: one card */
+        merged = false;
+        for (int i = 0; i < 128; ++i) {
+            for (int j = i + 1; have[i] && j < 128; ++j) {
+                if (have[j] && g[i].x0 < g[j].x1 && g[j].x0 < g[i].x1 && g[i].y0 < g[j].y1 && g[j].y0 < g[i].y1) {
+                    g[i].x0 = g[j].x0 < g[i].x0 ? g[j].x0 : g[i].x0;
+                    g[i].y0 = g[j].y0 < g[i].y0 ? g[j].y0 : g[i].y0;
+                    g[i].x1 = g[j].x1 > g[i].x1 ? g[j].x1 : g[i].x1;
+                    g[i].y1 = g[j].y1 > g[i].y1 ? g[j].y1 : g[i].y1;
+                    have[j] = false;
+                    merged = true;
+                }
+            }
+        }
+    }
+    f->cards = 0;
+    for (int i = 0; i < 128 && f->cards < RACE_3D_CARDS; ++i) {
+        if (!have[i]) {
+            continue;
+        }
+        bool any = false;  /* a group none of whose pixels won (all behind the HUD or others): none */
+        for (int y = g[i].y0; y < g[i].y1 && !any; ++y) {
+            for (int x = g[i].x0; x < g[i].x1; ++x) {
+                const int p = y * SCREEN_WIDTH + x;
+                if (g_3d_kind[p] == RACE_3D_PX_OBJECT && !hud_px[p]) {
+                    any = true;
+                    break;
+                }
+            }
+        }
+        if (!any) {
+            continue;
+        }
+        race_3d_card* c = &f->card[f->cards++];
+        c->x0 = (int16_t)g[i].x0;
+        c->y0 = (int16_t)g[i].y0;
+        c->x1 = (int16_t)g[i].x1;
+        c->y1 = (int16_t)g[i].y1;
+        c->z = race_3d_z_at(f, (float)g[i].y1);
+    }
+}
+
+/* A row's four colours from their source (8 bytes, the lowest address first): road 1's in bank
+   $90 by $3CEC + t, road 2's in bank $90 or $7E by the sign of $3FEE + t (road_rows_project's and
+   road_rows_project2's copies), lit. */
+static void race_3d_source_colours(uint16_t at, bool rom_only, uint32_t out[4]) {
+    const uint16_t s = (uint16_t)(rd16(at) - 7u);
+    const bool rom = rom_only || (rd16(at) & 0x8000u) != 0u;
+    for (unsigned c = 0; c < 4u; ++c) {
+        const uint16_t a = (uint16_t)(s + 2u * c);
+        const uint16_t bgr = rom ? bus_rd16(0x900000u + a) : rd16(a);
+        out[c] = race_hd_bright(convert_color(bgr), g_hd_bright);
+    }
+}
+
+bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
+    *blank = false;
+    if (g_hd_vs || assets_race_vs()) {
+        g_3d_why = "the VS race";
+        return false;
+    }
+    if (assets_race_two_view()) {
+        g_3d_why = "the split race (mode 1)";
+        return false;
+    }
+    if (!g_hd_valid || g_hd_rp == NULL || g_built_gen != g_hd_rp->generation) {
+        g_3d_why = "not a lit race picture";
+        *blank = true;
+        return false;
+    }
+    if (!g_3d_valid || g_3d_layers == NULL) {
+        g_3d_why = "the picture was drawn before 3D was asked for";
+        return false;
+    }
+    const uint16_t end = rd16(0x0190u);  /* road_rows_project's last slot + 2 (D+$90) */
+    const int n = ((int)end - 2) / 2;
+    if ((end & 1u) != 0u || n < 8 || n > RACE_3D_ROWS) {
+        g_3d_why = "a road row count not measured";
+        return false;
+    }
+    if ((rd16(0x0242u) & 0x8000u) != 0u) {
+        g_3d_why = "the camera's line moved up ($0242 negative, never run)";
+        return false;
+    }
+    race_bands* const bd = &g_3d_bands;  /* the same game memory the picture read: its bands */
+    race_bands_read(bd, &g_hd_views[0]);
+    if (bd->n < 1) {
+        g_3d_why = "no road band";
+        return false;
+    }
+    const bool colour_road = (rd16(0x01E4u) & 0x8000u) == 0u;  /* the Infra-Red item's blend */
+    const uint16_t x0 = (uint16_t)((rd16(0x0226u) << 1) & 0x3Eu);
+    f->rows = n;
+    int m = 0x33, shown = 0;  /* road_rows_project's line limit (header word 2) and the lowest so far */
+    for (int j = 0; j < n; ++j) {
+        const uint16_t k = (uint16_t)(2 * j + 2), t = (uint16_t)(x0 + 2 * j);
+        race_3d_row* r = &f->row[j];
+        const int16_t x = (int16_t)rd16(0x34ECu + k), e = (int16_t)rd16(0x36ECu + k);
+        const int16_t y = (int16_t)rd16(0x37ECu + k);
+        const uint16_t h = rd16(0x38ECu + k);
+        if (h < 256u || h > 0x8000u) {
+            g_3d_why = "a road row's scale not measured";
+            return false;
+        }
+        r->x = -(float)x;
+        r->y = -(float)e;
+        r->z = RACE_3D_FOCAL * 32768.0f / (float)h;
+        const int yc = y < -165 ? -165 : y;  /* the view's top (header word 3, $FF5B) */
+        r->shown = m - yc > 0;
+        r->line = (int16_t)(RACE_3D_HORIZON + (float)yc);
+        if (y < m) {
+            m = y;
+        }
+        const uint16_t add = rd16(0x3BECu + t);
+        if (add != 0u && add != 192u) {
+            g_3d_why = "a road width word not measured ($3BEC)";
+            return false;
+        }
+        r->kind = add != 0u ? 1u : 0u;
+        if ((int16_t)rd16(0x376Cu + k) != e) {
+            g_3d_why = "road 2's height unlike road 1's (never run)";
+            return false;
+        }
+        r->x2 = -(float)(int16_t)rd16(0x356Cu + k);
+        /* road 2's window edges (road_window_row: the row's own track index + 2 wins): $3C6C the
+           screen's left one, $3F6C the right one (dsp4_window_row's "right" and "left": its word
+           is left << 8 | right, and the window's bytes are read low byte first, race_view_draw) */
+        const int l = (int16_t)rd16(0x3C6Eu + t), rr = (int16_t)rd16(0x3F6Eu + t);
+        if (rr <= l) {  /* none, or only the window's own 3 pixels (no road 2 in world units) */
+            r->l2 = 1.0f;
+            r->r2 = 0.0f;
+        } else {
+            r->l2 = (float)l;
+            r->r2 = (float)rr;
+        }
+        if (r->shown) {
+            int b = 0;
+            while (b < bd->n && bd->line[b] != r->line) {
+                ++b;
+            }
+            if (b == bd->n) {
+                g_3d_why = "the road rows and the band list disagree";
+                return false;
+            }
+            for (int c = 0; c < 4; ++c) {
+                r->colour[0][c] = race_hd_bright(convert_color(bd->c21[b][c]), g_hd_bright);
+                r->colour[1][c] = race_hd_bright(convert_color(bd->c31[b][c]), g_hd_bright);
+            }
+            ++shown;
+        } else if (!colour_road) {
+            race_3d_source_colours((uint16_t)(0x3CECu + t), true, r->colour[0]);
+            race_3d_source_colours((uint16_t)(0x3FEEu + t), false, r->colour[1]);
+        }
+    }
+    if (shown != bd->n) {
+        g_3d_why = "the road rows and the band list disagree";
+        return false;
+    }
+    if (colour_road) {  /* hidden rows: the nearest shown row's blended colours */
+        for (int j = 0; j < n; ++j) {
+            if (f->row[j].shown) {
+                continue;
+            }
+            int best = -1;
+            for (int d = 1; d < n && best < 0; ++d) {
+                if (j - d >= 0 && f->row[j - d].shown) {
+                    best = j - d;
+                } else if (j + d < n && f->row[j + d].shown) {
+                    best = j + d;
+                }
+            }
+            memcpy(f->row[j].colour, f->row[best].colour, sizeof f->row[j].colour);
+        }
+    }
+    f->first_line = bd->line[0];
+    {   /* road 2 below the first row: the 2D picture's window on each line, taken back to the road
+           at the line's depth. (The window command's lines below the first row were not traced to
+           the rows' edge words: a finish line drawn as road 2 across the whole width, and a lane
+           ending before the first row, both showed only there.) */
+        const race_3d_row* r0 = &f->row[0];
+        const race_3d_row* r1 = &f->row[1];
+        f->near_n = 0;
+        for (int L = RACE_TABLE_ROWS_END - 1; L > r0->line && f->near_n < SCREEN_HEIGHT; --L) {
+            const race_hd_row* hr = &g_hd_rows[L];
+            const float z = race_3d_z_at(f, (float)L + 0.5f), s = z / RACE_3D_FOCAL;
+            const float x2 = r1->z > r0->z + 1.0f ? r0->x2 + (r1->x2 - r0->x2) * (z - r0->z) / (r1->z - r0->z) : r0->x2;
+            float l = 1.0f, rr = 0.0f;
+            if (hr->road && hr->wl <= hr->wr) {
+                /* a window reaching the screen's side goes on past it */
+                l = hr->wl <= 0 ? -4096.0f : ((float)hr->wl - RACE_3D_CX) * s - x2;
+                rr = hr->wr >= SCREEN_WIDTH - 1 ? 4096.0f : ((float)hr->wr + 1.0f - RACE_3D_CX) * s - x2;
+            }
+            f->near_z[f->near_n] = z;
+            f->near_l2[f->near_n] = l;
+            f->near_r2[f->near_n] = rr;
+            ++f->near_n;
+        }
+    }
+    if (!race_gpu_pictures(g_hd_rp)) {
+        g_3d_why = "out of memory for the road pictures";
+        return false;
+    }
+    for (int road = 0; road < 2; ++road) {
+        for (int kind = 0; kind < 2; ++kind) {
+            if (!race_3d_runs(road, kind ? 383 : 191, f->run[road][kind], &f->runs[road][kind])) {
+                g_3d_why = "the road picture's scale-1 line holds a cell not drawn this way";
+                return false;
+            }
+        }
+    }
+    /* the cards, and the minimap's dots for the HUD */
+    uint8_t* hud_px = g_3d_hud_px;
+    memset(hud_px, 0, (size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
+    race_3d_cards(f, g_hd_views[0].oam, hud_px);
+    /* the layers */
+    uint32_t* obj = g_3d_layers;
+    uint32_t* hud = &g_3d_layers[SCREEN_WIDTH * SCREEN_HEIGHT];
+    uint32_t* back = &g_3d_layers[2 * SCREEN_WIDTH * SCREEN_HEIGHT];
+    for (int y = 0; y < SCREEN_HEIGHT; ++y) {
+        bool have = false;
+        uint32_t last = 0xFF000000u;
+        for (int x = 0; x < SCREEN_WIDTH; ++x) {
+            const int i = y * SCREEN_WIDTH + x;
+            const uint8_t kind = g_3d_kind[i];
+            const bool dot = kind == RACE_3D_PX_OBJECT && hud_px[i];
+            obj[i] = kind == RACE_3D_PX_OBJECT && !dot ? (fb[i] | 0xFF000000u) : 0u;
+            hud[i] = kind == RACE_3D_PX_HUD || kind == RACE_3D_PX_UNDRAWN || dot ? (fb[i] | 0xFF000000u) : 0u;
+            if (kind == RACE_3D_PX_BACK || kind == RACE_3D_PX_OBJECT) {
+                last = race_hd_bright(g_3d_back[i], g_hd_bright);
+                if (!have) {  /* the row's first background pixel fills what lies left of it */
+                    for (int xx = 0; xx < x; ++xx) {
+                        back[y * SCREEN_WIDTH + xx] = last;
+                    }
+                    have = true;
+                }
+            }
+            back[i] = last;  /* under the HUD: the nearest background pixel to the left */
+        }
+    }
+    f->layers = g_3d_layers;
+    g_3d_why = "";
+    return true;
+}
+
 /* One view on its rows [v->y0, v->y1): the backgrounds from its scroll tables, bands and
    windows, its objects, the HUD (BG3) in front. */
 static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view* v,
@@ -1335,6 +1746,7 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
     static race_bands bd;
     race_bands_read(&bd, v);
     const uint8_t first_band = rd8((uint16_t)(v->band_lines + rd16(v->band_first_at)));
+    const bool rec_3d = g_3d_rec && g_3d_kind != NULL && g_3d_back != NULL;
 
     /* The rows: BG1's table and BG2's. Above the first band BG2 shows inside window 2 (W12SEL
        $C2), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0): drawn there from its own rows
@@ -1396,6 +1808,8 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
         if (bg_row) {
             race_obj_line(rp, v, y, objs);
         }
+        /* 3D mode: each pixel's kind, and the background under an object (the one-player race) */
+        const bool rec3d = rec_3d && v->m1_part < 0;
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             int i = y * SCREEN_WIDTH + x;
             int c3 = race_bg3_pixel(map, bg3, x, y);
@@ -1403,6 +1817,9 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
             if (c3 > 0) {
                 fb[i] = race_colour((uint8_t)c3, v->has_colour7, v->colour7);
                 g_drawn[i] = 1u;
+                if (rec3d) {
+                    g_3d_kind[i] = RACE_3D_PX_HUD;
+                }
                 continue;
             }
             if (!bg_row) {
@@ -1411,6 +1828,9 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
             if (c3 < 0) {
                 fb[i] = 0xFF000000u;
                 g_drawn[i] = 0u;
+                if (rec3d) {
+                    g_3d_kind[i] = RACE_3D_PX_UNDRAWN;
+                }
                 continue;
             }
             bool bg2 = x >= wl && x <= wr;
@@ -1429,10 +1849,17 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
             }
             const race_obj_px* o = &objs[x];
             bool plain_road = big;
+            if (rec3d) {
+                g_3d_back[i] = bc;
+                g_3d_kind[i] = RACE_3D_PX_BACK;
+            }
             if (o->colour != 0u
                 && (o->prio == 3u || (o->prio == 2u && bp < 1) || (o->prio <= 1u && bp < 0))) {
                 bc = race_obj_colour(v, o->colour);
                 plain_road = false;
+                if (rec3d) {
+                    g_3d_kind[i] = RACE_3D_PX_OBJECT;
+                }
             }
             fb[i] = bc;
             g_drawn[i] = 1u;

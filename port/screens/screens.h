@@ -184,4 +184,59 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k);
 /* Why it last declined (tests). */
 const char* race_screen_gpu_declined(void);
 
+/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)"): the one-player race's last
+   picture as the facts of a 3D scene, all in the game camera's own space (X right, Y up, Z ahead,
+   in the road's world units; the camera's pinhole: focal RACE_3D_FOCAL pixels, centre at column
+   RACE_3D_CX, line RACE_3D_HORIZON of the 256x224 picture). From the rows road_rows_project and
+   road_rows_project2 wrote (`$34EC`-`$39EC`, `$356C`, `$376C`, the edges `$3C6C`/`$3F6C`), the band
+   list and three layers of the picture race_screen.c drew. */
+#define RACE_3D_FOCAL 152.0f   /* the table $83:ACEC is 4,983,000 / (d + 152): F = 4983000 / 32768 */
+#define RACE_3D_CX 128.0f      /* the road picture's centre column 511.5 shows at 128 - x h / 32768 */
+#define RACE_3D_HORIZON 169.0f /* a row's first line is 169 + e h / 32768 (measured: the band list) */
+#define RACE_3D_ROWS 32        /* the rows ahead: 27 or 28 in every race measured */
+#define RACE_3D_RUNS 48        /* runs of one colour number across the road picture's line */
+#define RACE_3D_CARDS 128      /* sprite groups (at most one a sprite-table entry) */
+#define RACE_3D_LAYER_ROWS (3 * SCREEN_HEIGHT)  /* the layers' texture: objects, HUD, background */
+typedef struct {
+    float x, y, z;          /* road 1's centre here (x = -$34EC, y = -$36EC, z = 152 x 32768 / h) */
+    float x2;               /* road 2's centre (-$356C) */
+    float l2, r2;           /* road 2's span around its centre (r2 < l2: nothing of it here) */
+    uint8_t kind;           /* the road picture's half for the strip ending here: 0 lines 0-191, 1 192-383 */
+    bool shown;             /* the row drew lines in the 2D picture (not behind a crest) */
+    int16_t line;           /* its screen line, 169 + $37EC */
+    uint32_t colour[2][4];  /* road 1's and road 2's colours 1..4 on the strip ending here, lit (ARGB) */
+} race_3d_row;
+typedef struct {
+    float u0, u1;           /* across the road from its centre, world units (the line's columns - 511.5) */
+    uint8_t n;              /* its colour number 1..4 */
+} race_3d_run;
+typedef struct {
+    int16_t x0, y0, x1, y1; /* its box in the 256x224 picture, [x0, x1) x [y0, y1) */
+    float z;                /* the depth of the road on its bottom line */
+} race_3d_card;
+typedef struct {
+    int rows;
+    race_3d_row row[RACE_3D_ROWS];      /* nearest first */
+    int runs[2][2];                     /* [road][kind] */
+    race_3d_run run[2][2][RACE_3D_RUNS];
+    int cards;
+    race_3d_card card[RACE_3D_CARDS];
+    int first_line;                     /* the 2D picture's first road line (the sky's bottom) */
+    /* Below the first row (its line down to 219): road 2 as the 2D picture showed it, each line's
+       window taken back to the road at that line's depth; the nearest first. */
+    int near_n;
+    float near_z[SCREEN_HEIGHT], near_l2[SCREEN_HEIGHT], near_r2[SCREEN_HEIGHT];
+    const uint32_t* layers;             /* 256 x RACE_3D_LAYER_ROWS ARGB: rows 0-223 the objects
+                                           (alpha 0 elsewhere), 224-447 the HUD (alpha 0 elsewhere),
+                                           448-671 the background under both, lit */
+} race_3d_facts;
+/* Record what the 3D facts need while drawing the next pictures (frame.c, before the draw; the
+   2D picture is drawn exactly the same either way). */
+void race_screen_3d_record(bool on);
+/* The last picture's facts, `fb` the 256x224 picture it drew; false (race_screen_3d_declined says
+   why) for anything else: never a stop. `blank` is set when that picture was not a lit one-player
+   race picture (forced blank, nothing drawn yet): no 3D and no reason to report. */
+bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank);
+const char* race_screen_3d_declined(void);
+
 #endif

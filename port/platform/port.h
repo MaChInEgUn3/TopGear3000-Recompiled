@@ -68,6 +68,12 @@ void port_set_split_smooth(bool on);
 void port_set_hd_check(int k);
 /* Tests: --gpu-road-check K, the GPU road against the CPU road at K (frame.c). */
 void port_set_gpu_road_check(int k);
+/* Tests: --race-3d-check N, the one-player race pictures drawn in 3D counted, a pass line after N
+   (frame.c; 3D mode, experimental). */
+void port_set_race_3d_check(int n);
+/* Developers, with --race-3d-check: --race-3d-shots FIRST EVERY DIR saves every EVERY-th frame's 3D
+   picture from FIRST as DIR/race3d_NNNNN.bmp. */
+void port_set_race_3d_shots(unsigned long first, unsigned long every, const char* dir);
 /* EXPERIMENTAL, off by default (--race-60, [game] race_60): the race one refresh a step, about 60
    pictures a second; the one-player race's HUD drawn after the frame-taking NMI; the split race
    paced as --split-smooth (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"). */
@@ -101,6 +107,9 @@ void port_input_hide_key(SDL_Scancode key);
 /* The debug report: a line "# menu: <what> at frame <frame>" (a setting changed in the in-game
    menu; the movie reader skips it). */
 void port_report_note(unsigned long frame, const char* what);
+/* The debug report: a line "# 3d: <what> at frame <frame>" (3D mode, experimental: why a race
+   picture is shown in 2D, or that 3D draws again; the movie reader skips it). */
+void port_report_3d(unsigned long frame, const char* what);
 /* Player 2, 3 or 4 (`player` 1-3) as the game would read it now (input.c), and whether it is
    plugged in. */
 uint16_t port_input_pad_now(int player, bool* present);

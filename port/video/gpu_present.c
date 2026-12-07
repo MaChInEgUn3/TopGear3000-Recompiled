@@ -14,6 +14,7 @@
 #include <sys/resource.h>
 #endif
 
+#include "gpu_race3d.h"
 #include "gpu_road.h"
 #include "present_filter.h"
 #include "shaders/present_filters_blobs.h"
@@ -52,6 +53,7 @@ static struct {
 } g;
 
 static void release_all(void) {
+    gpu_race3d_shutdown();
     gpu_road_shutdown();
     for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
         if (g.state[i] != NULL) {
@@ -198,6 +200,8 @@ SDL_Renderer* gpu_present_create(SDL_Window* window, int setting) {
     }
     /* GPU phase 3: the race's larger road as a shader; on failure the CPU draws it (gpu_road.h) */
     gpu_road_init(r, g.device);
+    /* 3D mode (experimental): its pipelines; on failure the race stays 2D (gpu_race3d.h) */
+    gpu_race3d_init(r, g.device);
     return r;
 }
 

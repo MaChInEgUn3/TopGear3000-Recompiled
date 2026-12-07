@@ -4884,3 +4884,249 @@ this review (only the harness added), for comparison. The look is unchanged. **F
   mouse at y 0 or between two narrow labels): the click that brings the window to the front, the
   bar's top edge and the 1x labels' boxes, and the mouse position refreshed when F1 opens the menus
   with the bar hidden.
+
+## 3D mode (experimental) (2026-12-07)
+
+**The owner's wish:** the race seen as a real 3D scene instead of the SNES's flat road picture,
+opt-in and off by default. This section was written before any code (step 1): what the game itself
+computes each race frame that a 3D scene can be built from, what is exact and what is guessed, the
+phase 1 scope, the approach, and why it cannot draw another game.
+
+**What the game computes, from the decomp's C (pin `d6bd7e4`) and measured through the port**
+(a temporary print in race_screen.c, removed: shop_lvl5 frame 5000, autopilot_60k's races to frame
+40000, the `second_road` hand-over picture; the ROM table read from the player's cartridge):
+1. **The road, already in the game camera's own space.** The race's road is not a stored map: each
+   frame `road_rows_build` ($82:DFAD) keeps the rows the player is crossing (heights, curves and
+   widths in `$7E:3AEC-$402C`, from the segment table at `$84:0000` and the track's row table), and
+   `road_rows_project` ($85:B3D7, the DSP-4's road command, native C since `dsp4-01t`) walks 27
+   rows ahead of the camera. Per row slot k (2, 4 .. `$0190`-2) it stores: `$34EC+k` x, the camera's
+   sideways place from road 1's centre; `$36EC+k` e, the camera's height above the road there;
+   `$38EC+k` h, the row's scale from the ROM table `$83:ACEC` by its distance; `$39EC+k` d, the
+   distance (rows 128 apart, the first at 128 less the player's place in its row); `$35EC+k` and
+   `$37EC+k` the projected x and line. The command's own maths (dsp4.c, `dsp4_road_row`): the
+   sideways place x and the height e are second sums of the rows' curve (`$3AEE+t`) and slope
+   (`$3B6E+t`) words, t the row's track index ((`$0226` x 2) & `$3E`, then 2 a row). **Measured:**
+   the screen line of a row is 169 + e x h / 32768 (each row's band in the band list starts on that
+   line: 4 of 4 and 12 of 12 rows in two pictures) and its road centre column is 128 - x x h /
+   32768 (the road picture's centre column 511.5 shows at 128 + `$0180` - 384); the table h is
+   4,983,000 / (d + 152) within 0.3% over its whole range (d 2 .. 3582). So a row is the camera-space
+   point **(X, Y, Z) = (-x, -e, 152 x 32768 / h)** seen through a pinhole of focal length 152 pixels
+   with its centre at column 128, line 169: the game's road is a true perspective of a 3D ribbon,
+   and these three numbers per row are its centre line. The camera is 51 units above the road (e at
+   the first row on the flat) and looks level.
+2. **The second road** (`road_rows_project2`, DSP-4 `$07`): per slot `$356C+k` its x (road 1's plus
+   the offset `$3DEC`), `$376C+k` its e (road 1's in every race: the window command stops on
+   unequal lines, `tg3000_unported`), and its visible span, the window command's edge words
+   `$3F6C+t` (left) and `$3C6C+t` (right) around its centre, in the same world units (dsp4.c,
+   `dsp4_window_row`: window edges 127 - p2 + left x h / 32768 .. 129 - p2 + right x h / 32768).
+   On track `$00` it shows in about two thirds of the pictures (autopilot_60k: 5,432 of 8,000), most
+   of them as a zero-width span (edges 0 and 0: the window's two pixels at the road's centre).
+3. **The colours per row:** a row that draws lines gives one band of the band list (`$00BE`,
+   `$0486`), whose four colours are 8 bytes of bank `$90` named by `$3CEC+t` (road 2's by
+   `$3FEE+t`, bank `$90` or `$7E` by its sign); the stripes are the rows' alternating pointers. With
+   the Infra-Red item (`$01E4` not negative) they are blended toward one colour by the row's weight.
+   `$014B` is the brightness.
+4. **The road's width and lanes:** the road picture the port already decodes for GPU phase 3
+   (`race_gpu_pictures`, from the race's road map rows and road tiles read from the player's ROM):
+   1024 x 384 colour numbers, 1 grass, 2 the rumble edge, 3 asphalt, 4 lane lines. Lines 0-191 are
+   a four-lane road, lines 192-383 a two-lane one, each line the same road at scale (line + 1) / 192
+   around column 511.5 (measured: line 144's rumble edge 190 columns from the centre, line 96's 127,
+   line 48's 64); lines 191 and 383 are scale 1, one column per world unit. A row's lines take the
+   second road kind when its word `$3BEC+t` adds 192 (only 0 was seen on track `$00`).
+5. **The cars and the roadside objects** are placed by the game in the same projection
+   (`car_sprite_head`: the car's sideways place `$FAB4+car`, its row's line and scale; the objects
+   from the track's object table `$7E:8CB3`, their x the top of a 12-bit value) and turned into
+   sprite-table entries from DSP-4 parts lists. The port draws that sprite table already
+   (race_screen.c), from drawings uploaded from the player's ROM.
+6. **The sky and the horizon** are the rows above the first band: a sky colour, the track's horizon
+   picture (its tile set from the ROM, scrolled by the game) and, between it and the road, grass
+   rows; the CPU picture has all of it. Time of day: the track's palettes (`track_palettes_load`)
+   and band colours, already in the colours above.
+7. **Speed and steering** (`$020E/$0210`, the car's frame) are in game memory too; phase 1 does not
+   need them (the camera follows the game's camera, which already follows the car).
+
+**Known exactly:** the road's centre line, height and depth at 27 rows, road 2's centre and span,
+each row's colours, the road's cross-section (lanes, edges, grass), the brightness, the camera's
+focal length and centre. **Approximated:** between two rows the road is a flat quad (the game
+interpolates lines linearly too); before the first row (under and behind the game's camera) the
+first two rows' line continued straight; past the 27th row nothing (the sky picture); rows hidden
+behind a crest are drawn with their own colours (in 2D they are hidden); road 2's span is taken in
+world units without the window's extra 2 screen pixels, so a zero-width span draws nothing; the
+cars and objects are flat cards at the depth of their bottom line on the road, made from the 2D
+sprites (below); text drawn as sprites (none of the race's own messages was checked) would become
+cards too.
+
+**Phase 1 scope:** the one-player race only, the USA cartridge, the GPU renderer only; off by
+default. Drawn: the road (both roads, lanes and edges, each row's colours), the ground (the road
+picture's grass colour of the row, out to the screen's sides), the sky (the CPU picture's rows
+above the road, behind everything), the player's car, the opponents and the roadside objects as
+camera-facing cards, and the HUD on top in 2D as now. **The camera:** the game's own camera (focal
+length, centre, height, sideways place, all from the rows) moved back and up and turned a little
+down, a chase camera; at zero offset the 3D picture lies over the 2D one (a self-check).
+
+**The approach:**
+- `race_screen.c` gains `race_screen_3d_facts`: from the game memory of the last one-player
+  picture (the same draw point, after the NMI) the rows above (points, colours, road kind, road 2's
+  span), the first band's line, and three 256x224 layers of the picture it drew: the objects
+  (sprite pixels that won, with their colours), the HUD (BG3 pixels and the minimap's two dots, the
+  first two sprite entries of tile `$0FD`, minimap_car), and the background (what lies under the
+  objects, recorded in the same pass; under HUD text the nearest background pixel of the row). The
+  sprite table's entries on screen are grouped where their boxes touch; each group is one card: its
+  box cut from the objects layer, placed at the depth where the road is on its bottom line (the rows'
+  lines, 1/Z linear between them), its size the box's at that depth. It never stops the game: any
+  state it does not know gives false and a reason.
+- `port/video/gpu_race3d.c` draws them with SDL's GPU API on the GPU renderer's own device: a
+  vertex and a fragment shader of our own (`shaders/race_3d.hlsl`, compiled by `tools/shaders.sh`
+  to SPIR-V and DXIL, blobs in git), two pipelines (the scene with a depth buffer; the 2D sky and
+  HUD without), our own command buffer (vertices and the layers uploaded, one render pass, 4x
+  multisampled where the device can), into a 256k x 224k texture (k the window's whole scale) that
+  the picture filters then show as any picture. The road is plain coloured triangles: per strip
+  between two rows, one quad per run of equal colour numbers of the cross-section (about 20 runs),
+  the row's colours; no texture of the road reaches the graphics card.
+- `frame.c`: in a player's window, a one-player race picture with `[video] race_3d=on` asks
+  gpu_race3d for its texture; NULL draws the picture as today.
+
+**Why this cannot draw another SNES game** (the rule: no model of the CPU, PPU, SPC700/S-DSP or
+DSP-4; video code that would show another game handed its memory is an emulator):
+- The scene is built from TG3000's own race variables by name (`$34EC`-`$39EC`, `$356C`, `$376C`,
+  `$3C6C`/`$3F6C`, `$3BEC`, `$3CEC`/`$3FEE` with bank `$90`, `$0190`, `$0226`, `$00BE`, `$014B`), the
+  ones `road_rows_project` and `road_rows_project2` write, through race_screen.c, which runs only in
+  a TG3000 race (`race_screen_active`: the race NMI's vector `$85:8377` and the race's pieces that
+  assets.c recognised in this cartridge) and whose drawing stops on any layout it has not measured.
+  Handed another game's memory nothing is picked; and if forced, the numbers would be meaningless
+  there (no other game keeps a road's camera-space rows at these addresses).
+- The 3D code has no tile map, tile, palette, layer, priority, window, colour maths, scroll register,
+  sprite attribute table or VRAM among its inputs: it takes points, colours and three finished
+  256x224 layers of the picture race_screen.c drew. The shaders take positions, colours and one
+  texture of those layers; nothing in them knows a console.
+- The DSP-4's projection is not run again or modelled: the game's own C ran it; the 3D side reads
+  its results (the rows) and projects them with its own camera.
+- **The resemblance left, for the owner's veto:** "points along a road, projected" is what any 3D
+  racer does; what makes it TG3000's is where the points come from (the road command's answers at
+  their addresses) and the constants (152, 169, 128, the road picture's 191/383 lines and centre
+  511.5) fixed in the code.
+
+**Falls back to the picture as today** (one line in the debug report with the reason, never a
+FATAL), for that picture: the option off; the classic renderer or no GPU renderer; the GPU pipeline
+failing at start; the split race (mode 1) and the VS race; the JP and EU cartridges; a picture
+race_screen.c did not draw lit (forced blank: black as today; a fade is drawn in 3D at the game's
+brightness); any row whose numbers fall outside what was measured (h 0, a row count other than 27
+or 28, a line add other than 0 or 192, road 2's height unlike road 1's); any SDL call failing.
+
+**The game is untouched:** nothing here writes game memory or changes when the game runs; the
+3D draw happens in present_frame after the 2D picture, which is still drawn (every test and the
+fallback need it). New state is the presentation's (outside the saved modules or `PORT_UNSAVED`).
+
+**Tests planned:** every existing test with the option off (its default): pictures unchanged;
+`--race-3d-check N` (a hidden window on the GPU renderer, the movie's race pictures drawn in 3D, a
+pass line once N were, none fallen back; 77 where no GPU renderer starts, as the GPU road checks);
+determinism: game memory at the end of a race movie with 3D on equal to the run without it.
+
+**Built** (phase 1, 2026-12-07): `race_screen_3d_facts` and `race_screen_3d_record`
+(race_screen.c: the pass records each pixel's kind, and the background under an object, only while
+frame.c asks; the buffers allocated, their pointers `PORT_UNSAVED`), `port/video/gpu_race3d.c` and
+`shaders/race_3d.hlsl` (`race3d_vs`, `race3d_ps`; `tools/shaders.sh` now compiles an entry point
+named `*_vs` as a vertex shader, the other blobs came out byte for byte the same), frame.c's
+`race_3d_picture` in `present_frame` (before the internal resolution and the GPU road, which it
+replaces for that picture), `[video] race_3d` (settings.c; `--race-3d`), the Video dropdown's
+**3D race (experimental)** row (overlay.cpp, applied at once), the debug report's
+`# video: race_3d=` header line and its `# 3d:` lines (port_report_3d: once each time the reason
+changes, "the race drawn in 3D" or "the race shown in 2D: <why>").
+- **The camera (the default, "chase"):** the game's pinhole (152, 128, 169) with the camera 200
+  units back, 100 up and turned 10.5 degrees down: the road seen from above, its curves and hills
+  in perspective, the player's car near the bottom of the screen at about 0.45 of its size in the
+  game's picture, the horizon about 28 lines higher. Near plane 4, far 40,000; the road continued
+  straight to 1,500 units behind the game's camera. **A first default** (110 back, 31 up, level:
+  the car kept its line on the screen at 0.62 of its size) was dropped after the owner saw its
+  pictures: they looked practically the same as the 2D ones (the same horizon, the car in the
+  same place), so 3D did not show. The game's own camera stays for the self-check:
+  `--race-3d-camera game` (developers; `chase` is the default; there is no menu row for it yet).
+- **Corrected while building** (the design above, written before the code, said otherwise):
+  1. Road 2's span: `$3C6C+t` is the screen's **left** edge and `$3F6C+t` the **right** one
+     (dsp4.c's "right" and "left" name the halves of its window word, left << 8 | right, and the
+     window's bytes are read low byte first: race_view_draw's `w1l`, `w1r`). Measured at shop_lvl5
+     frame 4700: 25 and 263 around road 2's centre, the 2D windows 112..250 on line 199.
+  2. Equal edges (the window's own 3 pixels at road 2's centre) draw nothing in 3D: they are no
+     width in world units.
+  3. Below the first row (its line down to 219) road 2 is taken from the 2D picture's own window
+     on each line, back to the road at that line's depth: the window command's lines there did not
+     follow the rows' edge words (frame 4700: the rows' span 25..263, but no window below line 199;
+     frame 8300: a finish line drawn as road 2, white, across the whole screen from line 205 down,
+     none on row 0's line 196). A window touching the screen's side goes on past it.
+  4. The sky's bottom is put on a whole line (the game's line is 169 + the floor of e h / 32768).
+- **The self-check:** with `--race-3d-camera game` the 3D picture (512x448, its pixel at the
+  centre of each 2x2 compared) against the 2D one of the same frame (`--shots`): shop_lvl5 frames
+  1700 to 8300 every 600 (12 pictures, the first race), **92.6% to 98.1% of the pixels the same**
+  and 95.9% to 99.5% within 24 of 255 a channel; shop_2ae0 frames 17500, 20000, 25000, 27500 (two
+  more tracks, a desert and a dark one with a blue lane of road 2): 96.2% to 98.5% the same,
+  98.4% to 99.2% within 24. What differs: the road's edges and stripes by a pixel here and there
+  (the game's picture lines are its own rounding of the scale; the 3D road is the true
+  perspective of a ribbon of one width), the lane dashes nearest the camera, the cards' edges
+  where two objects overlap. So the facts are the game's picture, and the chase camera moves only
+  the point of view.
+- **Coverage** (`--race-3d-check`, Direct3D 12, RTX 3080): shop_lvl5's first race, 6,789 race
+  pictures, all in 3D; shop_2ae0 to frame 34000 (three races, three tracks), 24,446, all in 3D;
+  infra_race to 40000 (the Infra-Red item: the colour road), 13,530 in 3D and 18 in 2D ("the VS
+  race", the title's demo); autopilot_60k to 60000, 8,128 in 3D and 119 in 2D (the split race and
+  the VS race of the title's demos). No other reason to fall back was met; those branches (a row
+  count, a scale, a road width word, road 2's height, the rows against the band list) are not
+  exercised.
+- **Vulkan:** `--race-3d-check 300` on shop_lvl5 with `SDL_GPU_DRIVER=vulkan`: the probe passes,
+  3,725 race pictures, all in 3D. With no GPU renderer (`SDL_GPU_DRIVER=nosuchdriver`, or a
+  headless run) the check says "no GPU renderer here; skipped" and exits 77.
+- **Cost** (the facts, the vertices and the upload and draw queued, the main thread, `--race-3d-check`
+  at k = 2): 0.4 to 2.4 ms a picture, 0.4 (Vulkan) to 1.4 (Direct3D 12) on average over a whole
+  run, other programs running. In a window (`--menu-capture` 1024x940, the picture at 4x,
+  `--present-timing 5000 250`, shop_lvl5, Direct3D 12, one run each): the process's CPU a refresh
+  3.06 ms with 3D on against 1.69 ms off, the whole refresh 3.59 ms wall against 1.84 ms. The GPU's
+  own time was not measured. Seen in that capture: the Video dropdown's new row fits and the 3D
+  picture lies below the bar as the 2D one does.
+- **Tests:** `game_race_3d_check` (shop_lvl5 to frame 5300: the pass line at 300 race pictures, all
+  in 3D) and `game_race_3d_memory_on` / `_off` / `_same` (shop_lvl5 to 9100, 3D on and off, both
+  in the hidden window on the GPU renderer, `--wram-out 9000`: the 131,072 bytes the same; the
+  `on` run must also end with no picture shown in 2D); all skip (77) where no GPU renderer starts
+  (`tools/compare_memory.cmake` skips when a file is missing), one at a time (`RUN_SERIAL`).
+  Every other test runs with the option off (the default, and `--frames`/`--movie` runs never read
+  `tg3000.ini`) and is unchanged.
+- **The rule, as built (added to the veto list):** besides the rows, two of the facts are read
+  from what race_screen.c's 2D drawing reads, in race_screen.c (TG3000's race code), not in the 3D
+  code: (1) the cards come from the race's sprite table as the NMI sent it (each entry's place,
+  size bits and tile, the first two of tile `$0FD` taken as the minimap's dots), grouped by their
+  boxes; (2) road 2 below the first row comes from the 2D picture's window bytes on each line
+  (HDMA 4's table, as race_view_draw reads it). Both are this game's tables in the layouts the 2D
+  drawing already reads and stops on; gpu_race3d.c and the shaders still take only points, colours
+  and the three finished layers.
+- **Limits in the code, against the design text:** the row count accepted is 8 to 32 (27 and 28
+  seen), the scale 256 to 32768 (1,333 to 32,341 in the ROM's table).
+- **Also checked:** a run that reads `tg3000.ini` (a hidden `--menu-capture` from the boot) wrote
+  `[video] race_3d=off`; set to `on`, the next run's Video dropdown showed the row ticked. A
+  `--debug-report` run (autopilot_60k to 20600, `--race-3d on`) wrote `# video: race_3d=on` in the
+  header and `# 3d: the race drawn in 3D at frame 8040`, `# 3d: the race shown in 2D: the split
+  race (mode 1) at frame 20366`; replayed with `--movie inputs.txt`, picture 9000's hash equals the
+  original movie's (the lines are skipped). The pixel kinds, the minimap boxes and the bands the
+  facts use are presentation state, allocated or `PORT_UNSAVED`, outside the saved sections.
+- **The suites:** Linux (the test machine, the tree of the phase 1 commit): 251 tests, 245 passed,
+  the 6 GPU ones skipped (no GPU renderer there: the two GPU road checks and the four 3D tests).
+  Windows: the full suite was stopped by the session's memory guard at 184 of 251, 184 passed and
+  none failed (every `game_picture_race_*` test among them); the 67 not run (the 47 track races,
+  six star races, the JP/EU release tests, the GPU road checks and the 3D tests) were not run again
+  in that suite (they passed on Linux; the 3D tests and `game_race_3d_check` were run on Windows on
+  their own, before and after the last change, and passed).
+  With `--race-3d on` the menu's row shows the file's value (unticked) and any menu change writes
+  it back, as for the other options the command line overrides.
+- **Not checked:** a player's session by hand (only movies, in hidden windows); the classic
+  renderer's and the JP/EU cartridges' fallback lines in a player's window (their branches are
+  plain checks, not run); a weak or
+  integrated graphics card (only an RTX 3080); Linux's Vulkan (the Linux test machine has no GPU
+  renderer: the 3D tests skip there); a window resized or minimised while racing in 3D; the
+  scanlines and CRT filters over the 3D picture (the picture goes to them as any 256k x 224k one);
+  the GPU's own time a picture; the race's pause and the quit's fade by eye (they draw as race
+  pictures; the pause's PAUSE line is the HUD's); the 47 tracks one by one (three were seen); the
+  fallback branches named under Coverage.
+- **For phase 2:** the cars and objects placed from their own numbers instead of their screen
+  boxes (the car table at `$FAB4`/`$FAB6`, `car_sprite_head`'s row and height; the object table at
+  `$7E:8CB3`, its x and kind), each drawn whole from its parts lists, so two that overlap on the
+  screen keep their own depths; a camera the player can set (distance, height, a widescreen field
+  of view) and one that leans with the car; the road past the 27th row; the split race (each view
+  has the same rows, `$352C`/`$406C`) and then the VS race; the Japanese and European cartridges
+  once their race is measured; the road 2 lines below the first row traced to the game's numbers.

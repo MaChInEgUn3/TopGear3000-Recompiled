@@ -70,6 +70,7 @@ typedef struct {
     bool crt_curvature;  /* [game] crt_curvature: the CRT filter's glass bent (the GPU renderer's shader only) */
     int renderer;        /* [game] renderer: gpu_present.h's RENDERER_* (auto, gpu, classic), as --renderer; next start */
     int speed_units;     /* [game] speed_units: speed_units.h's SPEED_UNITS_* (game, kph, mph) */
+    bool race_3d;        /* [video] race_3d: EXPERIMENTAL, the one-player race drawn as a 3D scene (gpu_race3d.h); on|off */
     int music_volume;    /* [sound] music: 0 to 100 (%), the songs */
     int effects_volume;  /* [sound] effects: 0 to 100 (%), the sound effects and the race's engine */
     bool mute_unfocused; /* [sound] mute_unfocused: silent while the window is not in front */
