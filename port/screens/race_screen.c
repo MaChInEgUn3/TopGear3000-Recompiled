@@ -2143,7 +2143,19 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             const float z = race_3d_z_at(f, (float)L + 0.5f), s = z / RACE_3D_FOCAL;
             const float x2 = r1->z > r0->z + 1.0f ? r0->x2 + (r1->x2 - r0->x2) * (z - r0->z) / (r1->z - r0->z) : r0->x2;
             float l = 1.0f, rr = 0.0f;
-            if (hr->road && hr->wl <= hr->wr) {
+            /* the window command's own 3 pixels at road 2's centre (dsp4_window_row's 127 - p2 ..
+               129 - p2 when the edge words give no span), cut to 1 or 2 by the screen's side when
+               that centre is off the screen: no road 2, as on the rows (phase 3: taken back to the
+               road, a window of one column at the screen's side showed from the chase camera as a
+               thin diagonal sliver of road 2, shop_lvl5 frame 4506; over shop_lvl5's first race and
+               shop_2ae0 to 34000 every window of 3 pixels or less below the first row lay at road
+               2's centre or at a side) */
+            float cc = RACE_3D_CX + x2 / s;
+            cc = cc < 0.0f ? 0.0f : (cc > (float)(SCREEN_WIDTH - 1) ? (float)(SCREEN_WIDTH - 1) : cc);
+            const bool marker = hr->wr - hr->wl <= 2
+                                && (hr->wl <= 0 || hr->wr >= SCREEN_WIDTH - 1
+                                    || fabsf((float)(hr->wl + hr->wr) * 0.5f - cc) <= 2.5f);
+            if (hr->road && hr->wl <= hr->wr && !marker) {
                 /* a window across the whole line (a finish line) goes on past the screen's sides; one
                    reaching only one side stops there (phase 2: going on, it showed as a white band
                    over the grass beside the road from the chase camera, shop_lvl5 frame 4506) */

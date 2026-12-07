@@ -868,9 +868,22 @@ static void race_3d_cards_line(void) {
             }
         }
     }
+    /* phase 3: road 2's lines below the first row, and the game's message line (BG3's strips, rows
+       15-16 columns 9-21 of the HUD: the "7TH" text) by layer */
+    int near = 0, hud_px = 0, obj_px = 0;
+    for (int i = 0; i < g_r3f.near_n; ++i) {
+        near += g_r3f.near_r2[i] >= g_r3f.near_l2[i];
+    }
+    for (int y = 120; y < 136; ++y) {
+        for (int x = 72; x < 176; ++x) {
+            obj_px += (g_r3f.layers[y * SCREEN_WIDTH + x] >> 24) != 0u;
+            hud_px += (g_r3f.layers[(SCREEN_HEIGHT + y) * SCREEN_WIDTH + x] >> 24) != 0u;
+        }
+    }
     printf("race 3d cards at frame %lu: %d cards, %d at their own depth, %d overlapping pairs at different depths, "
-           "%d of them two cars\n",
-           g_frame_count, g_r3f.cards, own, pairs, car_pairs);
+           "%d of them two cars; road 2 on %d lines below the first row; the message line: %d pixels in the HUD "
+           "layer, %d in the objects layer\n",
+           g_frame_count, g_r3f.cards, own, pairs, car_pairs, near, hud_px, obj_px);
     fflush(stdout);
 }
 

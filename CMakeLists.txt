@@ -880,6 +880,22 @@ set_tests_properties(game_race_3d_cards PROPERTIES
   SKIP_RETURN_CODE 77
   RUN_SERIAL TRUE
 )
+# 3D phase 3 (docs/DECISIONS.md, "3D mode, phase 3"): at the same frame the "7TH" message is the
+# game's BG3 message line, so all of it is in the flat HUD layer and none in the scene's objects; and
+# road 2's window below the first row there is only the window command's own pixels at road 2's
+# centre, cut by the screen's side (no road 2): no sliver of it.
+add_test(NAME game_race_3d_message_sliver
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4510 --race-3d-check 100000
+          --race-3d-cards 4506
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_message_sliver PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d cards at frame 4506: .*; road 2 on 0 lines below the first row; the message line: [1-9][0-9]* pixels in the HUD layer, 0 in the objects layer"
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
 add_test(NAME game_race_3d_state_test
   COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4700 --race-3d-check 100000
           --state-test 4400 4600 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_3d.wav"

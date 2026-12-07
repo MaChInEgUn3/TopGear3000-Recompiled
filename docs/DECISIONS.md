@@ -5295,7 +5295,8 @@ in the owner's own card) is missing from the card; a card is cut at the screen's
 object's card is not faded; the cars' depth is the one the game drew them at (the copies), but
 the race order within a row is the next picture's (two cars swapping places on one row in that
 frame could be cut the wrong way); text the game draws as sprites (the "7TH" message) is a card at
-the depth of the owner its entries were cut to; the road's 27 rows and the fade (above).
+the depth of the owner its entries were cut to (phase 3: not so, the "7TH" is BG3, already flat;
+"3D mode, phase 3" below); the road's 27 rows and the fade (above).
 
 **The suites** (the tree of commit 7524721, the one before this line): Windows, the whole suite
 once at -j2: 259 tests, 259 passed. Linux (the test machine, its own folder): 259 tests, 250 passed,
@@ -5315,3 +5316,55 @@ cartridges (3D is USA only); a frame where the OAM buffer fills (the stream ends
 owners past it then get no entries, which the cut allows; not met); the armed jump's and the
 segment end's branches of the walk (no movie checked one in a 3D frame on purpose); the 47 tracks
 one by one.
+
+## 3D mode, phase 3 (2026-12-07)
+
+**Scope, in the order asked:** (1) two faults the owner saw in phase 2's pictures: (a) the race's
+messages ("7TH", "1ST", lap messages) standing in the scene as cards, (b) a thin diagonal sliver of
+road 2 at the bottom right of some chase-camera pictures; (2) the split race (1 PLAYER SPLIT, two
+players), each half its own 3D scene; (3) the VS race if time allows. The JP/EU cartridges stay out.
+
+**1a. The "7TH" message is not a sprite: it is already flat (measured; nothing to change).**
+- The game's code: the place message is a request (`race_message_request_0233`, message `$25` +
+  the place `$0142`), and `race_message_update` ($82:B11F) writes it with `centred_line` into the
+  13 + 13 words at `$7E:4E61`, which the race's HUD draw sends to BG3's map as its two strips (rows
+  15-16, columns 9-21: `k_strip_cell` in race_screen.c, the screen's lines 120-135 and columns
+  72-175). Every race message ("7TH", "RECHARGE!", the lap messages) goes this way. The race's
+  sprites are only the minimap's two dots and the sprite stream's cars and roadside objects
+  (`object_sprites_stream`; `race_hud_sprites`, the one routine that writes text as sprites, runs on
+  the screen before the race, not in it).
+- Measured: at shop_lvl5 frame 4506 (the "7TH" of phase 2's shots) the message line's 1,664
+  pixels: 292 BG3 (the text: the HUD layer), 1,372 background, none an object's. (Over the first
+  2,932 race pictures of that movie the line held 10,698 object pixels in all: cars and roadside
+  objects seen between the letters; a BG3 pixel is always in front, race_view_draw, so a letter is
+  never an object pixel.) From every camera the text keeps its place and size
+  on the screen (phase 2's low and high shots), as the HUD does: it is drawn flat over the
+  picture, never as a card. Phase 2's "Still approximated" line saying it was a card was a guess,
+  not a measurement (corrected above). Where the text lies over the far end of the road (from the
+  chase camera the road's far end rises behind it), it can read as standing on the road; it is
+  where the game puts it on the screen.
+- Test: `game_race_3d_message_sliver` (frame 4506: the message line's text pixels all in the HUD
+  layer, none in the objects layer).
+
+**1b. The sliver of road 2: the window command's own pixels at road 2's centre, cut by the
+screen's side (fixed).**
+- Measured (a temporary print, removed): at shop_lvl5 frame 4506 the 2D window on every line below
+  the first row (lines 201-219) was one column, 255..255, while the rows' edge words gave road 2 no
+  span (rows 0 and 1) and road 2's centre lay with road 1's ($3DEC 0), off the screen's right side
+  at that depth (column 315 at line 215). With no span the window command still opens its own 3
+  pixels at road 2's centre (`dsp4_window_row`: 127 - p2 .. 129 - p2), and the screen cuts them to
+  its last column. Taken back to the road at each line's depth, those 19 one-column spans made a
+  strip about 1.4 world units wide along the screen's edge: from the chase camera, a thin diagonal
+  line over the road.
+- The fix (race_screen.c, the near lines): a window of 3 pixels or less that sits on road 2's
+  centre for that line (128 + x2 / s, within 2.5 pixels, the centre clamped to the screen) or
+  touches a side of the screen is that marker, and gives no road 2, as phase 1 already did for the
+  rows' equal edges. Counted over shop_lvl5's first race and shop_2ae0 to 34000 (31,235 pictures;
+  the print's tallies every 5,000 windows, so the last few windows of each run are not in them):
+  every window of 3 pixels or less below the first row lay at road 2's centre (28,894) or, its
+  centre off the screen, at a side (736: 700 one column, 12 two, 24 three); none elsewhere. The
+  70,370 wider windows are untouched (64,358 of them at a side: real road 2 cut by the screen,
+  stopping there as in phase 2).
+- From the game's own camera this changes the 2D picture's 1 to 3 pixels of road 2 colour on those
+  lines to road 1's (the same rule phase 1 took for the rows: no width in world units).
+- Test: `game_race_3d_message_sliver` (frame 4506: road 2 on 0 lines below the first row).

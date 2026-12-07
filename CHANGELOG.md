@@ -22,6 +22,10 @@
 - Fixed in phase 2: the road's rows were read with the track index of the next picture in most
   fast frames (the second road's edges and the hidden rows' colours one row off); a second-road
   strip touching one side of the screen no longer runs on as a white band beside the road.
+- Fixed in phase 3: a thin diagonal sliver of the second road at the bottom right of some
+  chase-camera pictures (the game's marker for "no second road here", cut by the screen's side,
+  was taken as a strip of road). The race's messages ("7TH", "RECHARGE!") were checked: they are
+  the game's HUD text and are drawn flat over the picture like the rest of the HUD.
 - The cards are still flat pictures (docs/DECISIONS.md, "3D mode (experimental)" and "3D mode,
   phase 2", have what is exact and what is approximated).
 
