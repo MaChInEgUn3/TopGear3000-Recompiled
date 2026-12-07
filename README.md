@@ -325,7 +325,7 @@ Command-line options:
 
 ## 3D race (experimental)
 
-**Off by default.** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
+**Off by default, and not in the v0.1.0-beta download (build from source, or wait for the next release).** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
 on`) draws the one-player race as a real 3D scene instead of the SNES's flat road picture, seen
 from behind and well above the car (higher than the game's own camera, looking down on the road):
 

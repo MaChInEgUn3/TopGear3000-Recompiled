@@ -327,7 +327,7 @@ Opções de linha de comando:
 
 ## Corrida 3D (experimental)
 
-**Desligada por padrão.** Video > **3D race (experimental)** (ou `[video] race_3d=on`, ou
+**Desligada por padrão, e não vem no download da v0.1.0-beta (compile do código, ou espere a próxima versão).** Video > **3D race (experimental)** (ou `[video] race_3d=on`, ou
 `--race-3d on`) desenha a corrida de um jogador como uma cena 3D de verdade, no lugar da imagem
 plana da pista do SNES, vista de trás e bem acima do carro (mais alto que a câmera do próprio jogo, olhando a pista de cima):
 
