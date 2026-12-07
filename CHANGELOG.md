@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**Experimental: a 3D race (off by default)**
+- Video > **3D race (experimental)**, or `[video] race_3d=on` in `tg3000.ini`, or `--race-3d on`:
+  the one-player race drawn as a real 3D scene, seen from a little behind and above the car. The
+  road, its lanes, edges and stripes, the second road (forks, coloured lanes, the finish line) and
+  the ground are built from the road's rows the game itself computes every frame; the cars, the
+  roadside objects and the scenery stand in the scene as flat cards cut from the game's own
+  pictures; the sky and the HUD are the game's own. The game itself is untouched: the same race,
+  the same timing, the same sound (a test checks the game's memory is the same with 3D on and off).
+- Needs the GPU renderer (Vulkan or Direct3D 12). The split and VS races, the Japanese and
+  European cartridges and the classic renderer show the original picture; a tester's debug report
+  says why (`# 3d:` lines).
+- Phase 1: the cards are flat, and the camera is fixed (docs/DECISIONS.md, "3D mode
+  (experimental)", has what is exact and what is approximated).
+
 ## v0.1.0-beta (2026-12-07)
 
 The first playable release: the whole game, from the title to the ending and credits, runs

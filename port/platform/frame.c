@@ -27,6 +27,7 @@
 #include "platform.h"
 #include "port.h"
 #include "gpu_present.h"
+#include "gpu_race3d.h"
 #include "gpu_road.h"
 #include "present_filter.h"
 #include "coroutine.h"
@@ -805,6 +806,135 @@ static void gpu_road_check_picture(void) {
     fflush(stdout);
 }
 
+/* 3D mode (experimental, [video] race_3d; docs/DECISIONS.md, "3D mode (experimental)"): a lit
+   one-player race picture drawn as a 3D scene by gpu_race3d.c from race_screen_3d_facts, in a
+   player's window on the GPU renderer; every picture it does not draw is shown as today. The
+   reason a race picture stays 2D goes to the debug report once, when it changes ("# 3d:"); tests
+   (--race-3d-check N) count the pictures each way. Presentation only: the game's memory and its
+   timing are the same (the determinism test compares them). */
+static race_3d_facts g_r3f PORT_UNSAVED;
+static char g_r3_last[160] PORT_UNSAVED;   /* the last reason noted ("" drawn in 3D) */
+static bool g_r3_noted PORT_UNSAVED;
+static int g_r3_check PORT_UNSAVED;         /* --race-3d-check N */
+static unsigned long g_r3_shot_first PORT_UNSAVED;  /* --race-3d-shots FIRST EVERY DIR (with the check) */
+static unsigned long g_r3_shot_every PORT_UNSAVED;
+static const char* g_r3_shot_dir PORT_UNSAVED;
+static struct {
+    unsigned long checked, in_3d, in_2d;
+    double ms;  /* the facts and the scene queued, a picture */
+} g_r3c PORT_UNSAVED;
+
+static void race_3d_check_line(const char* what) {
+    printf("race 3d check%s: %lu race frames: %lu in 3D, %lu shown in 2D, %.2f ms a picture for the facts and "
+           "the scene\n",
+           what, g_r3c.checked, g_r3c.in_3d, g_r3c.in_2d, g_r3c.in_3d != 0u ? g_r3c.ms / (double)g_r3c.in_3d : 0.0);
+    fflush(stdout);
+}
+
+static void race_3d_check_total(void) {
+    race_3d_check_line(" total");
+}
+
+void port_set_race_3d_check(int n) {
+    g_r3_check = n;
+    atexit(race_3d_check_total);
+}
+
+void port_set_race_3d_shots(unsigned long first, unsigned long every, const char* dir) {
+    g_r3_shot_first = first;
+    g_r3_shot_every = every < 1u ? 1u : every;
+    g_r3_shot_dir = dir;
+}
+
+/* 3D asked for now: the setting on and the 3D pipelines started on this renderer. */
+static bool race_3d_asked(void) {
+    return settings_current()->race_3d && gpu_race3d_ready(g_renderer);
+}
+
+/* The scale of the 3D picture: the window's whole scale (a test's hidden window: 2). */
+static int race_3d_scale(void) {
+    SDL_FRect dst;
+    if (g_r3_check != 0 || !overlay_game_rect(&dst)) {
+        return 2;
+    }
+    const int k = (int)(dst.h / (float)SCREEN_HEIGHT + 0.5f);
+    return k < 1 ? 1 : (k > 8 ? 8 : k);
+}
+
+/* Note why this race picture is or is not drawn in 3D (why NULL: in 3D). */
+static void race_3d_note(const char* why) {
+    const char* now = why != NULL ? why : "";
+    if (g_r3_noted && strcmp(now, g_r3_last) == 0) {
+        return;
+    }
+    g_r3_noted = true;
+    SDL_strlcpy(g_r3_last, now, sizeof g_r3_last);
+    char line[200];
+    if (why == NULL) {
+        snprintf(line, sizeof line, "the race drawn in 3D");
+    } else {
+        snprintf(line, sizeof line, "the race shown in 2D: %s", why);
+    }
+    port_report_3d(g_frame_count, line);
+    if (g_r3_check != 0) {
+        printf("race 3d check: frame %lu, %s\n", g_frame_count, line);
+    }
+}
+
+/* A shot of the 3D picture (developers, with --race-3d-check): the texture read back as
+   DIR/race3d_NNNNN.bmp. */
+static void race_3d_shot(SDL_Texture* t) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/race3d_%05lu.bmp", g_r3_shot_dir, g_frame_count);
+    SDL_Texture* before = SDL_GetRenderTarget(g_renderer);
+    SDL_Surface* s = SDL_SetRenderTarget(g_renderer, t) ? SDL_RenderReadPixels(g_renderer, NULL) : NULL;
+    SDL_SetRenderTarget(g_renderer, before);
+    if (s == NULL || !SDL_SaveBMP(s, path)) {
+        printf("race 3d check: frame %lu, no shot (%s)\n", g_frame_count, SDL_GetError());
+    } else {
+        printf("race 3d check: frame %lu saved to %s\n", g_frame_count, path);
+    }
+    if (s != NULL) {
+        SDL_DestroySurface(s);
+    }
+}
+
+/* The last picture as a 3D scene, or NULL (then it is shown as today). */
+static SDL_Texture* race_3d_picture(void) {
+    const uint64_t t0 = SDL_GetPerformanceCounter();
+    const char* why = NULL;
+    bool blank = false;
+    SDL_Texture* t = NULL;
+    if (g_release != TG3000_USA) {
+        why = "the Japanese and European cartridges (not measured for 3D)";
+    } else if (!race_screen_3d_facts(&g_r3f, g_fb, &blank)) {
+        why = race_screen_3d_declined();
+    } else if ((t = gpu_race3d_draw(g_renderer, &g_r3f, race_3d_scale())) == NULL) {
+        why = gpu_race3d_failure();
+    }
+    if (blank) {
+        return NULL;  /* a forced-blank picture: black, as today; nothing to report */
+    }
+    race_3d_note(why);
+    if (g_r3_check != 0) {
+        ++g_r3c.checked;
+        if (t != NULL) {
+            ++g_r3c.in_3d;
+            g_r3c.ms += (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+            if (g_r3_shot_dir != NULL && g_frame_count >= g_r3_shot_first
+                && (g_frame_count - g_r3_shot_first) % g_r3_shot_every == 0u) {
+                race_3d_shot(t);
+            }
+        } else {
+            ++g_r3c.in_2d;
+        }
+        if (g_r3c.checked == (unsigned long)g_r3_check) {
+            race_3d_check_line("");
+        }
+    }
+    return t;
+}
+
 static void draw_game_texture(void) {
     SDL_Texture* tex = g_present_tex != NULL ? g_present_tex : g_texture;
     SDL_FRect dst;
@@ -1139,6 +1269,7 @@ static bool pick_and_draw_screen(bool before_nmi, const char** out_name) {
 
 static void present_frame(bool before_nmi) {
     const char* drawn_name = "none";
+    race_screen_3d_record(race_3d_asked());  /* 3D mode: what the next race picture's facts need */
     const bool any_screen = pick_and_draw_guarded(before_nmi, &drawn_name);
     g_screen_shown = drawn_name;
     if (any_screen) {
@@ -1153,12 +1284,26 @@ static void present_frame(bool before_nmi) {
         if (hd_sc != NULL && g_gpu_road_check >= 2 && strcmp(hd_sc->name, "race") == 0) {
             gpu_road_check_picture();
         }
+        /* 3D mode (experimental): the one-player race as a 3D scene; anything it does not draw is
+           shown as below */
+        SDL_Texture* race_3d = NULL;
+        if (strcmp(drawn_name, "race") == 0 && settings_current()->race_3d) {
+            if (race_3d_asked()) {
+                race_3d = race_3d_picture();
+            } else {
+                race_3d_note(strncmp(gpu_present_in_use(), SDL_GPU_RENDERER, strlen(SDL_GPU_RENDERER)) == 0
+                                 ? gpu_race3d_failure()
+                                 : "not the GPU renderer (3D needs it)");
+            }
+        }
         /* (the internal resolution: on the USA cartridge only for now; its drawing has no guard) */
-        const int hk = hd_sc != NULL && g_release == TG3000_USA ? hd_scale_now() : 1;
+        const int hk = race_3d == NULL && hd_sc != NULL && g_release == TG3000_USA ? hd_scale_now() : 1;
         /* GPU phase 3: the race's larger road drawn by the GPU renderer's shader (gpu_road.c);
            anything it does not draw, the CPU draws as before */
         SDL_Texture* gpu_road = NULL;
-        if (hk >= 2 && strcmp(hd_sc->name, "race") == 0) {
+        if (race_3d != NULL) {
+            g_present_tex = race_3d;
+        } else if (hk >= 2 && strcmp(hd_sc->name, "race") == 0) {
             pt = present_timing_now();  /* (--present-timing: the facts, their upload, the draw queued) */
             gpu_road = gpu_road_draw(g_renderer, g_texture, hk);
             present_timing_add(PRESENT_PART_UPLOAD, pt);

@@ -5021,3 +5021,72 @@ fallback need it). New state is the presentation's (outside the saved modules or
 `--race-3d-check N` (a hidden window on the GPU renderer, the movie's race pictures drawn in 3D, a
 pass line once N were, none fallen back; 77 where no GPU renderer starts, as the GPU road checks);
 determinism: game memory at the end of a race movie with 3D on equal to the run without it.
+
+**Built** (phase 1, 2026-12-07): `race_screen_3d_facts` and `race_screen_3d_record`
+(race_screen.c: the pass records each pixel's kind, and the background under an object, only while
+frame.c asks; the buffers allocated, their pointers `PORT_UNSAVED`), `port/video/gpu_race3d.c` and
+`shaders/race_3d.hlsl` (`race3d_vs`, `race3d_ps`; `tools/shaders.sh` now compiles an entry point
+named `*_vs` as a vertex shader, the other blobs came out byte for byte the same), frame.c's
+`race_3d_picture` in `present_frame` (before the internal resolution and the GPU road, which it
+replaces for that picture), `[video] race_3d` (settings.c; `--race-3d`), the Video dropdown's
+**3D race (experimental)** row (overlay.cpp, applied at once), the debug report's
+`# video: race_3d=` header line and its `# 3d:` lines (port_report_3d: once each time the reason
+changes, "the race drawn in 3D" or "the race shown in 2D: <why>").
+- **The camera:** the game's pinhole (152, 128, 169) with the camera 110 units back and 31 up,
+  level (no pitch): the player's car keeps its line on the screen (about 211 against the game's
+  212) at 0.62 of its size, the horizon stays on line 169, more road shows around the car. Near
+  plane 4, far 40,000; the road continued straight to 400 units behind the game's camera.
+- **Corrected while building** (the design above, written before the code, said otherwise):
+  1. Road 2's span: `$3C6C+t` is the screen's **left** edge and `$3F6C+t` the **right** one
+     (dsp4.c's "right" and "left" name the halves of its window word, left << 8 | right, and the
+     window's bytes are read low byte first: race_view_draw's `w1l`, `w1r`). Measured at shop_lvl5
+     frame 4700: 25 and 263 around road 2's centre, the 2D windows 112..250 on line 199.
+  2. Equal edges (the window's own 3 pixels at road 2's centre) draw nothing in 3D: they are no
+     width in world units.
+  3. Below the first row (its line down to 219) road 2 is taken from the 2D picture's own window
+     on each line, back to the road at that line's depth: the window command's lines there did not
+     follow the rows' edge words (frame 4700: the rows' span 25..263, but no window below line 199;
+     frame 8300: a finish line drawn as road 2, white, across the whole screen from line 205 down,
+     none on row 0's line 196). A window touching the screen's side goes on past it.
+  4. The sky's bottom is put on a whole line (the game's line is 169 + the floor of e h / 32768).
+- **The self-check:** with `--race-3d-camera game` the 3D picture (512x448, its pixel at the
+  centre of each 2x2 compared) against the 2D one of the same frame (`--shots`): shop_lvl5 frames
+  1700 to 8300 every 600 (12 pictures, the first race), **92.6% to 98.1% of the pixels the same**
+  and 95.9% to 99.5% within 24 of 255 a channel; shop_2ae0 frames 17500, 20000, 25000, 27500 (two
+  more tracks, a desert and a dark one with a blue lane of road 2): 96.2% to 98.5% the same,
+  98.4% to 99.2% within 24. What differs: the road's edges and stripes by a pixel here and there
+  (the game's picture lines are its own rounding of the scale; the 3D road is the true
+  perspective of a ribbon of one width), the lane dashes nearest the camera, the cards' edges
+  where two objects overlap. So the facts are the game's picture, and the chase camera moves only
+  the point of view.
+- **Coverage** (`--race-3d-check`, Direct3D 12, RTX 3080): shop_lvl5's first race, 6,789 race
+  pictures, all in 3D; shop_2ae0 to frame 34000 (three races, three tracks), 24,446, all in 3D;
+  infra_race to 40000 (the Infra-Red item: the colour road), 13,530 in 3D and 18 in 2D ("the VS
+  race", the title's demo); autopilot_60k to 60000, 8,128 in 3D and 119 in 2D (the split race and
+  the VS race of the title's demos). No other reason to fall back was met; those branches (a row
+  count, a scale, a road width word, road 2's height, the rows against the band list) are not
+  exercised.
+- **Cost** (the facts, the vertices and the upload and draw queued, the main thread, `--race-3d-check`
+  at k = 2): 0.7 to 2.4 ms a picture, 1.0 to 1.4 on average over a whole run, other programs
+  running.
+- **Tests:** `game_race_3d_check` (shop_lvl5 to frame 5300: the pass line at 300 race pictures, all
+  in 3D) and `game_race_3d_memory_on` / `_off` / `_same` (shop_lvl5 to 9100, 3D on and off, both
+  in the hidden window on the GPU renderer, `--wram-out 9000`: the 131,072 bytes the same; the
+  `on` run must also end with no picture shown in 2D); all skip (77) where no GPU renderer starts
+  (`tools/compare_memory.cmake` skips when a file is missing), one at a time (`RUN_SERIAL`).
+  Every other test runs with the option off (the default, and `--frames`/`--movie` runs never read
+  `tg3000.ini`) and is unchanged.
+- **Not checked:** a player's session by hand (only movies, in hidden windows); a weak or
+  integrated graphics card (only an RTX 3080); Linux's Vulkan (the Linux test machine has no GPU
+  renderer: the 3D tests skip there); a window resized or minimised while racing in 3D; the
+  scanlines and CRT filters over the 3D picture (the picture goes to them as any 256k x 224k one);
+  the GPU's own time a picture; the race's pause and the quit's fade by eye (they draw as race
+  pictures; the pause's PAUSE line is the HUD's); the 47 tracks one by one (three were seen); the
+  fallback branches named under Coverage.
+- **For phase 2:** the cars and objects placed from their own numbers instead of their screen
+  boxes (the car table at `$FAB4`/`$FAB6`, `car_sprite_head`'s row and height; the object table at
+  `$7E:8CB3`, its x and kind), each drawn whole from its parts lists, so two that overlap on the
+  screen keep their own depths; a camera the player can set (distance, height, a widescreen field
+  of view) and one that leans with the car; the road past the 27th row; the split race (each view
+  has the same rows, `$352C`/`$406C`) and then the VS race; the Japanese and European cartridges
+  once their race is measured; the road 2 lines below the first row traced to the game's numbers.

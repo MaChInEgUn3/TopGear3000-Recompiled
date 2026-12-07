@@ -102,6 +102,8 @@ bool port_report_start(int argc, char* argv[]) {
             gpu_present_renderer_names[cfg->renderer], gpu_present_in_use(),
             present_filter_names[cfg->picture_filter], cfg->crt_curvature ? "true" : "false",
             cfg->internal_scale, gpu_road_on() ? "on" : "off");
+    /* 3D mode (experimental): presentation only too; why a race picture stays 2D: "# 3d:" lines */
+    fprintf(g_rec, "# video: race_3d=%s\n", cfg->race_3d ? "on" : "off");
     /* the menu's own settings that touch the game (a replay has no menu: it shows the game's own
        units, the race itself unchanged) */
     fprintf(g_rec, "# menu settings: speed_units=%s\n", speed_units_names[cfg->speed_units]);
@@ -167,6 +169,14 @@ void port_report_note(unsigned long frame, const char* what) {
         return;
     }
     fprintf(g_rec, "# menu: %s at frame %lu\n", what, frame);
+    fflush(g_rec);
+}
+
+void port_report_3d(unsigned long frame, const char* what) {
+    if (g_rec == NULL) {
+        return;
+    }
+    fprintf(g_rec, "# 3d: %s at frame %lu\n", what, frame);
     fflush(g_rec);
 }
 

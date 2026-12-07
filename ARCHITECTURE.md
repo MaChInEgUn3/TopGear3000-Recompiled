@@ -103,9 +103,20 @@
   from `race_screen_gpu_facts`: the 256x224 picture, the plain-road mask, 224 rows of road facts
   and the two 1024x384 road pictures; checked at start-up by a drawn-and-read-back probe; anything
   it does not draw (classic renderer, split, VS, JP/EU, a probe failure) falls back to
-  `race_screen_draw_hd` for that picture). Presentation only: tests and
+  `race_screen_draw_hd` for that picture), `gpu_race3d.c` (3D mode, experimental, off by default,
+  `[video] race_3d`: on the GPU renderer, the one-player race as a 3D scene drawn with SDL's GPU
+  API on the renderer's own device, our vertex and fragment shaders `shaders/race_3d.hlsl` (blobs
+  in `shaders/race_3d_blobs.h`), a depth buffer, 4x multisampled where the device can, our own
+  command buffer submitted before the renderer's, into a 256k x 224k texture the filters show;
+  from `race_screen_3d_facts`: the road's rows `road_rows_project` and `road_rows_project2` wrote
+  (camera-space points: X = -`$34EC`, Y = -`$36EC`, Z = 152 x 32768 / `$38EC`), each row's colours,
+  road 2's span, the road picture's scale-1 lines as runs of colour numbers, the sprite groups as
+  cards, and three 256x224 layers of the picture race_screen.c drew (objects, HUD, background);
+  checked at start-up by a drawn-and-read-back probe; anything it does not draw (classic renderer,
+  split, VS, JP/EU, a check failing) shows the picture as before, the reason in the debug report's
+  `# 3d:` lines). Presentation only: tests and
   headless runs keep SDL's software renderer (main.c); docs/DECISIONS.md, "The GPU renderer and the
-  filters as shaders" and "The race's road drawn by a shader".
+  filters as shaders", "The race's road drawn by a shader" and "3D mode (experimental)".
 - `port/screens/` — one drawing function per kind of screen: `menu_screen.c` (the menus' text
   screens: title card, password display, options menu with its two per-line effects, and VS
   screen), `results_screen.c` (the results screen with 3D starfield sprites and `$0D00`
@@ -125,8 +136,10 @@
   driven by tables of measured facts per screen. `screens.h` holds the
   shared brightness scaling (the bench's measured rule, `(c * ((b << 16) / 15)) >> 16`).
 - `docs/proposals/` — accepted design proposals (`video-layer.md`, `sound.md`).
-- `tools/` — helper CMake scripts (`fetch_deps.cmake`), `shaders.sh` (DXC: the HLSL to SPIR-V and
-  DXIL C arrays; DXC itself goes in the git-ignored `tools/dxc/`, BUILDING.md "Shaders").
+- `tools/` — helper CMake scripts (`fetch_deps.cmake`; `compare_memory.cmake`, the 3D determinism
+  test's byte-for-byte check), `shaders.sh` (DXC: the HLSL to SPIR-V and DXIL C arrays, an entry
+  point named `*_vs` a vertex shader; DXC itself goes in the git-ignored `tools/dxc/`, BUILDING.md
+  "Shaders").
 - `deps/` — third-party dependencies: `deps/SDL3` (fetched, git-ignored) and `deps/imgui`
   (Dear ImGui, vendored in git; `deps/imgui/VERSION.txt`).
 - `input/` — default user ROM location (`input/TG3000.sfc`, git-ignored).
@@ -192,6 +205,13 @@ CLI modes:
   `--gpu-road off` (developers) keeps the larger road on the CPU on the GPU renderer;
   `--gpu-road-check K` (tests) draws every race picture's road at K both ways in a hidden window on
   the GPU renderer and counts the pixels that differ (no GPU renderer: exit 77, skipped).
+- `--race-3d on|off` (setting, experimental, off; `[video] race_3d`): the one-player race as a 3D
+  scene on the GPU renderer (gpu_race3d.c); `--race-3d-check N` (tests) draws the race pictures in
+  3D in a hidden window on the GPU renderer (3D on unless `--race-3d off`), counts those drawn in 3D
+  and those shown in 2D (with the reasons), a pass line at N and a total at the end (no GPU
+  renderer: exit 77); `--race-3d-shots FIRST EVERY DIR` (developers, with the check) saves the 3D
+  pictures as BMPs; `--race-3d-camera game|chase` (developers) puts the 3D camera at the game's own
+  (the scene then lies over the 2D picture: a self-check) or behind it (the default).
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).
 - `--state-test SAVE LOAD` (tests): save a state at the top of refresh SAVE, load it at the top of
   refresh LOAD, then check that refreshes SAVE..LOAD-1 run again exactly as the first time

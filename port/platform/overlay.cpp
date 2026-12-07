@@ -1334,6 +1334,13 @@ void menu_video() {
         }
         drop_sub_end();
     }
+    if (drop_item("3D race (experimental)", "GPU renderer", MARK_CHECK, g.edit.race_3d, true,
+                  "EXPERIMENTAL: the one-player race drawn as a 3D scene from the game's own road, cars and "
+                  "scenery, seen from a little behind the car. What it cannot draw (the split and VS races, the "
+                  "Japanese and European cartridges, the classic renderer) shows the original picture.")) {
+        g.edit.race_3d = !g.edit.race_3d;
+        changed("race_3d=%s", g.edit.race_3d ? "on" : "off");
+    }
     char renderer_tip[160];
     snprintf(renderer_tip, sizeof renderer_tip,
              "GPU: the filters drawn by the graphics card; Classic: as before. Applies at the next start. "
@@ -3691,6 +3698,7 @@ extern "C" void overlay_sync(void) {
         now->picture_filter = g.edit.picture_filter;
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
+        now->race_3d = g.edit.race_3d;
         now->speed_units = g.edit.speed_units;
         now->music_volume = g.edit.music_volume;
         now->effects_volume = g.edit.effects_volume;

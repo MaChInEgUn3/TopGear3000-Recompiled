@@ -9,6 +9,7 @@
 #include "bonus_mod.h"
 #include "crash.h"
 #include "gpu_present.h"
+#include "gpu_race3d.h"
 #include "gpu_road.h"
 #include "overlay.h"
 #include "password_typer.h"
@@ -151,6 +152,7 @@ static void print_usage(const char* prog) {
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
+            "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera game|chase] "
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
             "[--state-file-test save|load|build|damage FRAME FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
@@ -198,6 +200,8 @@ int main(int argc, char* argv[]) {
     int menu_capture_w = 0, menu_capture_h = 0;
     int internal_scale_opt = 0;  /* --internal-scale K; 0: the settings file's */
     int gpu_road_check = 0;      /* tests: --gpu-road-check K (a hidden window on the GPU renderer) */
+    int race_3d_check = 0;       /* tests: --race-3d-check N (a hidden window on the GPU renderer) */
+    int race_3d_opt = -1;        /* --race-3d on|off; -1: the settings file's */
     bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
@@ -355,6 +359,35 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
             gpu_road_set_enabled(strcmp(v, "on") == 0);
+        } else if (strcmp(argv[i], "--race-3d") == 0 && i + 1 < argc) {
+            /* EXPERIMENTAL: the one-player race as a 3D scene ([video] race_3d; gpu_race3d.h) */
+            const char* v = argv[++i];
+            if (strcmp(v, "on") != 0 && strcmp(v, "off") != 0) {
+                print_usage(argv[0]);
+                return 1;
+            }
+            race_3d_opt = strcmp(v, "on") == 0 ? 1 : 0;
+        } else if (strcmp(argv[i], "--race-3d-check") == 0 && i + 1 < argc) {
+            /* tests: the race pictures drawn in 3D in a hidden window on the GPU renderer, counted */
+            race_3d_check = atoi(argv[++i]);
+            if (race_3d_check < 1) {
+                print_usage(argv[0]);
+                return 1;
+            }
+            port_set_race_3d_check(race_3d_check);
+        } else if (strcmp(argv[i], "--race-3d-shots") == 0 && i + 3 < argc) {
+            /* developers, with --race-3d-check: every EVERY-th 3D picture from FIRST saved as a BMP */
+            const unsigned long first3 = strtoul(argv[++i], NULL, 10);
+            const unsigned long every3 = strtoul(argv[++i], NULL, 10);
+            port_set_race_3d_shots(first3, every3, argv[++i]);
+        } else if (strcmp(argv[i], "--race-3d-camera") == 0 && i + 1 < argc) {
+            /* developers: the game's own camera (the 3D picture lies over the 2D one) or the chase one */
+            const char* v = argv[++i];
+            if (strcmp(v, "game") != 0 && strcmp(v, "chase") != 0) {
+                print_usage(argv[0]);
+                return 1;
+            }
+            gpu_race3d_set_camera(strcmp(v, "game") == 0 ? RACE3D_CAMERA_GAME : RACE3D_CAMERA_CHASE);
         } else if (strcmp(argv[i], "--bonus-b-mod") == 0) {
             bonus_b_mod_opt = true;  /* tests: bonus B, a mod (bonus_mod.h); never on in tests otherwise */
         } else if (strcmp(argv[i], "--password-trace") == 0) {
@@ -603,11 +636,18 @@ int main(int argc, char* argv[]) {
     if (shop_unlock_opt) {
         cfg->cheat_shop_unlock = true;
     }
+    if (race_3d_opt >= 0) {
+        cfg->race_3d = race_3d_opt != 0;
+    }
 
-    if (gpu_road_check != 0) {
+    if (gpu_road_check != 0 || race_3d_check != 0) {
         cfg->renderer = RENDERER_GPU;  /* the check needs the GPU renderer, in a hidden window */
     }
-    if (menu_capture_dir != NULL || gpu_road_check != 0) {
+    if (race_3d_check != 0 && race_3d_opt < 0) {
+        cfg->race_3d = true;  /* the check draws in 3D unless --race-3d off asks otherwise */
+    }
+    const bool hidden_check = gpu_road_check != 0 || race_3d_check != 0;
+    if (menu_capture_dir != NULL || hidden_check) {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");  /* a developer's capture never plays sound */
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
@@ -617,17 +657,21 @@ int main(int argc, char* argv[]) {
             printf("gpu road check: no video here; skipped\n");
             return 77;
         }
+        if (race_3d_check != 0) {
+            printf("race 3d check: no video here; skipped\n");
+            return 77;
+        }
         return 1;
     }
 
     SDL_Window* window = SDL_CreateWindow(
         "Top Gear 3000", 256 * cfg->window_scale, 224 * cfg->window_scale,
         SDL_WINDOW_RESIZABLE | (cfg->fullscreen ? SDL_WINDOW_FULLSCREEN : 0)
-            | (menu_capture_dir != NULL || gpu_road_check != 0 ? SDL_WINDOW_HIDDEN : 0));  /* a developer's capture: never shown */
+            | (menu_capture_dir != NULL || hidden_check ? SDL_WINDOW_HIDDEN : 0));  /* a developer's capture: never shown */
     if (window == NULL) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
-        if (gpu_road_check != 0) {
-            printf("gpu road check: no window here; skipped\n");
+        if (hidden_check) {
+            printf("%s check: no window here; skipped\n", gpu_road_check != 0 ? "gpu road" : "race 3d");
             SDL_Quit();
             rom_free(rom_data);
             return 77;
@@ -680,6 +724,20 @@ int main(int argc, char* argv[]) {
             return gpu ? 1 : 77;
         }
         printf("gpu road check: renderer %s\n", gpu_present_in_use());
+    }
+    if (race_3d_check != 0) {
+        /* no GPU renderer here: skipped; a GPU renderer whose 3D pipelines did not start: a failure */
+        if (no_gpu || !gpu_race3d_ready(renderer)) {
+            const bool gpu = !no_gpu && strncmp(gpu_present_in_use(), SDL_GPU_RENDERER, strlen(SDL_GPU_RENDERER)) == 0;
+            printf("race 3d check: renderer %s, %s\n", gpu_present_in_use(),
+                   gpu ? "the 3D renderer did not start" : "no GPU renderer here; skipped");
+            SDL_DestroyRenderer(renderer);
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            rom_free(rom_data);
+            return gpu ? 1 : 77;
+        }
+        printf("race 3d check: renderer %s\n", gpu_present_in_use());
     }
 
     /* The in-game menu (F10, overlay.cpp): for a player only. Never in tests or replays

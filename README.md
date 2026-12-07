@@ -50,6 +50,7 @@ The port running natively (each of these screens is checked pixel for pixel agai
 * [Planned](#planned)
 * [FAQ](#faq)
 * [Settings](#settings)
+* [3D race (experimental)](#3d-race-experimental)
 * [In-game menu](#in-game-menu)
 * [Building](#building)
 * [Project Layout](#project-layout)
@@ -73,7 +74,8 @@ Drawn natively, and checked pixel for pixel against the original:
 
 Wherever the port meets something not yet checked against the original, it stops with a message instead of guessing.
 
-No widescreen exists yet; quick save states do (F5 / F9, ten slots, kept after the game quits,
+An **experimental 3D race** is in (off by default; see [3D race](#3d-race-experimental)). No
+widescreen exists yet; quick save states do (F5 / F9, ten slots, kept after the game quits,
 see [Quick save states](#quick-save-states-f5--f9)), and one optional mod (off by default:
 [Bonus B](#secret-bonuses)). Settings and key mapping: see [Settings](#settings).
 
@@ -108,9 +110,8 @@ The items below are **goals, not promises** — none of them are implemented yet
   the secret-bonus helper, the picture filters, quick save states kept after the game quits, the password
   vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
-* An experimental 3D mode, after the first release: the race drawn as a real 3D road from the
-  track and car positions the game already computes (the game itself unchanged, the cars as the
-  game's own pictures standing in the scene; a renderer for TG3000 only, no emulation)
+* The 3D race's next phase (the first is in, experimental): the cars placed from their own
+  positions instead of their pictures, a camera you can move, the split race
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
 
@@ -124,6 +125,12 @@ This repository consumes [tg3000-decomp](https://github.com/MaChInEgUn3/tg3000-d
 
 #### Is it an emulator?
 No. There is no 65816 CPU, PPU, SPC700/S-DSP, or DSP-4 emulation in the port. See [Not Even 1% Emulator](#not-even-1-emulator).
+
+#### Is the 3D race an emulator?
+No. It builds its scene only from Top Gear 3000's own race numbers (the road's rows the game
+computes, read by the port's race code, which runs only in a TG3000 race) and the pictures the
+port already drew; its shaders take points and colours, no tiles, maps, palettes or video memory.
+See docs/DECISIONS.md, "3D mode (experimental)".
 
 #### Why is MSVC not supported?
 The decompilation C code uses GCC/Clang builtins (such as `__builtin_trap()`). Use GCC or Clang (on Windows, MinGW-w64 UCRT via MSYS2 or WinLibs).
@@ -151,6 +158,9 @@ crt_curvature=false
 renderer=auto
 internal_scale=1
 speed_units=game
+
+[video]
+race_3d=off
 
 [sound]
 music=100
@@ -240,6 +250,8 @@ controller4=auto
   the road's edges and its stripes, turned and scaled pictures come out smooth (1, the original, is
   the default). `speed_units` is the race's speed for both players: `game` (each player's own SPEED
   choice, the original), `kph` or `mph` (also `--speed-units`).
+* `[video]`: `race_3d` (`on` or `off`, the default; the same as `--race-3d`) is the
+  **experimental** [3D race](#3d-race-experimental).
 * `[sound]`: `music` and `effects` are the volumes, 0 to 100 (the effects include the race's
   engine); `mute_unfocused` (`true` or `false`) silences the game while its window is not in front.
 * `[keys]` takes [SDL's key names](https://wiki.libsdl.org/SDL3/SDL_Scancode) (`Space`,
@@ -297,14 +309,44 @@ Command-line options:
   VS race is unchanged. Details: docs/DECISIONS.md, "Experimental: 60
   pictures a second in the race".
 
+* `--race-3d on|off` (**experimental**, off by default; `race_3d` in `tg3000.ini`): the
+  [3D race](#3d-race-experimental).
+
 * `--debug-report`: for testers. Each session creates `reports/<date_time>/` next to the program:
   - `inputs.txt`: every controller change, by frame, players 2 to 4 as `2:`, `3:` and `4:` lines
     (replay it with `--movie inputs.txt` and the options its header lists: the session's settings
     are written there; players 3 and 4 are replayed when they were plugged in at the start);
   - on a stop: `stop.txt` (the message and the frame) and `wram_stop.bin` (the game's memory);
-  - F12 marks a moment (a line in `inputs.txt` and the game's memory at that frame).
+  - F12 marks a moment (a line in `inputs.txt` and the game's memory at that frame);
+  - with the 3D race on, a `# 3d:` line in `inputs.txt` each time a race picture is shown in 2D
+    instead, with the reason, and when 3D draws again.
 
   Nothing is sent anywhere; the folder stays on your computer.
+
+## 3D race (experimental)
+
+**Off by default.** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
+on`) draws the one-player race as a real 3D scene instead of the SNES's flat road picture, seen
+from a little behind and above the car:
+
+* **The road** is built every frame from the road's rows the game itself computes for its own
+  picture (where the road is, how high and how far, 27 rows ahead): its lanes, edges and stripes
+  in the game's colours, the second road (forks, coloured lanes, the finish line), and the ground
+  out to the sides.
+* **The cars, the roadside objects and the scenery** stand in the scene as flat cards cut from the
+  game's own pictures (the ones the port already draws from your cartridge), each where the road
+  under it is.
+* **The sky and the HUD** are the game's own, as in the normal picture.
+
+The game itself does not change: the same race, timing, sound and controls; only the picture is
+different (a test checks the game's memory is byte for byte the same with 3D on and off). It needs
+the **GPU renderer** (Vulkan or Direct3D 12). Everything it cannot draw yet shows the original
+picture: the split and VS races, the Japanese and European cartridges, the classic renderer. With
+`--debug-report` the report says when and why (`# 3d:` lines).
+
+It is a first phase: the cards are flat, the camera is fixed, and a car or object drawn over
+another in the game's picture can stand at the nearer one's place. How it works, what is exact and
+what is approximated, and why it is not an emulator: docs/DECISIONS.md, "3D mode (experimental)".
 
 ## In-game menu
 
@@ -332,7 +374,7 @@ track records and About open a box of their own.
   state (F5 / F9) in the current slot, the current slot (F6 / F7), save to or load from any of the
   ten slots (each shows the screen and the game time it holds); quit.
 * **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter, the CRT's
-  curvature, the internal resolution, and the renderer (Auto, GPU, Classic: next start; the
+  curvature, the internal resolution, the experimental 3D race, and the renderer (Auto, GPU, Classic: next start; the
   sub-menu says which one draws now). Applied at once and saved to `tg3000.ini`.
 * **Sound:** the music's and the effects' volume (0 to 100%, in tens), and mute while the window
   is not in front.

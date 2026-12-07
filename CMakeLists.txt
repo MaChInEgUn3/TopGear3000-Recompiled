@@ -176,6 +176,7 @@ add_executable(tg3000
   port/video/present_filter.c
   port/video/gpu_present.c
   port/video/gpu_road.c
+  port/video/gpu_race3d.c
   port/platform/frame.c
   port/platform/savestate.c
   port/platform/report.c
@@ -815,6 +816,54 @@ foreach(_grc IN ITEMS "8;shop_lvl5;;5300" "4;pause_hold;150;9191")
     RUN_SERIAL TRUE
   )
 endforeach()
+# 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)"): the first race of
+# shop_lvl5.txt drawn as a 3D scene in a hidden window on the GPU renderer: the pass line once 300
+# race pictures were, none of them shown in 2D (a GPU renderer whose 3D pipelines do not start fails
+# it; no GPU renderer: 77, skipped, as the GPU road checks). Then the game's memory at the same frame
+# with 3D on and off (both in that window) must be byte for byte the same: the 3D picture changes
+# nothing of the game.
+set(_r3m "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME game_race_3d_check
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 5300 --race-3d-check 300
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_check PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D"
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
+add_test(NAME game_race_3d_memory_clean
+  COMMAND ${CMAKE_COMMAND} -E rm -f "${_r3m}/race3d_wram_on.bin" "${_r3m}/race3d_wram_off.bin"
+)
+set_tests_properties(game_race_3d_memory_clean PROPERTIES FIXTURES_SETUP race3d_clean)
+foreach(_r3 on off)
+  add_test(NAME game_race_3d_memory_${_r3}
+    COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --race-3d-check 300 --race-3d ${_r3}
+            --wram-out 9000 "${_r3m}/race3d_wram_${_r3}.bin"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_race_3d_memory_${_r3} PROPERTIES
+    FIXTURES_REQUIRED race3d_clean
+    FIXTURES_SETUP race3d_memory
+    FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+    SKIP_RETURN_CODE 77
+    RUN_SERIAL TRUE
+  )
+endforeach()
+set_tests_properties(game_race_3d_memory_on PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D")
+add_test(NAME game_race_3d_memory_same
+  COMMAND ${CMAKE_COMMAND} -DA=${_r3m}/race3d_wram_on.bin -DB=${_r3m}/race3d_wram_off.bin
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
+)
+set_tests_properties(game_race_3d_memory_same PROPERTIES
+  FIXTURES_REQUIRED race3d_memory
+  PASS_REGULAR_EXPRESSION "memory: the same"
+  SKIP_REGULAR_EXPRESSION "memory: skipped"
+)
 # The same for the Mode 7 screens (local movies; every picture of the screen in the run is checked,
 # the pass line comes once enough were, past the turned or scaled views): the title with its
 # launches (title_22fe.txt: about 2650 title pictures, 812 of them turned, from port frame 20970;

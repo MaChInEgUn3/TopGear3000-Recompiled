@@ -5,6 +5,7 @@
 # them as C arrays next to their HLSL:
 #   port/video/shaders/present_filters.hlsl -> present_filters_blobs.h (the picture filters)
 #   port/video/shaders/race_road.hlsl       -> race_road_blobs.h (the race's road, GPU phase 3)
+#   port/video/shaders/race_3d.hlsl         -> race_3d_blobs.h (3D mode, experimental)
 # Those headers are in git: the build never needs DXC. Run this after changing the HLSL, and
 # commit the HLSL and its header.
 #
@@ -49,14 +50,17 @@ compile() {
         printf '#ifndef %s\n#define %s\n\n' "$guard" "$guard"
     } > "$tmp/blobs.h"
     for entry in "$@"; do
+        # an entry point whose name ends in _vs is a vertex shader, the others pixel shaders
+        local profile=ps_6_0
+        case "$entry" in *_vs) profile=vs_6_0 ;; esac
         # SPIR-V: the entry point named "main" (what gpu_present.c and gpu_road.c ask for), every
         # input kept at its location even where a shader does not read it.
-        "$DXC" -nologo -T ps_6_0 -E "$entry" -O3 -spirv -fspv-target-env=vulkan1.0 \
+        "$DXC" -nologo -T "$profile" -E "$entry" -O3 -spirv -fspv-target-env=vulkan1.0 \
             -fspv-entrypoint-name=main -fspv-preserve-interface -Fo "$tmp/$entry.spv" "$src"
         # DXIL: signed by DXC's dxil.dll (next to dxc.exe in the release), as Direct3D 12 needs,
         # and stamped for the oldest validator (1.0) rather than this DXC's own, newer one, so an
         # older Windows' Direct3D 12 takes it too (Shader Model 6.0 needs nothing newer).
-        "$DXC" -nologo -T ps_6_0 -E "$entry" -O3 -validator-version 1.0 -Fo "$tmp/$entry.dxil" "$src"
+        "$DXC" -nologo -T "$profile" -E "$entry" -O3 -validator-version 1.0 -Fo "$tmp/$entry.dxil" "$src"
         emit "${entry}_spirv" "$tmp/$entry.spv" >> "$tmp/blobs.h"
         emit "${entry}_dxil" "$tmp/$entry.dxil" >> "$tmp/blobs.h"
         echo "$entry: SPIR-V $(wc -c < "$tmp/$entry.spv") bytes, DXIL $(wc -c < "$tmp/$entry.dxil") bytes"
@@ -68,3 +72,4 @@ compile() {
 
 compile present_filters TG3000_PRESENT_FILTERS_BLOBS_H present_sharp present_smooth present_scanlines present_crt
 compile race_road TG3000_RACE_ROAD_BLOBS_H road_main
+compile race_3d TG3000_RACE_3D_BLOBS_H race3d_vs race3d_ps
