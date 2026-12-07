@@ -5083,7 +5083,35 @@ changes, "the race drawn in 3D" or "the race shown in 2D: <why>").
   (`tools/compare_memory.cmake` skips when a file is missing), one at a time (`RUN_SERIAL`).
   Every other test runs with the option off (the default, and `--frames`/`--movie` runs never read
   `tg3000.ini`) and is unchanged.
-- **Not checked:** a player's session by hand (only movies, in hidden windows); a weak or
+- **The rule, as built (added to the veto list):** besides the rows, two of the facts are read
+  from what race_screen.c's 2D drawing reads, in race_screen.c (TG3000's race code), not in the 3D
+  code: (1) the cards come from the race's sprite table as the NMI sent it (each entry's place,
+  size bits and tile, the first two of tile `$0FD` taken as the minimap's dots), grouped by their
+  boxes; (2) road 2 below the first row comes from the 2D picture's window bytes on each line
+  (HDMA 4's table, as race_view_draw reads it). Both are this game's tables in the layouts the 2D
+  drawing already reads and stops on; gpu_race3d.c and the shaders still take only points, colours
+  and the three finished layers.
+- **Limits in the code, against the design text:** the row count accepted is 8 to 32 (27 and 28
+  seen), the scale 256 to 32768 (1,333 to 32,341 in the ROM's table).
+- **Also checked:** a run that reads `tg3000.ini` (a hidden `--menu-capture` from the boot) wrote
+  `[video] race_3d=off`; set to `on`, the next run's Video dropdown showed the row ticked. A
+  `--debug-report` run (autopilot_60k to 20600, `--race-3d on`) wrote `# video: race_3d=on` in the
+  header and `# 3d: the race drawn in 3D at frame 8040`, `# 3d: the race shown in 2D: the split
+  race (mode 1) at frame 20366`; replayed with `--movie inputs.txt`, picture 9000's hash equals the
+  original movie's (the lines are skipped). The pixel kinds, the minimap boxes and the bands the
+  facts use are presentation state, allocated or `PORT_UNSAVED`, outside the saved sections.
+- **The suites:** Linux (the test machine, the tree of the phase 1 commit): 251 tests, 245 passed,
+  the 6 GPU ones skipped (no GPU renderer there: the two GPU road checks and the four 3D tests).
+  Windows: the full suite was stopped by the session's memory guard at 184 of 251, 184 passed and
+  none failed (every `game_picture_race_*` test among them); the 67 not run (the 47 track races,
+  six star races, the JP/EU release tests, the GPU road checks and the 3D tests) were not run again
+  in that suite (they passed on Linux; the 3D tests and `game_race_3d_check` were run on Windows on
+  their own, before and after the last change, and passed).
+  With `--race-3d on` the menu's row shows the file's value (unticked) and any menu change writes
+  it back, as for the other options the command line overrides.
+- **Not checked:** a player's session by hand (only movies, in hidden windows); the classic
+  renderer's and the JP/EU cartridges' fallback lines in a player's window (their branches are
+  plain checks, not run); a weak or
   integrated graphics card (only an RTX 3080); Linux's Vulkan (the Linux test machine has no GPU
   renderer: the 3D tests skip there); a window resized or minimised while racing in 3D; the
   scanlines and CRT filters over the 3D picture (the picture goes to them as any 256k x 224k one);

@@ -1348,17 +1348,22 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
 
 static const char* g_3d_why PORT_UNSAVED = "";
 static uint32_t* g_3d_layers PORT_UNSAVED;  /* 256 x RACE_3D_LAYER_ROWS */
+static uint8_t* g_3d_hud_px PORT_UNSAVED;   /* 256x224: the minimap dots' boxes */
+static race_bands g_3d_bands PORT_UNSAVED;
 
 void race_screen_3d_record(bool on) {
     if (on && g_3d_layers == NULL) {
         g_3d_kind = (uint8_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
+        g_3d_hud_px = (uint8_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
         g_3d_back = (uint32_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
         g_3d_layers = (uint32_t*)malloc((size_t)SCREEN_WIDTH * RACE_3D_LAYER_ROWS * sizeof(uint32_t));
-        if (g_3d_kind == NULL || g_3d_back == NULL || g_3d_layers == NULL) {
+        if (g_3d_kind == NULL || g_3d_hud_px == NULL || g_3d_back == NULL || g_3d_layers == NULL) {
             free(g_3d_kind);
+            free(g_3d_hud_px);
             free(g_3d_back);
             free(g_3d_layers);
             g_3d_kind = NULL;
+            g_3d_hud_px = NULL;
             g_3d_back = NULL;
             g_3d_layers = NULL;
         }
@@ -1574,9 +1579,9 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
         g_3d_why = "the camera's line moved up ($0242 negative, never run)";
         return false;
     }
-    static race_bands bd;
-    race_bands_read(&bd, &g_hd_views[0]);
-    if (bd.n < 1) {
+    race_bands* const bd = &g_3d_bands;  /* the same game memory the picture read: its bands */
+    race_bands_read(bd, &g_hd_views[0]);
+    if (bd->n < 1) {
         g_3d_why = "no road band";
         return false;
     }
@@ -1627,16 +1632,16 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
         }
         if (r->shown) {
             int b = 0;
-            while (b < bd.n && bd.line[b] != r->line) {
+            while (b < bd->n && bd->line[b] != r->line) {
                 ++b;
             }
-            if (b == bd.n) {
+            if (b == bd->n) {
                 g_3d_why = "the road rows and the band list disagree";
                 return false;
             }
             for (int c = 0; c < 4; ++c) {
-                r->colour[0][c] = race_hd_bright(convert_color(bd.c21[b][c]), g_hd_bright);
-                r->colour[1][c] = race_hd_bright(convert_color(bd.c31[b][c]), g_hd_bright);
+                r->colour[0][c] = race_hd_bright(convert_color(bd->c21[b][c]), g_hd_bright);
+                r->colour[1][c] = race_hd_bright(convert_color(bd->c31[b][c]), g_hd_bright);
             }
             ++shown;
         } else if (!colour_road) {
@@ -1644,7 +1649,7 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             race_3d_source_colours((uint16_t)(0x3FEEu + t), false, r->colour[1]);
         }
     }
-    if (shown != bd.n) {
+    if (shown != bd->n) {
         g_3d_why = "the road rows and the band list disagree";
         return false;
     }
@@ -1664,7 +1669,7 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             memcpy(f->row[j].colour, f->row[best].colour, sizeof f->row[j].colour);
         }
     }
-    f->first_line = bd.line[0];
+    f->first_line = bd->line[0];
     {   /* road 2 below the first row: the 2D picture's window on each line, taken back to the road
            at the line's depth. (The window command's lines below the first row were not traced to
            the rows' edge words: a finish line drawn as road 2 across the whole width, and a lane
@@ -1701,8 +1706,8 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
         }
     }
     /* the cards, and the minimap's dots for the HUD */
-    static uint8_t hud_px[SCREEN_WIDTH * SCREEN_HEIGHT];
-    memset(hud_px, 0, sizeof hud_px);
+    uint8_t* hud_px = g_3d_hud_px;
+    memset(hud_px, 0, (size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
     race_3d_cards(f, g_hd_views[0].oam, hud_px);
     /* the layers */
     uint32_t* obj = g_3d_layers;
