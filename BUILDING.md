@@ -163,8 +163,9 @@ the GPU renderer's backend; `--present-timing FIRST COUNT` prints the main threa
 each part of putting a picture on the window. For the experimental 3D race: `--race-3d on`,
 `--race-3d-check N` (a hidden window: the race pictures drawn in 3D counted, with the reasons for
 any shown in 2D), `--race-3d-shots FIRST EVERY DIR` (with the check: the 3D pictures saved as
-BMPs; keep them out of git) and `--race-3d-camera game` (the 3D camera at the game's own: the scene
-should then lie over the 2D picture, compare with `--shots`).
+BMPs; keep them out of git), `--race-3d-camera game` (the 3D camera at the game's own: the scene
+should then lie over the 2D picture, compare with `--shots`; `chase`, `low` and `high` are the
+player's choices) and `--race-3d-cards F` (frame F's cards counted).
 
 ## Reference Memories for the Picture Tests
 

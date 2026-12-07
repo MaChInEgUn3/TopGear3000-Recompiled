@@ -38,15 +38,26 @@ typedef struct {
 #define R3_LAYER_H RACE_3D_LAYER_ROWS
 #define R3_NEAR 4.0f
 #define R3_FAR 40000.0f
-/* The chase camera (the default): the game's camera (51 units above the road, about 30 behind the
-   car) moved 200 back and 100 up and turned 10.5 degrees down, so the road is seen from above, its
-   curves and hills in perspective, the car near the bottom of the screen at about 0.45 of its size
-   in the game's picture, the horizon about 28 lines higher. (A first try, 110 back and 31 up and
-   level, kept the car where the game has it: its pictures looked like the game's own.) */
-#define R3_CHASE_BACK 200.0f
-#define R3_CHASE_UP 100.0f
-#define R3_CHASE_PITCH 10.5f  /* degrees down */
-#define R3_BEHIND (-1500.0f)  /* the road continued behind the camera to this depth */
+/* The cameras: the game's camera (51 units above the road, about 30 behind the car) moved back and
+   up and turned down. Chase (the default): 200 back, 100 up, 10.5 degrees down, so the road is seen
+   from above, its curves and hills in perspective, the car near the bottom of the screen at about
+   0.45 of its size in the game's picture, the horizon about 28 lines higher. (A first try, 110
+   back and 31 up and level, kept the car where the game has it: its pictures looked like the
+   game's own.) Low chase: closer and lower, the car bigger. High: far above, the road's bends seen
+   from the air. The game's own: no move (the self-check). The road is continued behind the
+   camera far enough for each. */
+typedef struct {
+    float back, up, pitch;  /* world units; degrees down */
+} r3_camera;
+static const r3_camera k_cameras[RACE3D_CAMERAS] = {
+    [RACE3D_CAMERA_CHASE] = {200.0f, 100.0f, 10.5f},
+    [RACE3D_CAMERA_GAME] = {0.0f, 0.0f, 0.0f},
+    [RACE3D_CAMERA_LOW] = {110.0f, 40.0f, 5.0f},
+    [RACE3D_CAMERA_HIGH] = {420.0f, 330.0f, 24.0f},
+};
+const char* const gpu_race3d_camera_names[RACE3D_CAMERAS] = {"chase", "game", "low", "high"};
+
+static const r3_camera* camera_now(void);
 
 static struct {
     SDL_Renderer* renderer;  /* the GPU renderer these belong to; NULL: 3D off */
@@ -75,7 +86,17 @@ static int g_nv;
 static bool g_full;
 
 void gpu_race3d_set_camera(int camera) {
-    g.camera = camera;
+    g.camera = camera >= 0 && camera < RACE3D_CAMERAS ? camera : RACE3D_CAMERA_CHASE;
+}
+
+static const r3_camera* camera_now(void) {
+    return &k_cameras[g.camera >= 0 && g.camera < RACE3D_CAMERAS ? g.camera : RACE3D_CAMERA_CHASE];
+}
+
+/* The depth the road is continued to behind the camera: past what the camera sees below it. */
+static float behind_depth(void) {
+    const r3_camera* c = camera_now();
+    return -1300.0f - c->back - 2.0f * c->up;
 }
 
 const char* gpu_race3d_failure(void) {
@@ -150,6 +171,17 @@ static void colour_of(uint32_t argb, float out[4]) {
     out[3] = 1.0f;
 }
 
+/* The fade toward the horizon (not the game's: the road's rows end at the 27th, and past them the
+   game has no road to show; from a camera above the game's the end would show as an edge). From
+   z0 on, the road's and the ground's colours go toward the colour of the 2D picture's horizon line
+   just above the road, at most `most` of the way at the farthest row z1. Off for the game's own
+   camera (the self-check). */
+static struct {
+    bool on;
+    float z0, z1, most;
+    float colour[3];
+} g_fog;
+
 static void put(const float p[3], float u, float v, const float c[4]) {
     if (g_nv >= R3_MAX_VERTICES) {
         g_full = true;
@@ -160,6 +192,13 @@ static void put(const float p[3], float u, float v, const float c[4]) {
     o->uv[0] = u;
     o->uv[1] = v;
     memcpy(o->colour, c, sizeof o->colour);
+    if (g_fog.on && u < 0.0f && p[2] > g_fog.z0) {
+        float t = (p[2] - g_fog.z0) / (g_fog.z1 - g_fog.z0);
+        t = (t > 1.0f ? 1.0f : t) * g_fog.most;
+        for (int i = 0; i < 3; ++i) {
+            o->colour[i] = c[i] + (g_fog.colour[i] - c[i]) * t;
+        }
+    }
 }
 
 /* A quad a b c d (in order round it) as two triangles; uv per corner (u < 0: the colour alone). */
@@ -185,9 +224,10 @@ typedef struct {
 } r3_end;
 
 /* How far the ground must reach sideways at depth z (camera space) to fill the screen from the
-   chase camera, with room to spare. */
+   camera, with room to spare. */
 static float ground_reach(float z) {
-    const float d = (z < 0.0f ? 0.0f : z) + R3_CHASE_BACK + R3_CHASE_UP + 64.0f;
+    const r3_camera* c = camera_now();
+    const float d = (z < 0.0f ? 0.0f : z) + c->back + c->up + 64.0f;
     return d * (RACE_3D_CX / RACE_3D_FOCAL) * 1.6f + 512.0f;
 }
 
@@ -288,12 +328,12 @@ static r3_matrix projection(void) {
     return p;
 }
 
-/* The view: the game camera moved back, up and turned down (the chase camera), or not at all. */
+/* The view: the game camera moved back, up and turned down (the chosen camera), or not at all. */
 static r3_matrix view(void) {
-    const bool game = g.camera == RACE3D_CAMERA_GAME;
-    const float back = game ? 0.0f : R3_CHASE_BACK;
-    const float up = game ? 0.0f : R3_CHASE_UP;
-    const float a = game ? 0.0f : R3_CHASE_PITCH * 3.14159265f / 180.0f;
+    const r3_camera* cam = camera_now();
+    const float back = cam->back;
+    const float up = cam->up;
+    const float a = cam->pitch * 3.14159265f / 180.0f;
     const float c = cosf(a), s = sinf(a);
     /* moved by (0, -up, +back), then turned about X: y' = y c + z s, z' = z c - y s */
     r3_matrix v = {{{1.0f, 0.0f, 0.0f, 0.0f},
@@ -361,12 +401,34 @@ static bool build(const race_3d_facts* f, const r3_matrix* camera, int* sky, int
     }
     *sky = g_nv;
 
+    /* the fade toward the horizon: the horizon line's average colour, from half the farthest row's
+       depth (not for the game's own camera) */
+    g_fog.on = g.camera != RACE3D_CAMERA_GAME && f->first_line > 4 && f->first_line <= SCREEN_HEIGHT;
+    if (g_fog.on) {
+        const uint32_t* line = &f->layers[(size_t)(2 * SCREEN_HEIGHT + f->first_line - 1) * SCREEN_WIDTH];
+        float sum[3] = {0.0f, 0.0f, 0.0f};
+        for (int x = 0; x < SCREEN_WIDTH; ++x) {
+            float c[4];
+            colour_of(line[x], c);
+            for (int i = 0; i < 3; ++i) {
+                sum[i] += c[i];
+            }
+        }
+        for (int i = 0; i < 3; ++i) {
+            g_fog.colour[i] = sum[i] / (float)SCREEN_WIDTH;
+        }
+        g_fog.z1 = f->row[f->rows - 1].z;
+        g_fog.z0 = 0.45f * g_fog.z1;
+        g_fog.most = 0.7f;
+        g_fog.on = g_fog.z1 > g_fog.z0 + 1.0f;
+    }
+
     /* the road: behind the camera, to the camera's row (d 0), then row to row */
     static r3_end ends[RACE_3D_ROWS + 2 + SCREEN_HEIGHT];
     static const race_3d_row* colours_of[RACE_3D_ROWS + 2 + SCREEN_HEIGHT];
     int ne = 0;
     const float l2_cam = f->near_n > 0 ? f->near_l2[0] : 1.0f, r2_cam = f->near_n > 0 ? f->near_r2[0] : 0.0f;
-    ends[ne] = end_before(f, R3_BEHIND);
+    ends[ne] = end_before(f, behind_depth());
     ends[ne].l2 = l2_cam;
     ends[ne].r2 = r2_cam;
     colours_of[ne++] = &f->row[0];
@@ -403,12 +465,13 @@ static bool build(const race_3d_facts* f, const r3_matrix* camera, int* sky, int
         const float X0 = ((float)c->x0 - RACE_3D_CX) * s, X1 = ((float)c->x1 - RACE_3D_CX) * s;
         const float Yt = (RACE_3D_HORIZON - (float)c->y0) * s, Yb = (RACE_3D_HORIZON - (float)c->y1) * s;
         const float a[3] = {X0, Yt, zc}, b[3] = {X1, Yt, zc}, cc[3] = {X1, Yb, zc}, d[3] = {X0, Yb, zc};
-        const float u0 = (float)c->x0 / R3_LAYER_W, u1 = (float)c->x1 / R3_LAYER_W;
-        const float v0 = (float)c->y0 / R3_LAYER_H, v1 = (float)c->y1 / R3_LAYER_H;
+        const float u0 = (float)c->u / R3_LAYER_W, u1 = (float)(c->u + c->x1 - c->x0) / R3_LAYER_W;
+        const float v0 = (float)c->v / R3_LAYER_H, v1 = (float)(c->v + c->y1 - c->y0) / R3_LAYER_H;
         const float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
         quad(a, b, cc, d, uv, white);
     }
     *scene = g_nv;
+    g_fog.on = false;
     /* the HUD, as the 2D picture has it */
     screen_quad(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, SCREEN_HEIGHT, SCREEN_WIDTH, 2.0f * SCREEN_HEIGHT);
     if (g_full) {

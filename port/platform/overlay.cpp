@@ -46,6 +46,7 @@ extern "C" {
 #include "cheats.h"
 #include "game_codes.h"
 #include "gpu_present.h"
+#include "gpu_race3d.h"
 #include "game_names.h"
 #include "mixer.h"
 #include "password_typer.h"
@@ -1340,6 +1341,25 @@ void menu_video() {
                   "Japanese and European cartridges, the classic renderer) shows the original picture.")) {
         g.edit.race_3d = !g.edit.race_3d;
         changed("race_3d=%s", g.edit.race_3d ? "on" : "off");
+    }
+    /* the 3D race's camera (gpu_race3d.h): fixed places behind the car, or the game's own view */
+    static const int k_camera_order[] = {RACE3D_CAMERA_CHASE, RACE3D_CAMERA_LOW, RACE3D_CAMERA_HIGH, RACE3D_CAMERA_GAME};
+    static const char* const k_camera_label[RACE3D_CAMERAS] = {"Chase", "Original view", "Low chase", "High"};
+    static const char* const k_camera_tip[RACE3D_CAMERAS] = {
+        "Behind and above the car: the road's bends and hills seen in 3D (the default).",
+        "The game's own camera: the 3D scene lies where the original picture is.",
+        "Closer behind the car and lower: the car bigger.",
+        "Far above and behind: the road ahead seen from the air."};
+    if (drop_sub_begin("3D camera", k_camera_label[g.edit.race_3d_camera],
+                       "Where the 3D race is seen from (with 3D race on).")) {
+        for (int i : k_camera_order) {
+            if (drop_item(k_camera_label[i], nullptr, MARK_RADIO, g.edit.race_3d_camera == i, true, k_camera_tip[i])
+                && g.edit.race_3d_camera != i) {
+                g.edit.race_3d_camera = i;
+                changed("race_3d_camera=%s", gpu_race3d_camera_names[i]);
+            }
+        }
+        drop_sub_end();
     }
     char renderer_tip[160];
     snprintf(renderer_tip, sizeof renderer_tip,
@@ -3699,6 +3719,7 @@ extern "C" void overlay_sync(void) {
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
         now->race_3d = g.edit.race_3d;
+        now->race_3d_camera = g.edit.race_3d_camera;
         now->speed_units = g.edit.speed_units;
         now->music_volume = g.edit.music_volume;
         now->effects_volume = g.edit.effects_volume;
@@ -3886,6 +3907,9 @@ const CaptureStep k_capture_steps[] = {
     {-2, {}, 0, 0, -1, "mouse_reset_right", nullptr, false,
      "glide:6>bar:Game;click;wait:3;glide:8>row:Reset game@0.85,0.5;wait:10;shot:on_row;glide:6>row:Window scale@0.9,0.5;"
      "wait:2;glide:6>bar:Video;wait:4;glide:8>row:Window scale@0.85,0.5;wait:10;shot:scale"},
+    {-2, {}, 0, 0, -1, "mouse_3d_camera", nullptr, false,
+     "glide:6>bar:Video;click;wait:3;glide:8>row:3D camera;wait:10;shot:camera_open;glide:8>row:High@0.3,0.5;wait:4;"
+     "click;wait:4;shot:camera_high;glide:8>row:Chase@0.3,0.5;wait:4;click;wait:4;shot:camera_chase"},
     {-2, {}, 0, 0, -1, "mouse_sub_switch", nullptr, false,
      "glide:6>bar:Game;click;wait:3;glide:6>row:Current slot;wait:6;film:on;glide:6>row:Save to slot;wait:4;"
      "glide:6>row:Load from slot;wait:4;film:off"},

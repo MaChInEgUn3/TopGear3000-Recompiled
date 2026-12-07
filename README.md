@@ -110,8 +110,8 @@ The items below are **goals, not promises** — none of them are implemented yet
   the secret-bonus helper, the picture filters, quick save states kept after the game quits, the password
   vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
-* The 3D race's next phase (the first is in, experimental): the cars placed from their own
-  positions instead of their pictures, a camera you can move, the split race
+* The 3D race's next phase (two are in, experimental): the split race and the VS race, the
+  Japanese and European cartridges, a camera that leans with the car
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
 
@@ -128,9 +128,10 @@ No. There is no 65816 CPU, PPU, SPC700/S-DSP, or DSP-4 emulation in the port. Se
 
 #### Is the 3D race an emulator?
 No. It builds its scene only from Top Gear 3000's own race numbers (the road's rows the game
-computes, read by the port's race code, which runs only in a TG3000 race) and the pictures the
-port already drew; its shaders take points and colours, no tiles, maps, palettes or video memory.
-See docs/DECISIONS.md, "3D mode (experimental)".
+computes, and its own tables of the cars and the track's objects, read by the port's race code,
+which runs only in a TG3000 race) and the pictures the port already drew; its shaders take points
+and colours, no tiles, maps, palettes or video memory. See docs/DECISIONS.md, "3D mode
+(experimental)" and "3D mode, phase 2".
 
 #### Why is MSVC not supported?
 The decompilation C code uses GCC/Clang builtins (such as `__builtin_trap()`). Use GCC or Clang (on Windows, MinGW-w64 UCRT via MSYS2 or WinLibs).
@@ -333,9 +334,11 @@ from behind and well above the car (higher than the game's own camera, looking d
   picture (where the road is, how high and how far, 27 rows ahead): its lanes, edges and stripes
   in the game's colours, the second road (forks, coloured lanes, the finish line), and the ground
   out to the sides.
-* **The cars, the roadside objects and the scenery** stand in the scene as flat cards cut from the
-  game's own pictures (the ones the port already draws from your cartridge), each where the road
-  under it is.
+* **The cars, the roadside objects and the scenery** stand in the scene as flat cards made from the
+  game's own pictures (the ones the port already draws from your cartridge). Each car and each
+  roadside object is its own card, whole, at its own distance, taken from the game's own tables
+  of the cars and the track's objects: a car behind another stays behind it, even when the camera
+  sees both.
 * **The sky and the HUD** are the game's own, as in the normal picture.
 
 The game itself does not change: the same race, timing, sound and controls; only the picture is
@@ -344,10 +347,16 @@ the **GPU renderer** (Vulkan or Direct3D 12). Everything it cannot draw yet show
 picture: the split and VS races, the Japanese and European cartridges, the classic renderer. With
 `--debug-report` the report says when and why (`# 3d:` lines).
 
-It is a first phase: the cards are flat, the camera is fixed (`--race-3d-camera game`, for
-developers, puts it where the game's own is: then the 3D picture lies over the original), and a car or object drawn over
-another in the game's picture can stand at the nearer one's place. How it works, what is exact and
-what is approximated, and why it is not an emulator: docs/DECISIONS.md, "3D mode (experimental)".
+**The camera** is yours to choose: Video > **3D camera** (or `[video] race_3d_camera=`, or
+`--race-3d-camera`): **Chase** (behind and above the car, the default), **Low chase** (closer and
+lower), **High** (far above, the road's bends seen from the air) or **Original view** (`game`:
+the game's own camera; the 3D picture then lies over the original one). Far away the road and the
+ground fade toward the horizon: the game computes the road only 27 rows ahead, and past them it has
+no road to show.
+
+The cards are still flat pictures (a car seen from a higher camera shows the same side the game
+draws). How it works, what is exact and what is approximated, and why it is not an emulator:
+docs/DECISIONS.md, "3D mode (experimental)" and "3D mode, phase 2".
 
 ## In-game menu
 
@@ -375,7 +384,7 @@ track records and About open a box of their own.
   state (F5 / F9) in the current slot, the current slot (F6 / F7), save to or load from any of the
   ten slots (each shows the screen and the game time it holds); quit.
 * **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter, the CRT's
-  curvature, the internal resolution, the experimental 3D race, and the renderer (Auto, GPU, Classic: next start; the
+  curvature, the internal resolution, the experimental 3D race and its camera, and the renderer (Auto, GPU, Classic: next start; the
   sub-menu says which one draws now). Applied at once and saved to `tg3000.ini`.
 * **Sound:** the music's and the effects' volume (0 to 100%, in tens), and mute while the window
   is not in front.

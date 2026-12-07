@@ -30,9 +30,12 @@ bool gpu_race3d_ready(SDL_Renderer* renderer);
 /* Why gpu_race3d_init or the last gpu_race3d_draw failed ("" when it did not). */
 const char* gpu_race3d_failure(void);
 
-/* The camera: the game's own (a self-check: the scene lies over the 2D picture) or the chase
-   camera (the default). Developers: --race-3d-camera game|chase. */
-enum { RACE3D_CAMERA_CHASE, RACE3D_CAMERA_GAME };
+/* The camera the player chooses ([video] race_3d_camera, --race-3d-camera, the Video menu's
+   "3D camera"): each the game's own camera moved back and up and turned down by fixed amounts.
+   RACE3D_CAMERA_GAME is the game's own camera (the "Original view": the scene lies over the 2D
+   picture, the self-check). The names are the settings file's. */
+enum { RACE3D_CAMERA_CHASE, RACE3D_CAMERA_GAME, RACE3D_CAMERA_LOW, RACE3D_CAMERA_HIGH, RACE3D_CAMERAS };
+extern const char* const gpu_race3d_camera_names[RACE3D_CAMERAS];
 void gpu_race3d_set_camera(int camera);
 
 /* The scene from `f` drawn at k (1..8): the 256k x 224k texture it went into, or NULL (not the

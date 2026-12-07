@@ -13,8 +13,17 @@
 - Needs the GPU renderer (Vulkan or Direct3D 12). The split and VS races, the Japanese and
   European cartridges and the classic renderer show the original picture; a tester's debug report
   says why (`# 3d:` lines).
-- Phase 1: the cards are flat, and the camera is fixed (docs/DECISIONS.md, "3D mode
-  (experimental)", has what is exact and what is approximated).
+- Phase 2: each car and each roadside object is its own whole card at its own distance, taken
+  from the game's own tables of the cars and the track's objects (a car behind another stays
+  behind it from any camera). The camera is yours to choose: Video > **3D camera** (or
+  `[video] race_3d_camera=chase|low|high|game`, or `--race-3d-camera`): Chase (the default), Low
+  chase, High, or Original view (the game's own camera). Far away the road and the ground fade
+  toward the horizon (the game computes the road 27 rows ahead only).
+- Fixed in phase 2: the road's rows were read with the track index of the next picture in most
+  fast frames (the second road's edges and the hidden rows' colours one row off); a second-road
+  strip touching one side of the screen no longer runs on as a white band beside the road.
+- The cards are still flat pictures (docs/DECISIONS.md, "3D mode (experimental)" and "3D mode,
+  phase 2", have what is exact and what is approximated).
 
 ## v0.1.0-beta (2026-12-07)
 

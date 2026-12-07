@@ -5130,3 +5130,188 @@ changes, "the race drawn in 3D" or "the race shown in 2D: <why>").
   of view) and one that leans with the car; the road past the 27th row; the split race (each view
   has the same rows, `$352C`/`$406C`) and then the VS race; the Japanese and European cartridges
   once their race is measured; the road 2 lines below the first row traced to the game's numbers.
+
+## 3D mode, phase 2 (2026-12-07)
+
+**Scope, in the order asked:** (1) each car and roadside object its own card, whole, at its own
+depth from the game's own tables; (2) a camera the player chooses; (3) the road past the 27th row
+only if the game's own track data gives it honestly, else a fade. Done: (1) and (2); (3) as a fade
+(below). The split race, the VS race and the JP/EU cartridges stay for a later phase. Two phase 1
+faults found on the way are fixed (below).
+
+**Which picture the tables belong to (measured first).** The race loop (race.c) is head
+(`player1_frame`, `race_cars_frame`), the wait, then the body (`player_segment_step`,
+`road_rows_build`, ..., `race_frame_draw`, whose `object_sprites_stream` fills the sprite table).
+The port draws picture N at the wait of loop N+1, so the head of N+1 has already run: the player's
+position `$0225`-`$0227` (and so `$0226`) and every car's `$FAB5`/`$FABB` are the next picture's.
+Measured (a temporary print, removed; shop_lvl5's first race): the player's car record was its
+position + 64 in 474 of 481 pictures sampled (so both are N+1's), and `$0226` differed from the
+segment the rows were built for in 5,156 of 6,789 pictures. What stays picture N's:
+`race_cars_frame` copies each car's place word and side before moving it (`$FAC1` = `$FAB5`,
+`$FAC3` = `$FAB7`, `$FAD5` = `$FABB`), and `road_rows_build` sets `$023E` = `$0226` (only
+`player_segment_step`, in the body, changes it after). Phase 2 reads those.
+
+**Fixed from phase 1:**
+1. The rows' track index t (road 2's edge words `$3C6E`/`$3F6E`, the width word `$3BEC`, the hidden
+   rows' colours `$3CEC`/`$3FEE`) was taken from `$0226`: one row off in those 5,156 pictures. Now
+   `$023E`. The game camera's self-check did not move (shown rows take their colours from the band
+   list); from the chase camera road 2's lane lost a stray white strip at its near end.
+2. Road 2 below the first row: a 2D window reaching one side of the screen was carried on to 4,096
+   units, which showed as a white band over the grass beside the road from the chase camera
+   (shop_lvl5 frame 4506; in 2D that corner is road). Now only a window across the whole line (a
+   finish line) goes on past the sides; one reaching one side stops there.
+
+**1. Each car and roadside object its own card.** The race's sprite stream
+(`object_sprites_stream_at`, `$82:CBD4`) walks the rows from the camera out, slot r = 0, 2, ... up
+to `$0190`: at r its track object (the table at `$7E:8CB3`, 4 bytes a segment; the segment for slot
+r is `$023E` + r/2 - 1, moved on by the armed jump `$1EDE`/`$1EE0` and by the segment's end, the
+segment table `$84:0000` at `$019C` + `$1E5E`, +0 and +$10, as the stream moves), then each car
+whose segment is that row's (the race order `$1E6A`, the car's `$FAB6`), the player's car (car 0,
+unless `$0244` bit 0) by `player_car_sprites`, a rival by `rival_car_sprites`. Each one's sprites go
+into the sprite table one after the other, so the table (after the minimap's two dots) is the
+owners' sprites in that order. The game keeps no record of which entry is whose.
+- **The owners** are listed in `race_screen.c` (`race_3d_owners`) from the same tables, in the same
+  order: the object of each row (its kind's handler from the ROM table `$82:80CE`: none for `$EA80`,
+  `$DA46` and 0; four places p, -p, -p - $80, p + $80 for the group handler `$DB87`, else one; p
+  its byte 0 x 16, a signed 12-bit value, as the handlers take it) and the cars on each row (their
+  copies `$FAC2` = the segment, `$FAC1`'s low byte = the place in the row; within a row, by the race
+  order). The stream starts its cars at the player's place in the race order, so a car at or behind
+  the camera's own place on the first row is not drawn; such a car's index into `$83:ACEC` (below)
+  is negative, and it is left out (with it, its index wrapped and read outside the table).
+- **Their depths, from the game's own numbers:** an object stands on its row, Z = 152 x 32768 /
+  `$38EC`+r (the same as the row's); a car's scale is the ROM table `$83:ACEC` at the index the game
+  itself uses for that car's sprites (((`$FAC1` >> 1) & $7E) + `$39EC`+r: its row's distance plus
+  its place in the row), Z = 152 x 32768 / that.
+- **The cut:** each owner is given where it stands on the screen, with this port's own pinhole
+  (152, column 128, line 169) on the game's numbers: an object at the row's centre (128 - `$35EC`+r)
+  plus each place times the row's scale, its foot on the row's line (169 + `$37EC`+r); a rival at its
+  side (`$FAD5`) less the road's x between its two rows (`$34EC`, or `$356C` on the branch road
+  `$FADE` & $22 = $20, at r and r + 2, by its place in the row), its foot on the height between the
+  rows (`$36EC` or `$376C`); the player's car at column 128 (and its second picture at `$1F1C` when
+  `$021A` is 0 and `$1F18` is not negative), its foot by `$0243`. The entries are cut into one run
+  an owner, the owners in order, by the cheapest cut (a dynamic programme over at most 126 entries
+  and 96 owners): an entry costs nothing inside the room its owner's sprites take (half width 64
+  world units for an object, 56 for a rival, 64 for the player; up 320, 96, 100; down 128, 12, 24),
+  then about one per 32 world units outside, the nearer place winning by a twentieth inside; and 3
+  more for an entry not in its owner's colours (a rival's: its record's `$FAD1` bits 9-11; the
+  player's: 7 for its body and marker, 0 for its bar and item, and its second picture's,
+  ($0138 + `$1F34`) bits 9-11; the chip's crest mask, tile `$EE`, has none).
+- **The pictures:** each owner's entries are drawn alone, the first opaque one winning, as the 2D
+  pass draws the whole table (`race_3d_texel` is `race_obj_line`'s decode; the first 32 entries on a
+  line only; a pixel the background's priority beats in 2D, recorded per pixel by the pass as
+  `g_3d_bp`, left see-through, and the minimap's dots). Pieces of one owner whose boxes touch make
+  one card each (a group of four poles: four cards at one depth). They go into an atlas, the layers
+  texture's rows 672 to 1119 (two more 256x224 layers, a see-through texel around each card); a card
+  that does not fit is cut from the objects layer as in phase 1. So a car behind another is whole
+  in its own card, and the depth buffer, not the 2D picture, decides what hides what.
+- **The place:** the card is its sprites' box on the screen taken back to the owner's depth through
+  the game's pinhole, so from the game's own camera it lies exactly where the 2D picture has it.
+  The table's place is a check: a car whose whole box is more than 40 world units x its scale + 8
+  pixels (the player 96) from where the tables put it sideways, or whose bottom is more than 24 x
+  its scale + 6 from its foot, and an object piece more than 96 x its scale + 8 from its nearest
+  place, gets the depth of the road on its bottom line instead (phase 1's rule), counted as "own but
+  by their box". Phase 1's grouping (`race_3d_cards_by_box`) is kept for a picture with no owner or
+  no entry.
+- **Measured** (`--race-3d-check`, the check's total line now counts the cards each way):
+  shop_lvl5's first race, 6,789 pictures: 187,613 cards at their own depth, 185 by their box, none
+  cut; shop_2ae0 to 34000, 24,446 pictures: 547,910 / 68 / 0; infra_race to 40000, 13,530: 157,442
+  / 0 / 0; autopilot_60k to 60000, 8,128: 227,052 / 6 / 0. The same pictures in 3D and in 2D as
+  phase 1 (the split and VS races only in 2D). **The game camera's self-check** (shop_lvl5 frames
+  1700-8300 every 600): 92.6% to 97.7% of the pixels the same, 95.9% to 99.5% within 24, equal to
+  phase 1's cards on the same build within 0.1 point (over the 12 pictures, 2 pixels worse and 11
+  better than phase 1's cards); shop_2ae0 frames 17500, 20000, 25000, 27500: 96.2% to 98.5% the same,
+  98.4% to 99.4% within 24 (phase 1: 96.2% to 98.5%, 98.4% to 99.2%).
+  At shop_lvl5 frame 4506 (the player's car and a rival overlapping): 40 cards, all at their own
+  depth, 62 pairs of them overlapping on the screen at different depths, one of them the two cars
+  (phase 1: 9 cards, none). **What the self-check cannot see:** a card is its box taken back to
+  any depth, so from the game's own camera it lies in place whatever depth it got; a wrong cut
+  (an entry given to the wrong owner) shows only from another camera. The cut was looked at from
+  the chase camera on the player with a rival beside it, the starting grid and two rivals
+  overlapping (the shots of this phase), not measured over whole races.
+- **The rule (every new input, for the owner's veto):** all of it is read in `race_screen.c`,
+  TG3000's race code, which runs only in a TG3000 race; `gpu_race3d.c` and the shaders still take
+  points, colours and finished pictures (the atlas is the port's own drawing of the sprites, as the
+  objects layer was). The inputs are this game's race variables and ROM tables at their addresses
+  (`$023E`, `$0190`, `$019A`, `$019C`, `$1E5E`, `$1E66`, `$1EDE`, `$1EE0`, `$7E:8CB3`, `$1E6A`,
+  `$FAC1`-`$FAC3`, `$FAD1`, `$FAD5`, `$FADE`, `$0243`, `$0244`, `$021A`, `$1F18`, `$1F1C`, `$1F34`,
+  the rows `$34EC`-`$39EC` and `$356C`/`$376C` at slots 0 to `$0190`, ROM `$84:0000`, `$82:80CE`,
+  `$83:ACEC`), and the sprite table as phase 1 read it. Handed another game's memory, nothing here is
+  picked, and the numbers would mean nothing. To flag:
+  1. The walk is a copy of the stream's order (rows out from the camera, object then cars, the jump
+     and the segment's end moving it): game logic mirrored in port code, presentation only.
+  2. The cut puts each owner on the screen with a linear blend of its two rows by its place in the
+     row: the same blend the DSP-4's car command makes of the same numbers. It is used only to decide
+     which entries are whose; the cards' places come from the boxes the game's own C put in the
+     sprite table, and their depths from the game's tables. Neither the chip's projection nor its
+     clipping is redone.
+  3. The cut is a judgement (where each owner stands, a rival's colours), not a record the game
+     keeps. A wrong cut gives a card the wrong owner's depth; the check above catches a car whose box
+     is far from its place.
+  4. The ROM table `$83:ACEC` is read at the index the game reads for the car (the DSP-4 gets the
+     value; nothing here models what the chip does with it).
+  5. Each card's picture runs the 2D pass's sprite decode again on that owner's entries alone, with
+     the 2D pass's rules (the first 32 entries on a line, the background's priority per pixel). The
+     decode is phase 1's TG3000-specific race drawing (the race's sprite layout it already reads and
+     stops on), not a new one; it is run once more a picture, per owner.
+
+**2. The camera the player chooses.** Video > **3D camera** (a sub-menu under the 3D row; applied
+at once), `[video] race_3d_camera=` in `tg3000.ini` (written with a comment), `--race-3d-camera`
+over it, the debug report's `# video:` line. Fixed presets, each the game's camera moved back and up
+and turned down: **Chase** (`chase`, the default, phase 1's: 200 back, 100 up, 10.5 degrees),
+**Low chase** (`low`: 110, 40, 5), **High** (`high`: 420, 330, 24) and **Original view** (`game`:
+the game's own camera; the self-check, kept for the tests). The ground's reach to the sides and the
+road continued behind the camera (to 1,300 + back + 2 x up units) follow the camera chosen. The
+menu's order is Chase, Low chase, High, Original view. A widescreen view and a camera that leans
+with the car are not done.
+
+**3. Past the 27th row: a fade, not more road.** The track's row words the road command sums
+(`$3AEC` curve, `$3B6C` slope) are a ring of 32 entries filled to `$023E` + 32, so about five more
+rows' words are in memory; but their places would need the road command's second sums of them (the
+DSP-4's maths) redone in the port, which the rule does not allow, and nothing past them is in
+memory at all. So the road ends at the 27th row, as the game's does, and from a camera above the
+game's its end would show as an edge. Instead, **invented, not the game's:** from 0.45 of the
+farthest row's depth the road's and the ground's colours go toward the average colour of the 2D
+picture's horizon line just above the road, 70% of the way at the farthest row (per corner of the
+strips, in `gpu_race3d.c`'s vertices). Not for the game's own camera (the self-check); the cards are
+not faded.
+
+**Tests added:** `game_race_3d_cards` (shop_lvl5 frame 4506: at least one pair of two cars' own
+cards overlapping on the screen at different depths; the card carries whose sprites it has), `game_race_3d_state_test` (`--state-test 4400 4600` in the first
+race with 3D on: PASS, all pictures in 3D) and `game_race_3d_reset_test` (`--reset-test 4600`, the
+same), all on the GPU renderer in a hidden window (77 elsewhere); `settings_race_3d_camera_chase`,
+`_low`, `_high`, `_game` and `settings_race_3d_defaults` (`--settings-check FILE`: the settings
+from the command line written to FILE as `tg3000.ini` holds them and read back; no cartridge or
+window, so they run on Linux too). The determinism tests (`game_race_3d_memory_*`) run with the
+new cards: the game's memory is the same with 3D on and off.
+
+**Cost:** the facts and the scene, 0.8 to 3.6 ms a picture on average over the runs above (the
+same run varied by two times from one try to the next; phase 1: 0.4 to 1.4), Direct3D 12 and
+Vulkan, other programs running: drawing each owner's sprites alone is the most of it. The layers' upload grew from 688 KB to 1.1 MB a picture.
+
+**Still approximated:** the cards are flat pictures facing the camera, the game's own drawing of
+each car (from a higher camera a car shows the side the game drew for its own); a part the chip
+did not place (off the screen's edges, past the sliver budget, below a crest: the crest mask stays
+in the owner's own card) is missing from the card; a card is cut at the screen's edges; a far
+object's card is not faded; the cars' depth is the one the game drew them at (the copies), but
+the race order within a row is the next picture's (two cars swapping places on one row in that
+frame could be cut the wrong way); text the game draws as sprites (the "7TH" message) is a card at
+the depth of the owner its entries were cut to; the road's 27 rows and the fade (above).
+
+**The suites** (the tree of commit 7524721, the one before this line): Windows, the whole suite
+once at -j2: 259 tests, 259 passed. Linux (the test machine, its own folder): 259 tests, 250 passed,
+the 9 GPU ones skipped (no GPU renderer there: the two GPU road checks and the seven 3D tests; the
+five settings tests ran and passed).
+
+**Also checked:** the Video menu's **3D camera** sub-menu in a hidden `--menu-capture` (1024x940,
+the new `mouse_3d_camera` step: Video, 3D camera, High clicked, then Chase clicked back): it lists
+Chase, Low chase, High and Original view, Chase marked; after High, `tg3000.ini` held
+`race_3d_camera=high`, after Chase `chase` again (with `TG3000_MENU_CAPTURE_ONLY` the run goes on
+playing after "menu capture: done", as for every step: stop it with `--frames`). Vulkan
+(`SDL_GPU_DRIVER=vulkan`, shop_lvl5 to 5300): 3,725 race pictures in 3D, frame 4506's cards the same
+as on Direct3D 12 (40, 62 overlapping pairs, one of two cars).
+
+**Not checked:** a player's session by hand (only movies in hidden windows); the cut on the JP/EU
+cartridges (3D is USA only); a frame where the OAM buffer fills (the stream ends early; the
+owners past it then get no entries, which the cut allows; not met); the armed jump's and the
+segment end's branches of the walk (no movie checked one in a 3D frame on purpose); the 47 tracks
+one by one.
