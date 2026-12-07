@@ -5297,6 +5297,11 @@ the race order within a row is the next picture's (two cars swapping places on o
 frame could be cut the wrong way); text the game draws as sprites (the "7TH" message) is a card at
 the depth of the owner its entries were cut to; the road's 27 rows and the fade (above).
 
+**The suites** (the tree of commit 7524721, the one before this line): Windows, the whole suite
+once at -j2: 259 tests, 259 passed. Linux (the test machine, its own folder): 259 tests, 250 passed,
+the 9 GPU ones skipped (no GPU renderer there: the two GPU road checks and the seven 3D tests; the
+five settings tests ran and passed).
+
 **Also checked:** the Video menu's **3D camera** sub-menu in a hidden `--menu-capture` (1024x940,
 the new `mouse_3d_camera` step: Video, 3D camera, High clicked, then Chase clicked back): it lists
 Chase, Low chase, High and Original view, Chase marked; after High, `tg3000.ini` held
