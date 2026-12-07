@@ -5286,9 +5286,14 @@ the race order within a row is the next picture's (two cars swapping places on o
 frame could be cut the wrong way); text the game draws as sprites (the "7TH" message) is a card at
 the depth of the owner its entries were cut to; the road's 27 rows and the fade (above).
 
-**Not checked:** a player's session by hand (only movies in hidden windows; the 3D camera menu row
-was built but not opened in a capture); the cut on the JP/EU cartridges (3D is USA only); Vulkan
-with phase 2 (Direct3D 12 only); a frame where the OAM buffer fills (the stream ends early; the
+**Also checked:** the Video menu's **3D camera** sub-menu in a hidden `--menu-capture` (1024x940,
+the new `mouse_3d_camera` step: Video, 3D camera, High clicked): it lists Chase, Low chase, High
+and Original view, Chase marked, and `tg3000.ini` then held `race_3d_camera=high`. Vulkan
+(`SDL_GPU_DRIVER=vulkan`, shop_lvl5 to 5300): 3,725 race pictures in 3D, frame 4506's cards the same
+as on Direct3D 12 (40, 62 overlapping pairs).
+
+**Not checked:** a player's session by hand (only movies in hidden windows); the cut on the JP/EU
+cartridges (3D is USA only); a frame where the OAM buffer fills (the stream ends early; the
 owners past it then get no entries, which the cut allows; not met); the armed jump's and the
 segment end's branches of the walk (no movie checked one in a 3D frame on purpose); the 47 tracks
 one by one.

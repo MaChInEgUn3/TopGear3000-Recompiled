@@ -3907,6 +3907,9 @@ const CaptureStep k_capture_steps[] = {
     {-2, {}, 0, 0, -1, "mouse_reset_right", nullptr, false,
      "glide:6>bar:Game;click;wait:3;glide:8>row:Reset game@0.85,0.5;wait:10;shot:on_row;glide:6>row:Window scale@0.9,0.5;"
      "wait:2;glide:6>bar:Video;wait:4;glide:8>row:Window scale@0.85,0.5;wait:10;shot:scale"},
+    {-2, {}, 0, 0, -1, "mouse_3d_camera", nullptr, false,
+     "glide:6>bar:Video;click;wait:3;glide:8>row:3D camera;wait:10;shot:camera_open;glide:8>row:High@0.3,0.5;wait:4;"
+     "click;wait:4;glide:6>bar:Video;click;wait:3;glide:8>row:3D camera;wait:10;shot:camera_high"},
     {-2, {}, 0, 0, -1, "mouse_sub_switch", nullptr, false,
      "glide:6>bar:Game;click;wait:3;glide:6>row:Current slot;wait:6;film:on;glide:6>row:Save to slot;wait:4;"
      "glide:6>row:Load from slot;wait:4;film:off"},
