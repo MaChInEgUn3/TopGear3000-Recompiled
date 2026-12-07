@@ -327,7 +327,7 @@ Command-line options:
 
 **Off by default.** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
 on`) draws the one-player race as a real 3D scene instead of the SNES's flat road picture, seen
-from a little behind and above the car:
+from behind and well above the car (higher than the game's own camera, looking down on the road):
 
 * **The road** is built every frame from the road's rows the game itself computes for its own
   picture (where the road is, how high and how far, 27 rows ahead): its lanes, edges and stripes
@@ -344,7 +344,8 @@ the **GPU renderer** (Vulkan or Direct3D 12). Everything it cannot draw yet show
 picture: the split and VS races, the Japanese and European cartridges, the classic renderer. With
 `--debug-report` the report says when and why (`# 3d:` lines).
 
-It is a first phase: the cards are flat, the camera is fixed, and a car or object drawn over
+It is a first phase: the cards are flat, the camera is fixed (`--race-3d-camera game`, for
+developers, puts it where the game's own is: then the 3D picture lies over the original), and a car or object drawn over
 another in the game's picture can stand at the nearer one's place. How it works, what is exact and
 what is approximated, and why it is not an emulator: docs/DECISIONS.md, "3D mode (experimental)".
 

@@ -4,7 +4,7 @@
 
 **Experimental: a 3D race (off by default)**
 - Video > **3D race (experimental)**, or `[video] race_3d=on` in `tg3000.ini`, or `--race-3d on`:
-  the one-player race drawn as a real 3D scene, seen from a little behind and above the car. The
+  the one-player race drawn as a real 3D scene, seen from behind and well above the car. The
   road, its lanes, edges and stripes, the second road (forks, coloured lanes, the finish line) and
   the ground are built from the road's rows the game itself computes every frame; the cars, the
   roadside objects and the scenery stand in the scene as flat cards cut from the game's own

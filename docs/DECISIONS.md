@@ -5032,10 +5032,15 @@ replaces for that picture), `[video] race_3d` (settings.c; `--race-3d`), the Vid
 **3D race (experimental)** row (overlay.cpp, applied at once), the debug report's
 `# video: race_3d=` header line and its `# 3d:` lines (port_report_3d: once each time the reason
 changes, "the race drawn in 3D" or "the race shown in 2D: <why>").
-- **The camera:** the game's pinhole (152, 128, 169) with the camera 110 units back and 31 up,
-  level (no pitch): the player's car keeps its line on the screen (about 211 against the game's
-  212) at 0.62 of its size, the horizon stays on line 169, more road shows around the car. Near
-  plane 4, far 40,000; the road continued straight to 400 units behind the game's camera.
+- **The camera (the default, "chase"):** the game's pinhole (152, 128, 169) with the camera 200
+  units back, 100 up and turned 10.5 degrees down: the road seen from above, its curves and hills
+  in perspective, the player's car near the bottom of the screen at about 0.45 of its size in the
+  game's picture, the horizon about 28 lines higher. Near plane 4, far 40,000; the road continued
+  straight to 1,500 units behind the game's camera. **A first default** (110 back, 31 up, level:
+  the car kept its line on the screen at 0.62 of its size) was dropped after the owner saw its
+  pictures: they looked practically the same as the 2D ones (the same horizon, the car in the
+  same place), so 3D did not show. The game's own camera stays for the self-check:
+  `--race-3d-camera game` (developers; `chase` is the default; there is no menu row for it yet).
 - **Corrected while building** (the design above, written before the code, said otherwise):
   1. Road 2's span: `$3C6C+t` is the screen's **left** edge and `$3F6C+t` the **right** one
      (dsp4.c's "right" and "left" name the halves of its window word, left << 8 | right, and the

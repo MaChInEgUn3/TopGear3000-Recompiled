@@ -38,11 +38,15 @@ typedef struct {
 #define R3_LAYER_H RACE_3D_LAYER_ROWS
 #define R3_NEAR 4.0f
 #define R3_FAR 40000.0f
-/* The chase camera: the game's camera (51 units above the road, about 30 behind the car) moved
-   back and up so the car keeps its place on the screen, smaller, with more road around it. */
-#define R3_CHASE_BACK 110.0f
-#define R3_CHASE_UP 31.0f
-#define R3_BEHIND (-400.0f)  /* the road continued behind the camera to this depth */
+/* The chase camera (the default): the game's camera (51 units above the road, about 30 behind the
+   car) moved 200 back and 100 up and turned 10.5 degrees down, so the road is seen from above, its
+   curves and hills in perspective, the car near the bottom of the screen at about 0.45 of its size
+   in the game's picture, the horizon about 28 lines higher. (A first try, 110 back and 31 up and
+   level, kept the car where the game has it: its pictures looked like the game's own.) */
+#define R3_CHASE_BACK 200.0f
+#define R3_CHASE_UP 100.0f
+#define R3_CHASE_PITCH 10.5f  /* degrees down */
+#define R3_BEHIND (-1500.0f)  /* the road continued behind the camera to this depth */
 
 static struct {
     SDL_Renderer* renderer;  /* the GPU renderer these belong to; NULL: 3D off */
@@ -183,8 +187,8 @@ typedef struct {
 /* How far the ground must reach sideways at depth z (camera space) to fill the screen from the
    chase camera, with room to spare. */
 static float ground_reach(float z) {
-    const float d = (z < 0.0f ? 0.0f : z) + R3_CHASE_BACK + 64.0f;
-    return d * (RACE_3D_CX / RACE_3D_FOCAL) * 1.6f + 256.0f;
+    const float d = (z < 0.0f ? 0.0f : z) + R3_CHASE_BACK + R3_CHASE_UP + 64.0f;
+    return d * (RACE_3D_CX / RACE_3D_FOCAL) * 1.6f + 512.0f;
 }
 
 /* One strip of road 1 from end a (near) to b (far): its runs, the outermost reaching the sides. */
@@ -284,11 +288,18 @@ static r3_matrix projection(void) {
     return p;
 }
 
-/* The view: the game camera moved back and up (the chase camera), or not at all. */
+/* The view: the game camera moved back, up and turned down (the chase camera), or not at all. */
 static r3_matrix view(void) {
-    const float back = g.camera == RACE3D_CAMERA_GAME ? 0.0f : R3_CHASE_BACK;
-    const float up = g.camera == RACE3D_CAMERA_GAME ? 0.0f : R3_CHASE_UP;
-    r3_matrix v = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, -up}, {0.0f, 0.0f, 1.0f, back}, {0.0f, 0.0f, 0.0f, 1.0f}}};
+    const bool game = g.camera == RACE3D_CAMERA_GAME;
+    const float back = game ? 0.0f : R3_CHASE_BACK;
+    const float up = game ? 0.0f : R3_CHASE_UP;
+    const float a = game ? 0.0f : R3_CHASE_PITCH * 3.14159265f / 180.0f;
+    const float c = cosf(a), s = sinf(a);
+    /* moved by (0, -up, +back), then turned about X: y' = y c + z s, z' = z c - y s */
+    r3_matrix v = {{{1.0f, 0.0f, 0.0f, 0.0f},
+                    {0.0f, c, s, -up * c + back * s},
+                    {0.0f, -s, c, up * s + back * c},
+                    {0.0f, 0.0f, 0.0f, 1.0f}}};
     return v;
 }
 

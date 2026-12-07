@@ -1336,7 +1336,7 @@ void menu_video() {
     }
     if (drop_item("3D race (experimental)", "GPU renderer", MARK_CHECK, g.edit.race_3d, true,
                   "EXPERIMENTAL: the one-player race drawn as a 3D scene from the game's own road, cars and "
-                  "scenery, seen from a little behind the car. What it cannot draw (the split and VS races, the "
+                  "scenery, seen from behind and above the car. What it cannot draw (the split and VS races, the "
                   "Japanese and European cartridges, the classic renderer) shows the original picture.")) {
         g.edit.race_3d = !g.edit.race_3d;
         changed("race_3d=%s", g.edit.race_3d ? "on" : "off");

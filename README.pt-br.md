@@ -329,7 +329,7 @@ Opções de linha de comando:
 
 **Desligada por padrão.** Video > **3D race (experimental)** (ou `[video] race_3d=on`, ou
 `--race-3d on`) desenha a corrida de um jogador como uma cena 3D de verdade, no lugar da imagem
-plana da pista do SNES, vista um pouco atrás e acima do carro:
+plana da pista do SNES, vista de trás e bem acima do carro (mais alto que a câmera do próprio jogo, olhando a pista de cima):
 
 * **A pista** é montada a cada quadro com as linhas da pista que o próprio jogo calcula para a
   imagem dele (onde a pista está, a que altura e a que distância, 27 linhas à frente): as faixas,
@@ -346,7 +346,8 @@ ligado e desligado). Precisa do **renderizador GPU** (Vulkan ou Direct3D 12). O 
 desenha aparece com a imagem original: as corridas dividida e VS, os cartuchos japonês e europeu,
 o renderizador clássico. Com `--debug-report`, o relatório diz quando e por quê (linhas `# 3d:`).
 
-É uma primeira fase: os cartões são planos, a câmera é fixa, e um carro ou objeto desenhado por
+É uma primeira fase: os cartões são planos, a câmera é fixa (`--race-3d-camera game`, para quem
+desenvolve, põe a câmera onde está a do jogo: aí a imagem 3D fica por cima da original), e um carro ou objeto desenhado por
 cima de outro na imagem do jogo pode ficar no lugar do mais perto. Como funciona, o que é exato e o
 que é aproximado, e por que não é um emulador: docs/DECISIONS.md, "3D mode (experimental)" (em
 inglês).
