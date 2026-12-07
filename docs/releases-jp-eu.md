@@ -1,7 +1,12 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-04, decomp pinned at d6bd7e4, jp-5; the measurements below at a974313 and again
-at d6bd7e4):** the port accepts the Japanese and the
+**Status (2026-12-07, decomp pinned at 9e6e2d5, jp-8; the measurements below at a974313 and again
+at d6bd7e4, jp-5; the four release tests pass again at jp-8):** jp-6..jp-8 brought the decomp's
+own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
+status reads "verified": 836 JP and 903 EU at jp-8), `tg3000_rom_us` mapping a code address
+outside every range by the nearest range below it in its bank (a JP mode 1 handler table trapped
+without it; USA unchanged) and password_entry's wrong-password message read through the release's
+map. The port accepts the Japanese and the
 European cartridges and runs them on the decomp's C, through the decomp's maps of those ROMs.
 **Measured on both cartridges (2026-12-04):**
 - **Europe:** power-on, the intro, the title and its demos run (3000 frames), and race1.txt
