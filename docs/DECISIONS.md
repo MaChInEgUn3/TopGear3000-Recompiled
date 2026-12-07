@@ -5066,9 +5066,16 @@ changes, "the race drawn in 3D" or "the race shown in 2D: <why>").
   the VS race of the title's demos). No other reason to fall back was met; those branches (a row
   count, a scale, a road width word, road 2's height, the rows against the band list) are not
   exercised.
+- **Vulkan:** `--race-3d-check 300` on shop_lvl5 with `SDL_GPU_DRIVER=vulkan`: the probe passes,
+  3,725 race pictures, all in 3D. With no GPU renderer (`SDL_GPU_DRIVER=nosuchdriver`, or a
+  headless run) the check says "no GPU renderer here; skipped" and exits 77.
 - **Cost** (the facts, the vertices and the upload and draw queued, the main thread, `--race-3d-check`
-  at k = 2): 0.7 to 2.4 ms a picture, 1.0 to 1.4 on average over a whole run, other programs
-  running.
+  at k = 2): 0.4 to 2.4 ms a picture, 0.4 (Vulkan) to 1.4 (Direct3D 12) on average over a whole
+  run, other programs running. In a window (`--menu-capture` 1024x940, the picture at 4x,
+  `--present-timing 5000 250`, shop_lvl5, Direct3D 12, one run each): the process's CPU a refresh
+  3.06 ms with 3D on against 1.69 ms off, the whole refresh 3.59 ms wall against 1.84 ms. The GPU's
+  own time was not measured. Seen in that capture: the Video dropdown's new row fits and the 3D
+  picture lies below the bar as the 2D one does.
 - **Tests:** `game_race_3d_check` (shop_lvl5 to frame 5300: the pass line at 300 race pictures, all
   in 3D) and `game_race_3d_memory_on` / `_off` / `_same` (shop_lvl5 to 9100, 3D on and off, both
   in the hidden window on the GPU renderer, `--wram-out 9000`: the 131,072 bytes the same; the
