@@ -23,6 +23,7 @@
 
 #include "file_utf8.h"
 #include "gpu_present.h"
+#include "gpu_race3d.h"
 #include "gpu_road.h"
 #include "port.h"
 #include "present_filter.h"
@@ -103,7 +104,8 @@ bool port_report_start(int argc, char* argv[]) {
             present_filter_names[cfg->picture_filter], cfg->crt_curvature ? "true" : "false",
             cfg->internal_scale, gpu_road_on() ? "on" : "off");
     /* 3D mode (experimental): presentation only too; why a race picture stays 2D: "# 3d:" lines */
-    fprintf(g_rec, "# video: race_3d=%s\n", cfg->race_3d ? "on" : "off");
+    fprintf(g_rec, "# video: race_3d=%s race_3d_camera=%s\n", cfg->race_3d ? "on" : "off",
+            gpu_race3d_camera_names[cfg->race_3d_camera]);
     /* the menu's own settings that touch the game (a replay has no menu: it shows the game's own
        units, the race itself unchanged) */
     fprintf(g_rec, "# menu settings: speed_units=%s\n", speed_units_names[cfg->speed_units]);

@@ -112,8 +112,8 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
   suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos guardados
   depois que o jogo fecha, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
-* A próxima fase da corrida 3D (a primeira já está aqui, experimental): os carros postos pelas
-  posições deles em vez dos desenhos, uma câmera que você pode mover, a corrida dividida
+* A próxima fase da corrida 3D (duas já estão aqui, experimentais): as corridas dividida e VS,
+  os cartuchos japonês e europeu, uma câmera que inclina com o carro
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -130,9 +130,10 @@ Não. Não há emulação de CPU 65816, PPU, SPC700/S-DSP ou DSP-4 no port. Veja
 
 #### A corrida 3D é um emulador?
 Não. Ela monta a cena só com os números da corrida do próprio Top Gear 3000 (as linhas da pista que
-o jogo calcula, lidas pelo código de corrida do port, que só roda numa corrida do TG3000) e com as
-imagens que o port já desenhou; os shaders dela recebem pontos e cores, nenhum tile, mapa, paleta
-ou memória de vídeo. Veja docs/DECISIONS.md, "3D mode (experimental)".
+o jogo calcula, e as tabelas do próprio jogo com os carros e os objetos da pista, lidas pelo código
+de corrida do port, que só roda numa corrida do TG3000) e com as imagens que o port já desenhou; os
+shaders dela recebem pontos e cores, nenhum tile, mapa, paleta ou memória de vídeo. Veja
+docs/DECISIONS.md, "3D mode (experimental)" e "3D mode, phase 2".
 
 #### Por que o MSVC não é suportado?
 O C da decompilação usa builtins de GCC/Clang (como `__builtin_trap()`). Use GCC ou Clang (no Windows, MinGW-w64 UCRT via MSYS2 ou WinLibs).
@@ -336,8 +337,10 @@ plana da pista do SNES, vista de trás e bem acima do carro (mais alto que a câ
   as bordas e as listras nas cores do jogo, a segunda pista (bifurcações, faixas coloridas, a linha
   de chegada) e o chão até os lados.
 * **Os carros, os objetos da beira da pista e o cenário** ficam em pé na cena como cartões planos
-  recortados dos próprios desenhos do jogo (os mesmos que o port já desenha a partir do seu
-  cartucho), cada um onde está a pista embaixo dele.
+  feitos com os próprios desenhos do jogo (os mesmos que o port já desenha a partir do seu
+  cartucho). Cada carro e cada objeto da beira da pista é um cartão só dele, inteiro, na distância
+  dele, tirada das próprias tabelas do jogo com os carros e os objetos da pista: um carro atrás de
+  outro continua atrás, mesmo quando a câmera vê os dois.
 * **O céu e o HUD** são os do próprio jogo, como na imagem normal.
 
 O jogo em si não muda: a mesma corrida, o mesmo ritmo, o mesmo som e os mesmos controles; só a
@@ -346,11 +349,16 @@ ligado e desligado). Precisa do **renderizador GPU** (Vulkan ou Direct3D 12). O 
 desenha aparece com a imagem original: as corridas dividida e VS, os cartuchos japonês e europeu,
 o renderizador clássico. Com `--debug-report`, o relatório diz quando e por quê (linhas `# 3d:`).
 
-É uma primeira fase: os cartões são planos, a câmera é fixa (`--race-3d-camera game`, para quem
-desenvolve, põe a câmera onde está a do jogo: aí a imagem 3D fica por cima da original), e um carro ou objeto desenhado por
-cima de outro na imagem do jogo pode ficar no lugar do mais perto. Como funciona, o que é exato e o
-que é aproximado, e por que não é um emulador: docs/DECISIONS.md, "3D mode (experimental)" (em
-inglês).
+**A câmera** é você quem escolhe: Video > **3D camera** (ou `[video] race_3d_camera=`, ou
+`--race-3d-camera`): **Chase** (atrás e acima do carro, o padrão), **Low chase** (mais perto e mais
+baixa), **High** (bem alta, as curvas da pista vistas do alto) ou **Original view** (`game`: a
+câmera do próprio jogo; aí a imagem 3D fica por cima da original). Ao longe, a pista e o chão
+somem aos poucos na cor do horizonte: o jogo só calcula a pista 27 linhas à frente, e depois delas
+não tem pista para mostrar.
+
+Os cartões ainda são desenhos planos (um carro visto de uma câmera mais alta mostra o mesmo lado
+que o jogo desenha). Como funciona, o que é exato e o que é aproximado, e por que não é um
+emulador: docs/DECISIONS.md, "3D mode (experimental)" e "3D mode, phase 2" (em inglês).
 
 ## Menu dentro do jogo
 
@@ -378,7 +386,7 @@ About abrem uma caixa própria.
   carregar um estado (F5 / F9) no espaço atual, o espaço atual (F6 / F7), salvar em ou carregar de
   qualquer um dos dez espaços (cada um mostra a tela e o tempo de jogo que guarda); sair.
 * **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem, a
-  curvatura do CRT, a resolução interna, a corrida 3D experimental e o renderizador (Auto, GPU, Classic: na próxima vez que o
+  curvatura do CRT, a resolução interna, a corrida 3D experimental e a câmera dela, e o renderizador (Auto, GPU, Classic: na próxima vez que o
   jogo abrir; o submenu diz qual desenha agora). Vale na hora e fica salvo no `tg3000.ini`.
 * **Sound:** o volume da música e dos efeitos (0 a 100%, de dez em dez) e o mudo enquanto a janela
   não está na frente.

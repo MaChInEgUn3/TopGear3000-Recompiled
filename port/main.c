@@ -152,7 +152,7 @@ static void print_usage(const char* prog) {
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
-            "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera game|chase] "
+            "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera chase|low|high|game] [--race-3d-cards F] [--settings-check FILE] "
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
             "[--state-file-test save|load|build|damage FRAME FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
@@ -202,6 +202,8 @@ int main(int argc, char* argv[]) {
     int gpu_road_check = 0;      /* tests: --gpu-road-check K (a hidden window on the GPU renderer) */
     int race_3d_check = 0;       /* tests: --race-3d-check N (a hidden window on the GPU renderer) */
     int race_3d_opt = -1;        /* --race-3d on|off; -1: the settings file's */
+    int race_3d_camera_opt = -1; /* --race-3d-camera NAME; -1: the settings file's */
+    const char* settings_check_path = NULL;  /* tests: --settings-check FILE */
     bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
@@ -381,13 +383,22 @@ int main(int argc, char* argv[]) {
             const unsigned long every3 = strtoul(argv[++i], NULL, 10);
             port_set_race_3d_shots(first3, every3, argv[++i]);
         } else if (strcmp(argv[i], "--race-3d-camera") == 0 && i + 1 < argc) {
-            /* developers: the game's own camera (the 3D picture lies over the 2D one) or the chase one */
+            /* the 3D camera ([video] race_3d_camera): chase, low, high, or game (the game's own camera:
+               the 3D picture lies over the 2D one, the self-check) */
             const char* v = argv[++i];
-            if (strcmp(v, "game") != 0 && strcmp(v, "chase") != 0) {
+            for (int c = 0; c < RACE3D_CAMERAS; ++c) {
+                if (strcmp(v, gpu_race3d_camera_names[c]) == 0) {
+                    race_3d_camera_opt = c;
+                }
+            }
+            if (race_3d_camera_opt < 0) {
                 print_usage(argv[0]);
                 return 1;
             }
-            gpu_race3d_set_camera(strcmp(v, "game") == 0 ? RACE3D_CAMERA_GAME : RACE3D_CAMERA_CHASE);
+        } else if (strcmp(argv[i], "--race-3d-cards") == 0 && i + 1 < argc) {
+            port_set_race_3d_cards(strtoul(argv[++i], NULL, 10));  /* tests, with --race-3d-check */
+        } else if (strcmp(argv[i], "--settings-check") == 0 && i + 1 < argc) {
+            settings_check_path = argv[++i];  /* tests: the settings written to FILE and read back */
         } else if (strcmp(argv[i], "--bonus-b-mod") == 0) {
             bonus_b_mod_opt = true;  /* tests: bonus B, a mod (bonus_mod.h); never on in tests otherwise */
         } else if (strcmp(argv[i], "--password-trace") == 0) {
@@ -455,6 +466,26 @@ int main(int argc, char* argv[]) {
 
     if (selftest) {
         return run_selftest();
+    }
+    if (settings_check_path != NULL) {
+        /* tests: the 3D settings from the command line written as tg3000.ini would hold them and
+           read back (no cartridge, no window; the program's own tg3000.ini untouched) */
+        static port_settings want, got;
+        settings_defaults(&want);
+        if (race_3d_opt >= 0) {
+            want.race_3d = race_3d_opt != 0;
+        }
+        if (race_3d_camera_opt >= 0) {
+            want.race_3d_camera = race_3d_camera_opt;
+        }
+        if (!settings_round_trip(settings_check_path, &want, &got)) {
+            printf("settings check: %s could not be written or read\n", settings_check_path);
+            return 1;
+        }
+        printf("settings check: race_3d=%s race_3d_camera=%s%s\n", got.race_3d ? "on" : "off",
+               gpu_race3d_camera_names[got.race_3d_camera],
+               got.race_3d == want.race_3d && got.race_3d_camera == want.race_3d_camera ? "" : " (not what was written)");
+        return 0;
     }
 
     uint8_t* rom_data = NULL;
@@ -638,6 +669,9 @@ int main(int argc, char* argv[]) {
     }
     if (race_3d_opt >= 0) {
         cfg->race_3d = race_3d_opt != 0;
+    }
+    if (race_3d_camera_opt >= 0) {
+        cfg->race_3d_camera = race_3d_camera_opt;
     }
 
     if (gpu_road_check != 0 || race_3d_check != 0) {

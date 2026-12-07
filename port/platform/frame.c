@@ -822,12 +822,14 @@ static const char* g_r3_shot_dir PORT_UNSAVED;
 static struct {
     unsigned long checked, in_3d, in_2d;
     double ms;  /* the facts and the scene queued, a picture */
+    unsigned long cards[3];  /* the cards drawn, by RACE_3D_CARD_* */
 } g_r3c PORT_UNSAVED;
 
 static void race_3d_check_line(const char* what) {
     printf("race 3d check%s: %lu race frames: %lu in 3D, %lu shown in 2D, %.2f ms a picture for the facts and "
-           "the scene\n",
-           what, g_r3c.checked, g_r3c.in_3d, g_r3c.in_2d, g_r3c.in_3d != 0u ? g_r3c.ms / (double)g_r3c.in_3d : 0.0);
+           "the scene; cards: %lu at their own depth, %lu own but by their box, %lu cut by their box\n",
+           what, g_r3c.checked, g_r3c.in_3d, g_r3c.in_2d, g_r3c.in_3d != 0u ? g_r3c.ms / (double)g_r3c.in_3d : 0.0,
+           g_r3c.cards[RACE_3D_CARD_OWN], g_r3c.cards[RACE_3D_CARD_OWN_BOX], g_r3c.cards[RACE_3D_CARD_BOX]);
     fflush(stdout);
 }
 
@@ -838,6 +840,35 @@ static void race_3d_check_total(void) {
 void port_set_race_3d_check(int n) {
     g_r3_check = n;
     atexit(race_3d_check_total);
+}
+
+/* Tests (--race-3d-cards F, with the check): frame F's cards counted, and the pairs of cards of
+   their own (a car's or an object's) whose boxes overlap on the screen at different depths. */
+static unsigned long g_r3_cards_frame PORT_UNSAVED;
+
+void port_set_race_3d_cards(unsigned long frame) {
+    g_r3_cards_frame = frame;
+}
+
+static void race_3d_cards_line(void) {
+    int own = 0, pairs = 0;
+    for (int i = 0; i < g_r3f.cards; ++i) {
+        const race_3d_card* a = &g_r3f.card[i];
+        if (a->from != RACE_3D_CARD_OWN) {
+            continue;
+        }
+        ++own;
+        for (int j = i + 1; j < g_r3f.cards; ++j) {
+            const race_3d_card* b = &g_r3f.card[j];
+            if (b->from == RACE_3D_CARD_OWN && a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1
+                && (a->z - b->z > 1.0f || b->z - a->z > 1.0f)) {
+                ++pairs;
+            }
+        }
+    }
+    printf("race 3d cards at frame %lu: %d cards, %d at their own depth, %d overlapping pairs at different depths\n",
+           g_frame_count, g_r3f.cards, own, pairs);
+    fflush(stdout);
 }
 
 void port_set_race_3d_shots(unsigned long first, unsigned long every, const char* dir) {
@@ -905,6 +936,7 @@ static SDL_Texture* race_3d_picture(void) {
     const char* why = NULL;
     bool blank = false;
     SDL_Texture* t = NULL;
+    gpu_race3d_set_camera(settings_current()->race_3d_camera);  /* the Video menu applies it at once */
     if (g_release != TG3000_USA) {
         why = "the Japanese and European cartridges (not measured for 3D)";
     } else if (!race_screen_3d_facts(&g_r3f, g_fb, &blank)) {
@@ -920,6 +952,12 @@ static SDL_Texture* race_3d_picture(void) {
         ++g_r3c.checked;
         if (t != NULL) {
             ++g_r3c.in_3d;
+            for (int i = 0; i < g_r3f.cards; ++i) {
+                ++g_r3c.cards[g_r3f.card[i].from % 3u];
+            }
+            if (g_r3_cards_frame != 0u && g_frame_count == g_r3_cards_frame) {
+                race_3d_cards_line();
+            }
             g_r3c.ms += (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
             if (g_r3_shot_dir != NULL && g_frame_count >= g_r3_shot_first
                 && (g_frame_count - g_r3_shot_first) % g_r3_shot_every == 0u) {

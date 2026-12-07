@@ -2,6 +2,7 @@
 
 #include "screens.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -795,6 +796,7 @@ static bool g_3d_rec PORT_UNSAVED;
 static bool g_3d_valid PORT_UNSAVED;
 static uint8_t* g_3d_kind PORT_UNSAVED;
 static uint32_t* g_3d_back PORT_UNSAVED;
+static int8_t* g_3d_bp PORT_UNSAVED;  /* the background's priority there (-1 none, or not drawn) */
 
 /* A new picture: no row is a road row until a view's pass says so. */
 static void race_hd_begin(void) {
@@ -1357,15 +1359,18 @@ void race_screen_3d_record(bool on) {
         g_3d_hud_px = (uint8_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
         g_3d_back = (uint32_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
         g_3d_layers = (uint32_t*)malloc((size_t)SCREEN_WIDTH * RACE_3D_LAYER_ROWS * sizeof(uint32_t));
-        if (g_3d_kind == NULL || g_3d_hud_px == NULL || g_3d_back == NULL || g_3d_layers == NULL) {
+        g_3d_bp = (int8_t*)malloc((size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
+        if (g_3d_kind == NULL || g_3d_hud_px == NULL || g_3d_back == NULL || g_3d_layers == NULL || g_3d_bp == NULL) {
             free(g_3d_kind);
             free(g_3d_hud_px);
             free(g_3d_back);
             free(g_3d_layers);
+            free(g_3d_bp);
             g_3d_kind = NULL;
             g_3d_hud_px = NULL;
             g_3d_back = NULL;
             g_3d_layers = NULL;
+            g_3d_bp = NULL;
         }
     }
     g_3d_rec = on && g_3d_layers != NULL;
@@ -1432,10 +1437,11 @@ static int race_3d_root(int* parent, int i) {
     return i;
 }
 
-/* The cards: the sprite table's entries on screen, grouped where their boxes touch (and groups
-   whose boxes overlap merged), each group one card at the depth of the road on its bottom line.
-   The minimap's two dots (minimap_car: the list's first entries, tile $0FD) are the HUD's. */
-static void race_3d_cards(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px) {
+/* The cards as phase 1 made them (the fallback): the sprite table's entries on screen, grouped where
+   their boxes touch (and groups whose boxes overlap merged), each group one card at the depth of the
+   road on its bottom line. The minimap's two dots (minimap_car: the list's first entries, tile $0FD)
+   are the HUD's. */
+static void race_3d_cards_by_box(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px) {
     typedef struct {
         int x0, y0, x1, y1;
     } box;
@@ -1533,8 +1539,454 @@ static void race_3d_cards(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px)
         c->y0 = (int16_t)g[i].y0;
         c->x1 = (int16_t)g[i].x1;
         c->y1 = (int16_t)g[i].y1;
+        c->u = c->x0;
+        c->v = c->y0;
         c->z = race_3d_z_at(f, (float)g[i].y1);
+        c->from = RACE_3D_CARD_BOX;
     }
+}
+
+/* ---- Phase 2: each car and roadside object its own card, at its own depth (DECISIONS, "3D mode,
+   phase 2"). The race's sprite stream (object_sprites_stream, $82:CBD4) walks the rows from the
+   camera out: on each row its track object (the table at $7E:8CB3, an entry a segment), then the
+   cars on that row (the race order $1E6A, each car's segment $FAB6); each one's sprites go into the
+   sprite table one after the other. So the table (after the minimap's two dots) is those owners'
+   sprites in that order. The owners are listed here from the same tables, each with its depth from
+   the game's own numbers (its row's scale $38EC, or for a car the ROM table $83:ACEC at its row's
+   distance $39EC plus its place in the row); the entries are then cut into consecutive runs, one an
+   owner, by where the owners stand on the screen (this camera's own pinhole on the game's numbers,
+   and a rival's colours: its record's $FAD1). The 2D picture is not consulted for any of this; the
+   chip's sums are not redone (the boxes come from the sprite table it filled). */
+
+#define R3_OWNERS 96
+#define R3_ENTRIES 128
+
+typedef struct {
+    uint8_t what;   /* R3_OBJECT, R3_PLAYER, R3_RIVAL */
+    int8_t pal;     /* a rival's colours (its record's $FAD1, bits 9-11); the player's second
+                       picture's; else -1 */
+    float z, s;     /* its depth, and pixels a world unit there (152 / z) */
+    float cx[4];    /* its places' columns (a group of four poles: four) */
+    int ncx;
+    float y0;       /* its foot's line */
+} r3_owner;
+enum { R3_OBJECT, R3_PLAYER, R3_RIVAL };
+
+typedef struct {
+    int k;          /* its index in the sprite table */
+    int x, y, dim;
+    uint8_t pal;
+    bool mask;      /* tile $EE: the chip's crest mask */
+} r3_entry;
+
+static float race_3d_scale_z(uint16_t h) {
+    return RACE_3D_FOCAL * 32768.0f / (float)h;
+}
+
+/* The cars on row slot r (between the slots r and r + 2) whose segment, as the stream saw it, is
+   `seg`: the records' copies made before this frame's move ($FAC1 = the place word $FAB5, $FAD5 =
+   the side $FABB; race_cars_frame keeps them, and the game has already moved the cars for the next
+   picture when the port draws this one). */
+static void race_3d_row_cars(r3_owner* o, int* n, uint16_t r, uint16_t seg) {
+    const bool player_drawn = (rd16(0x0244) & 0x0001u) == 0u;  /* the player's car as itself */
+    for (uint16_t i = 0; i < 40u && *n < R3_OWNERS; i = (uint16_t)(i + 2u)) {
+        const uint16_t car = rd16((uint16_t)(0x1E6Au + i));
+        if (car >= 20u * 0x35u || rd16((uint16_t)(0xFAC2u + car)) != seg) {
+            continue;
+        }
+        const uint16_t place = rd16((uint16_t)(0xFAC1u + car));
+        const uint16_t frame = (uint16_t)(((place >> 1) & 0x007Eu) + rd16((uint16_t)(0x39ECu + r)));
+        const uint16_t h = bus_rd16(tg3000_rom(0x83ACECu) + frame);
+        if (h < 256u) {
+            continue;
+        }
+        r3_owner* w = &o[(*n)++];
+        w->z = race_3d_scale_z(h);
+        w->s = (float)h / 32768.0f;
+        w->ncx = 1;
+        const float t = (float)(place & 0xFFu) / 256.0f;  /* its place in the row (dsp4's byte) */
+        if (car == 0u && player_drawn) {
+            int8_t up = (int8_t)rd8(0x0243u);
+            w->what = R3_PLAYER;
+            /* its colours: 7 (marker, body: + $0F00), 0 (bar, item) and its second picture's
+               ($0138 + $1F34; player_car_sprites) */
+            w->pal = (int8_t)(((0x0138u + rd16(0x1F34u)) >> 9) & 7u);
+            w->cx[0] = RACE_3D_CX;
+            w->y0 = RACE_3D_HORIZON + (float)((int)up + 0x33) * w->s;
+            if (rd16(0x021Au) == 0u && (rd16(0x1F18u) & 0x8000u) == 0u) {  /* its second picture, at $1F1C */
+                w->cx[1] = RACE_3D_CX - (float)(int16_t)rd16(0x1F1Cu) * (1.0f - t) * w->s;
+                w->ncx = 2;
+            }
+        } else {
+            const bool branch = (rd16((uint16_t)(0xFADEu + car)) & 0x0022u) == 0x0020u;
+            const uint16_t xa = branch ? 0x356Cu : 0x34ECu, ea = branch ? 0x376Cu : 0x36ECu;
+            const float x0 = (float)(int16_t)rd16((uint16_t)(xa + r)), x1 = (float)(int16_t)rd16((uint16_t)(xa + r + 2u));
+            const float e0 = (float)(int16_t)rd16((uint16_t)(ea + r)), e1 = (float)(int16_t)rd16((uint16_t)(ea + r + 2u));
+            const float side = (float)(int16_t)rd16((uint16_t)(0xFAD5u + car));
+            w->what = R3_RIVAL;
+            w->pal = (int8_t)((rd16((uint16_t)(0xFAD1u + car)) >> 9) & 7u);
+            w->cx[0] = RACE_3D_CX + (side - (x0 + (x1 - x0) * t)) * w->s;
+            w->y0 = RACE_3D_HORIZON + (e0 + (e1 - e0) * t) * w->s;
+        }
+    }
+}
+
+/* The owners in the stream's order (its walk, as object_sprites_stream_at: the segment it starts on
+   is $023E, the one the rows were built for; the armed jump and the segment's end move the walk as
+   they move the stream's). */
+static int race_3d_owners(r3_owner* o) {
+    const uint16_t end = rd16(0x0190u), nseg = rd16(0x019Au), seg0 = rd16(0x023Eu);
+    int n = 0;
+    if (nseg == 0u) {
+        return 0;
+    }
+    const uint16_t d18 = (uint16_t)(nseg << 2), d30 = (uint16_t)(rd16(0x1EDEu) << 2);
+    const uint32_t segw = (uint16_t)(rd16(0x019Cu) + rd16(0x1E5Eu));
+    const uint16_t d2e = (uint16_t)((uint16_t)(bus_rd16(0x840000u + segw) + 0x003Fu) << 2);
+    const uint16_t d36 = (rd16(0x1E66u) & 0x8000u) ? 0u : (uint16_t)(bus_rd16(0x840010u + segw) << 2);
+    uint16_t d16 = (uint16_t)(seg0 << 2), d2c = seg0;
+    if (end > 2u) {
+        race_3d_row_cars(o, &n, 0u, d2c);
+    }
+    for (uint16_t r = 2u; r < end && r < 0x100u && n < R3_OWNERS; r = (uint16_t)(r + 2u)) {
+        d2c = (uint16_t)(d2c + 1u);
+        if (d2c == nseg) {
+            d2c = 0u;
+        }
+        const uint16_t x = d16;
+        uint16_t a = (uint16_t)(x + 4u);
+        if (a >= d18) {
+            a = (uint16_t)(a - d18);
+        }
+        if (a == d30) {  /* the armed jump */
+            d16 = a;
+            d2c = (uint16_t)(rd16(0x1EE0u) + d2c);
+            const uint16_t j = rd16(0x1EE0u);
+            a = (uint16_t)((uint16_t)(j << 2) + d16 + ((j >> 14) & 1u));
+        }
+        if (a == d2e) {  /* the segment's end: its length */
+            a = (uint16_t)(a + d36);
+            d2c = (uint16_t)((d36 >> 2) + d2c);
+        }
+        d16 = a;
+        const uint16_t w = rd16((uint16_t)(0x8CB3u + x));
+        const uint16_t h = rd16((uint16_t)(0x38ECu + r));
+        if (w != 0u && h >= 256u) {
+            const uint16_t kind2 = (uint16_t)(((w >> 8) & 0x007Fu) << 1);
+            const uint16_t handler = bus_rd16(tg3000_rom(0x8280CEu) + kind2);
+            if (handler != 0xEA80u && handler != 0xDA46u && handler != 0x0000u) {  /* none, or no sprite */
+                r3_owner* q = &o[n++];
+                int p = (int)rd8((uint16_t)(0x8CB3u + x)) << 4;
+                if (p & 0x0800) {
+                    p -= 0x1000;
+                }
+                q->what = R3_OBJECT;
+                q->pal = -1;
+                q->z = race_3d_scale_z(h);
+                q->s = (float)h / 32768.0f;
+                q->y0 = RACE_3D_HORIZON + (float)(int16_t)rd16((uint16_t)(0x37ECu + r));
+                const float road = RACE_3D_CX - (float)(int16_t)rd16((uint16_t)(0x35ECu + r));
+                const int places[4] = {p, -p, -p - 0x80, p + 0x80};  /* object_sprite_group's four */
+                q->ncx = handler == 0xDB87u ? 4 : 1;
+                for (int i = 0; i < q->ncx; ++i) {
+                    q->cx[i] = road + (float)places[i] * q->s;
+                }
+            }
+        }
+        if ((uint16_t)(r + 2u) != end) {
+            race_3d_row_cars(o, &n, r, d2c);
+        }
+    }
+    return n;
+}
+
+/* How far an entry lies from where an owner stands (0 inside the room its sprites take; then
+   about one per 32 world units outside), and a rival's entries in other colours than its own. */
+static float race_3d_cost(const r3_entry* e, const r3_owner* o) {
+    static const float room[3][3] = {{64.0f, 320.0f, 128.0f},   /* half width, up, down */
+                                     {64.0f, 100.0f, 24.0f},
+                                     {56.0f, 96.0f, 12.0f}};
+    const float* rm = room[o->what];
+    const float ex = (float)e->x + (float)e->dim * 0.5f, ey = (float)e->y + (float)e->dim * 0.5f;
+    float near = 1.0e9f;
+    for (int i = 0; i < o->ncx; ++i) {
+        const float d = fabsf(ex - o->cx[i]);
+        near = d < near ? d : near;
+    }
+    const float dx = near > rm[0] * o->s ? near - rm[0] * o->s : 0.0f;
+    const float top = o->y0 - rm[1] * o->s, bottom = o->y0 + rm[2] * o->s;
+    const float dy = ey < top ? top - ey : (ey > bottom ? ey - bottom : 0.0f);
+    const float unit = 32.0f * o->s > 2.0f ? 32.0f * o->s : 2.0f;
+    /* inside the room, the nearer place still wins (a twentieth as much) */
+    float c = (dx + dy + 0.05f * near) / unit;
+    if (!e->mask && ((o->what == R3_RIVAL && e->pal != (uint8_t)o->pal)
+                     || (o->what == R3_PLAYER && e->pal != 0u && e->pal != 7u && e->pal != (uint8_t)o->pal))) {
+        c += 3.0f;  /* not its colours */
+    }
+    return c;
+}
+
+/* One entry's colour number at (px, row) of its box (0: see-through), as race_obj_line reads it. */
+static uint8_t race_3d_texel(const race_pieces* rp, const race_view* v, const uint8_t* b, int dim, int px, int row) {
+    const unsigned tile = b[2] | ((b[3] & 1u) << 8);
+    const bool hf = (b[3] & 0x40u) != 0u, vf = (b[3] & 0x80u) != 0u;
+    const int ry = vf ? dim - 1 - row : row, rx = hf ? dim - 1 - px : px;
+    const unsigned t = (tile & 0x100u) | ((tile + (unsigned)(rx >> 3)) & 0x0Fu) | ((tile + ((unsigned)(ry >> 3) << 4)) & 0xF0u);
+    const unsigned w0 = ((t & 0x100u) ? v->obj_second : 0x0000u) + (t & 0xFFu) * 16u + (unsigned)(ry & 7);
+    const unsigned w1 = w0 + 8u;
+    if (!rp->obj_have[w0] || !rp->obj_have[w1]) {
+        return 0u;
+    }
+    const uint8_t* g = rp->obj_gfx;
+    const int bit = 7 - (rx & 7);
+    return (uint8_t)(((g[2u * w0] >> bit) & 1u) | (((g[2u * w0 + 1u] >> bit) & 1u) << 1)
+                     | (((g[2u * w1] >> bit) & 1u) << 2) | (((g[2u * w1 + 1u] >> bit) & 1u) << 3));
+}
+
+/* The cards from the owners: false (and no card) when the table gives no owner or no entry. */
+static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px) {
+    static r3_owner o[R3_OWNERS];
+    static r3_entry e[R3_ENTRIES];
+    static float best[R3_ENTRIES][R3_OWNERS];
+    static uint8_t back[R3_ENTRIES][R3_OWNERS];
+    static uint8_t shown[SCREEN_HEIGHT][R3_ENTRIES];  /* the first 32 entries on each line */
+    static uint8_t taken[SCREEN_HEIGHT * SCREEN_WIDTH];
+    const race_view* v = &g_hd_views[0];
+    const race_pieces* rp = g_hd_rp;
+    const int m = race_3d_owners(o);
+    f->owners = m;
+    /* the entries on screen, the minimap's dots aside (the HUD's) */
+    int n = 0;
+    for (int k = 0; k < 128; ++k) {
+        const uint8_t* b = &oam[k * 4];
+        const uint8_t hi = (uint8_t)((oam[0x200 + (k >> 2)] >> ((k & 3) * 2)) & 3u);
+        const int dim = (hi & 2u) ? 16 : 8;
+        int x = b[0] | ((hi & 1u) << 8);
+        if (x >= 256) {
+            x -= 512;
+        }
+        const int y = b[1];
+        if (y >= 224 || x + dim <= 0) {
+            continue;
+        }
+        const unsigned tile = b[2] | ((b[3] & 1u) << 8);
+        if (k < 2 && tile == 0x0FDu) {
+            const int x0 = x < 0 ? 0 : x, x1 = x + dim > SCREEN_WIDTH ? SCREEN_WIDTH : x + dim;
+            for (int yy = y < 4 ? 4 : y; yy < y + dim && yy < RACE_TABLE_ROWS_END; ++yy) {
+                memset(&hud_px[yy * SCREEN_WIDTH + x0], 1, (size_t)(x1 - x0));
+            }
+            continue;
+        }
+        r3_entry* q = &e[n++];
+        q->k = k;
+        q->x = x;
+        q->y = y;
+        q->dim = dim;
+        q->pal = (uint8_t)((b[3] >> 1) & 7u);
+        q->mask = tile == 0x0EEu;
+    }
+    if (m == 0 || n == 0) {
+        return false;
+    }
+    /* each entry to an owner, the owners in order: the cheapest such cut */
+    for (int i = 0; i < m; ++i) {
+        best[0][i] = race_3d_cost(&e[0], &o[i]);
+    }
+    for (int k = 1; k < n; ++k) {
+        float run = 1.0e30f;
+        int arg = 0;
+        for (int i = 0; i < m; ++i) {
+            if (best[k - 1][i] < run) {
+                run = best[k - 1][i];
+                arg = i;
+            }
+            best[k][i] = run + race_3d_cost(&e[k], &o[i]);
+            back[k][i] = (uint8_t)arg;
+        }
+    }
+    int owner_of[R3_ENTRIES];
+    {
+        int i = 0;
+        for (int q = 1; q < m; ++q) {
+            if (best[n - 1][q] < best[n - 1][i]) {
+                i = q;
+            }
+        }
+        for (int k = n - 1; k >= 0; --k) {
+            owner_of[k] = i;
+            i = back[k][i];
+        }
+    }
+    /* which entries show on each line: the first 32 there (race_obj_line) */
+    memset(shown, 0, sizeof shown);
+    for (int y = 4; y < RACE_TABLE_ROWS_END; ++y) {
+        int count = 0;
+        for (int k = 0; k < 128 && count < 32; ++k) {
+            const uint8_t* b = &oam[k * 4];
+            const uint8_t hi = (uint8_t)((oam[0x200 + (k >> 2)] >> ((k & 3) * 2)) & 3u);
+            const int dim = (hi & 2u) ? 16 : 8;
+            int x = b[0] | ((hi & 1u) << 8);
+            if (x >= 256) {
+                x -= 512;
+            }
+            if (((y - b[1]) & 0xFF) >= dim || x + dim <= 0) {
+                continue;
+            }
+            shown[y][k] = 1u;
+            ++count;
+        }
+    }
+    /* each owner's entries, in pieces whose boxes touch: a card each */
+    int ax = 1, ay = 1, shelf = 0;  /* the atlas's next place (a see-through texel around each) */
+    memset(&g_3d_layers[(size_t)RACE_3D_ATLAS_ROW * SCREEN_WIDTH], 0,
+           (size_t)RACE_3D_ATLAS_ROWS * SCREEN_WIDTH * sizeof(uint32_t));
+    f->cards = 0;
+    for (int k0 = 0; k0 < n;) {
+        int k1 = k0;
+        while (k1 < n && owner_of[k1] == owner_of[k0]) {
+            ++k1;
+        }
+        const r3_owner* w = &o[owner_of[k0]];
+        int parent[R3_ENTRIES];
+        for (int k = k0; k < k1; ++k) {
+            parent[k] = k;
+        }
+        for (int i = k0; i < k1; ++i) {
+            for (int j = i + 1; j < k1; ++j) {
+                if (e[i].x <= e[j].x + e[j].dim && e[j].x <= e[i].x + e[i].dim && e[i].y <= e[j].y + e[j].dim
+                    && e[j].y <= e[i].y + e[i].dim) {
+                    parent[race_3d_root(parent, j)] = race_3d_root(parent, i);
+                }
+            }
+        }
+        /* a car's whole box against where the tables put it (an object: each piece against its
+           nearest place) */
+        int bx0 = 9999, bx1 = -9999, by1 = -9999;
+        for (int k = k0; k < k1; ++k) {
+            bx0 = e[k].x < bx0 ? e[k].x : bx0;
+            bx1 = e[k].x + e[k].dim > bx1 ? e[k].x + e[k].dim : bx1;
+            by1 = e[k].y + e[k].dim > by1 ? e[k].y + e[k].dim : by1;
+        }
+        bool car_ok = true;
+        if (w->what != R3_OBJECT) {
+            const float mid = (float)(bx0 + bx1) * 0.5f;
+            const float slack_x = (w->what == R3_PLAYER ? 96.0f : 40.0f) * w->s + 8.0f;
+            const float slack_y = 24.0f * w->s + 6.0f;
+            car_ok = fabsf(mid - w->cx[0]) <= slack_x && fabsf((float)by1 - w->y0) <= slack_y;
+        }
+        for (int root = k0; root < k1; ++root) {
+            if (race_3d_root(parent, root) != root || f->cards >= RACE_3D_CARDS) {
+                continue;
+            }
+            int x0 = 9999, y0 = 9999, x1 = -9999, y1 = -9999;
+            for (int k = k0; k < k1; ++k) {
+                if (race_3d_root(parent, k) == root) {
+                    x0 = e[k].x < x0 ? e[k].x : x0;
+                    y0 = e[k].y < y0 ? e[k].y : y0;
+                    x1 = e[k].x + e[k].dim > x1 ? e[k].x + e[k].dim : x1;
+                    y1 = e[k].y + e[k].dim > y1 ? e[k].y + e[k].dim : y1;
+                }
+            }
+            x0 = x0 < 0 ? 0 : x0;
+            x1 = x1 > SCREEN_WIDTH ? SCREEN_WIDTH : x1;
+            y0 = y0 < 4 ? 4 : y0;
+            y1 = y1 > RACE_TABLE_ROWS_END ? RACE_TABLE_ROWS_END : y1;
+            if (x0 >= x1 || y0 >= y1) {
+                continue;
+            }
+            bool ok = car_ok;
+            if (w->what == R3_OBJECT) {
+                const float mid = (float)(x0 + x1) * 0.5f;
+                float d = 1.0e9f;
+                for (int i = 0; i < w->ncx; ++i) {
+                    const float dd = fabsf(mid - w->cx[i]);
+                    d = dd < d ? dd : d;
+                }
+                ok = d <= 96.0f * w->s + 8.0f;
+            }
+            const int cw = x1 - x0, ch = y1 - y0;
+            race_3d_card* c = &f->card[f->cards];
+            c->x0 = (int16_t)x0;
+            c->y0 = (int16_t)y0;
+            c->x1 = (int16_t)x1;
+            c->y1 = (int16_t)y1;
+            c->z = ok ? w->z : race_3d_z_at(f, (float)y1);
+            if (ax + cw > SCREEN_WIDTH - 1) {
+                ax = 1;
+                ay += shelf;
+                shelf = 0;
+            }
+            if (ay + ch > RACE_3D_ATLAS_ROWS - 1 || cw > SCREEN_WIDTH - 2) {  /* no room: cut from the objects layer */
+                c->u = c->x0;
+                c->v = c->y0;
+                c->from = RACE_3D_CARD_BOX;
+                ++f->cards;
+                continue;
+            }
+            /* its own picture: its entries alone, the first opaque one winning, as the 2D picture
+               draws them (the first 32 on a line, the background's priority where it is on screen) */
+            uint32_t* dst = &g_3d_layers[(size_t)(RACE_3D_ATLAS_ROW + ay) * SCREEN_WIDTH + ax];
+            for (int yy = 0; yy < ch; ++yy) {
+                memset(&dst[yy * SCREEN_WIDTH], 0, (size_t)cw * sizeof(uint32_t));
+                memset(&taken[yy * SCREEN_WIDTH], 0, (size_t)cw);
+            }
+            bool any = false;
+            for (int k = k0; k < k1; ++k) {
+                if (race_3d_root(parent, k) != root) {
+                    continue;
+                }
+                const uint8_t* b = &oam[e[k].k * 4];
+                const unsigned pal = (b[3] >> 1) & 7u;
+                const uint8_t prio = (uint8_t)((b[3] >> 4) & 3u);
+                for (int row = 0; row < e[k].dim; ++row) {
+                    const int sy = e[k].y + row;
+                    if (sy < y0 || sy >= y1 || !shown[sy][e[k].k]) {
+                        continue;
+                    }
+                    for (int px = 0; px < e[k].dim; ++px) {
+                        const int sx = e[k].x + px;
+                        if (sx < x0 || sx >= x1) {
+                            continue;
+                        }
+                        uint8_t* tk = &taken[(sy - y0) * SCREEN_WIDTH + (sx - x0)];
+                        if (*tk) {
+                            continue;
+                        }
+                        const uint8_t cn = race_3d_texel(rp, v, b, e[k].dim, px, row);
+                        if (cn == 0u) {
+                            continue;
+                        }
+                        *tk = 1u;
+                        const int i = sy * SCREEN_WIDTH + sx;
+                        const int bp = g_3d_bp[i];
+                        if (hud_px[i] || !(prio == 3u || (prio == 2u && bp < 1) || (prio <= 1u && bp < 0))) {
+                            continue;  /* the background wins there (or the minimap's dot) */
+                        }
+                        const uint8_t index = (uint8_t)(0x80u + pal * 16u + cn);
+                        const unsigned ck = (unsigned)(index - 0x71u) * 2u;
+                        if (index >= 0xF1u ? v->car_colours == NULL
+                                           : (v->colours_n != 0u && ck + 2u > v->colours_n)) {
+                            continue;  /* a colour race_obj_colour would stop on: none */
+                        }
+                        dst[(sy - y0) * SCREEN_WIDTH + (sx - x0)] =
+                            race_hd_bright(race_obj_colour(v, index), g_hd_bright) | 0xFF000000u;
+                        any = true;
+                    }
+                }
+            }
+            if (!any) {
+                continue;
+            }
+            c->u = (int16_t)ax;
+            c->v = (int16_t)(RACE_3D_ATLAS_ROW + ay);
+            c->from = ok ? RACE_3D_CARD_OWN : RACE_3D_CARD_OWN_BOX;
+            ++f->cards;
+            ax += cw + 1;  /* a texel apart */
+            shelf = ch + 1 > shelf ? ch + 1 : shelf;
+        }
+        k0 = k1;
+    }
+    return true;
 }
 
 /* A row's four colours from their source (8 bytes, the lowest address first): road 1's in bank
@@ -1586,7 +2038,9 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
         return false;
     }
     const bool colour_road = (rd16(0x01E4u) & 0x8000u) == 0u;  /* the Infra-Red item's blend */
-    const uint16_t x0 = (uint16_t)((rd16(0x0226u) << 1) & 0x3Eu);
+    /* the rows' track index: from the segment they were built for ($023E = $0226 when road_rows_build
+       ran; the game has moved $0226 on for the next picture by the time the port draws this one) */
+    const uint16_t x0 = (uint16_t)((rd16(0x023Eu) << 1) & 0x3Eu);
     f->rows = n;
     int m = 0x33, shown = 0;  /* road_rows_project's line limit (header word 2) and the lowest so far */
     for (int j = 0; j < n; ++j) {
@@ -1683,9 +2137,12 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             const float x2 = r1->z > r0->z + 1.0f ? r0->x2 + (r1->x2 - r0->x2) * (z - r0->z) / (r1->z - r0->z) : r0->x2;
             float l = 1.0f, rr = 0.0f;
             if (hr->road && hr->wl <= hr->wr) {
-                /* a window reaching the screen's side goes on past it */
-                l = hr->wl <= 0 ? -4096.0f : ((float)hr->wl - RACE_3D_CX) * s - x2;
-                rr = hr->wr >= SCREEN_WIDTH - 1 ? 4096.0f : ((float)hr->wr + 1.0f - RACE_3D_CX) * s - x2;
+                /* a window across the whole line (a finish line) goes on past the screen's sides; one
+                   reaching only one side stops there (phase 2: going on, it showed as a white band
+                   over the grass beside the road from the chase camera, shop_lvl5 frame 4506) */
+                const bool whole = hr->wl <= 0 && hr->wr >= SCREEN_WIDTH - 1;
+                l = whole ? -4096.0f : ((float)hr->wl - RACE_3D_CX) * s - x2;
+                rr = whole ? 4096.0f : ((float)hr->wr + 1.0f - RACE_3D_CX) * s - x2;
             }
             f->near_z[f->near_n] = z;
             f->near_l2[f->near_n] = l;
@@ -1708,7 +2165,10 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
     /* the cards, and the minimap's dots for the HUD */
     uint8_t* hud_px = g_3d_hud_px;
     memset(hud_px, 0, (size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
-    race_3d_cards(f, g_hd_views[0].oam, hud_px);
+    f->owners = 0;
+    if (!race_3d_cards_owned(f, g_hd_views[0].oam, hud_px)) {
+        race_3d_cards_by_box(f, g_hd_views[0].oam, hud_px);
+    }
     /* the layers */
     uint32_t* obj = g_3d_layers;
     uint32_t* hud = &g_3d_layers[SCREEN_WIDTH * SCREEN_HEIGHT];
@@ -1746,7 +2206,7 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
     static race_bands bd;
     race_bands_read(&bd, v);
     const uint8_t first_band = rd8((uint16_t)(v->band_lines + rd16(v->band_first_at)));
-    const bool rec_3d = g_3d_rec && g_3d_kind != NULL && g_3d_back != NULL;
+    const bool rec_3d = g_3d_rec && g_3d_kind != NULL && g_3d_back != NULL && g_3d_bp != NULL;
 
     /* The rows: BG1's table and BG2's. Above the first band BG2 shows inside window 2 (W12SEL
        $C2), behind BG1 by priority (BG1 1, BG2 1, BG1 0, BG2 0): drawn there from its own rows
@@ -1819,6 +2279,7 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
                 g_drawn[i] = 1u;
                 if (rec3d) {
                     g_3d_kind[i] = RACE_3D_PX_HUD;
+                    g_3d_bp[i] = -1;
                 }
                 continue;
             }
@@ -1830,6 +2291,7 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
                 g_drawn[i] = 0u;
                 if (rec3d) {
                     g_3d_kind[i] = RACE_3D_PX_UNDRAWN;
+                    g_3d_bp[i] = -1;
                 }
                 continue;
             }
@@ -1852,6 +2314,7 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
             if (rec3d) {
                 g_3d_back[i] = bc;
                 g_3d_kind[i] = RACE_3D_PX_BACK;
+                g_3d_bp[i] = (int8_t)bp;
             }
             if (o->colour != 0u
                 && (o->prio == 3u || (o->prio == 2u && bp < 1) || (o->prio <= 1u && bp < 0))) {

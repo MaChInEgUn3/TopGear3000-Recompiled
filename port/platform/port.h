@@ -74,6 +74,9 @@ void port_set_race_3d_check(int n);
 /* Developers, with --race-3d-check: --race-3d-shots FIRST EVERY DIR saves every EVERY-th frame's 3D
    picture from FIRST as DIR/race3d_NNNNN.bmp. */
 void port_set_race_3d_shots(unsigned long first, unsigned long every, const char* dir);
+/* Tests, with --race-3d-check: at FRAME print its 3D cards' count and the pairs of a car's or an
+   object's own cards that overlap on the screen at different depths. */
+void port_set_race_3d_cards(unsigned long frame);
 /* EXPERIMENTAL, off by default (--race-60, [game] race_60): the race one refresh a step, about 60
    pictures a second; the one-player race's HUD drawn after the frame-taking NMI; the split race
    paced as --split-smooth (docs/DECISIONS.md, "Experimental: 60 pictures a second in the race"). */

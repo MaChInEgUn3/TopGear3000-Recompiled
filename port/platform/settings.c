@@ -10,6 +10,7 @@
 #include "file_utf8.h"
 #include "settings.h"
 #include "gpu_present.h"
+#include "gpu_race3d.h"
 #include "present_filter.h"
 #include "speed_units.h"
 
@@ -98,6 +99,7 @@ void settings_defaults(port_settings* s) {
     s->renderer = RENDERER_AUTO;
     s->internal_scale = 1;
     s->race_3d = false;
+    s->race_3d_camera = RACE3D_CAMERA_CHASE;
     s->speed_units = SPEED_UNITS_GAME;
     s->music_volume = 100;
     s->effects_volume = 100;
@@ -204,6 +206,9 @@ static bool write_file(const char* path, const port_settings* s) {
             "; EXPERIMENTAL: on draws the one-player race as a 3D scene (the GPU renderer only;\n"
             "; anything it cannot draw is shown as the original picture), off the original\n"
             "race_3d=%s\n"
+            "; the 3D race's camera: chase (behind the car, above it), low (closer and lower),\n"
+            "; high (far above), game (the game's own view: the 3D scene over the original picture)\n"
+            "race_3d_camera=%s\n"
             "\n"
             "[sound]\n"
             "; the music's and the sound effects' volume, 0 to 100 (%%); effects include the engine\n"
@@ -225,7 +230,8 @@ static bool write_file(const char* path, const port_settings* s) {
             s->bonus_helper ? "true" : "false", s->bonus_b_mod ? "true" : "false",
             present_filter_names[s->picture_filter],
             s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->internal_scale,
-            speed_units_names[s->speed_units], s->rom_path, s->race_3d ? "on" : "off", s->music_volume,
+            speed_units_names[s->speed_units], s->rom_path, s->race_3d ? "on" : "off",
+            gpu_race3d_camera_names[s->race_3d_camera], s->music_volume,
             s->effects_volume,
             s->mute_unfocused ? "true" : "false", s->cheat_shop_unlock ? "true" : "false");
     for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
@@ -417,8 +423,18 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
     }
 }
 
-/* [video] race_3d: on|off (true|false taken too) */
+/* [video] race_3d: on|off (true|false taken too); race_3d_camera: chase|low|high|game */
 static void read_video(port_settings* s, int line, const char* key, const char* value) {
+    if (strcmp(key, "race_3d_camera") == 0) {
+        for (int i = 0; i < RACE3D_CAMERAS; ++i) {
+            if (SDL_strcasecmp(value, gpu_race3d_camera_names[i]) == 0) {
+                s->race_3d_camera = i;
+                return;
+            }
+        }
+        warn(line, "bad value for", key, value);
+        return;
+    }
     if (strcmp(key, "race_3d") != 0) {
         warn(line, "unknown setting", key, NULL);
         return;
@@ -427,6 +443,7 @@ static void read_video(port_settings* s, int line, const char* key, const char* 
         s->race_3d = true;
     } else if (SDL_strcasecmp(value, "off") == 0) {
         s->race_3d = false;
+    s->race_3d_camera = RACE3D_CAMERA_CHASE;
     } else if (!parse_bool(value, &s->race_3d)) {
         warn(line, "bad value for", key, value);
     }
@@ -486,18 +503,8 @@ static void read_cheats(port_settings* s, int line, const char* key, const char*
     }
 }
 
-void settings_load_file(port_settings* s) {
-    char path[1024];
-    file_path(path, sizeof path);
-
-    FILE* f = fopen_utf8(path, "r");
-    if (f == NULL) {
-        port_settings d;
-        settings_defaults(&d);
-        write_file(path, &d);
-        *file_copy() = *s;
-        return;
-    }
+/* The lines of an open settings file into s (what it does not name keeps s's value). */
+static void read_from(FILE* f, port_settings* s) {
     enum section section = SECTION_NONE;
     int section_player = 0;     /* the player of a SECTION_PAD / SECTION_PAD_ALT */
     /* A file from before [pad2] (player 2 used [pad]) or before [pad3] and [pad4]: a player
@@ -618,7 +625,6 @@ void settings_load_file(port_settings* s) {
             }
         }
     }
-    fclose(f);
     for (int p = 1; p < SETTINGS_PLAYERS; ++p) {
         for (int i = 0; i < SETTINGS_BUTTONS; ++i) {
             if (!saw_pad[p]) {
@@ -629,5 +635,35 @@ void settings_load_file(port_settings* s) {
             }
         }
     }
+}
+
+void settings_load_file(port_settings* s) {
+    char path[1024];
+    file_path(path, sizeof path);
+
+    FILE* f = fopen_utf8(path, "r");
+    if (f == NULL) {
+        port_settings d;
+        settings_defaults(&d);
+        write_file(path, &d);
+        *file_copy() = *s;
+        return;
+    }
+    read_from(f, s);
+    fclose(f);
     *file_copy() = *s;
+}
+
+bool settings_round_trip(const char* path, const port_settings* s, port_settings* out) {
+    if (!write_file(path, s)) {
+        return false;
+    }
+    FILE* f = fopen_utf8(path, "r");
+    if (f == NULL) {
+        return false;
+    }
+    settings_defaults(out);
+    read_from(f, out);
+    fclose(f);
+    return true;
 }

@@ -46,6 +46,7 @@ extern "C" {
 #include "cheats.h"
 #include "game_codes.h"
 #include "gpu_present.h"
+#include "gpu_race3d.h"
 #include "game_names.h"
 #include "mixer.h"
 #include "password_typer.h"
@@ -1340,6 +1341,25 @@ void menu_video() {
                   "Japanese and European cartridges, the classic renderer) shows the original picture.")) {
         g.edit.race_3d = !g.edit.race_3d;
         changed("race_3d=%s", g.edit.race_3d ? "on" : "off");
+    }
+    /* the 3D race's camera (gpu_race3d.h): fixed places behind the car, or the game's own view */
+    static const int k_camera_order[] = {RACE3D_CAMERA_CHASE, RACE3D_CAMERA_LOW, RACE3D_CAMERA_HIGH, RACE3D_CAMERA_GAME};
+    static const char* const k_camera_label[RACE3D_CAMERAS] = {"Chase", "Original view", "Low chase", "High"};
+    static const char* const k_camera_tip[RACE3D_CAMERAS] = {
+        "Behind and above the car: the road's bends and hills seen in 3D (the default).",
+        "The game's own camera: the 3D scene lies where the original picture is.",
+        "Closer behind the car and lower: the car bigger.",
+        "Far above and behind: the road ahead seen from the air."};
+    if (drop_sub_begin("3D camera", k_camera_label[g.edit.race_3d_camera],
+                       "Where the 3D race is seen from (with 3D race on).")) {
+        for (int i : k_camera_order) {
+            if (drop_item(k_camera_label[i], nullptr, MARK_RADIO, g.edit.race_3d_camera == i, true, k_camera_tip[i])
+                && g.edit.race_3d_camera != i) {
+                g.edit.race_3d_camera = i;
+                changed("race_3d_camera=%s", gpu_race3d_camera_names[i]);
+            }
+        }
+        drop_sub_end();
     }
     char renderer_tip[160];
     snprintf(renderer_tip, sizeof renderer_tip,
@@ -3699,6 +3719,7 @@ extern "C" void overlay_sync(void) {
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
         now->race_3d = g.edit.race_3d;
+        now->race_3d_camera = g.edit.race_3d_camera;
         now->speed_units = g.edit.speed_units;
         now->music_volume = g.edit.music_volume;
         now->effects_volume = g.edit.effects_volume;

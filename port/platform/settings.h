@@ -71,6 +71,7 @@ typedef struct {
     int renderer;        /* [game] renderer: gpu_present.h's RENDERER_* (auto, gpu, classic), as --renderer; next start */
     int speed_units;     /* [game] speed_units: speed_units.h's SPEED_UNITS_* (game, kph, mph) */
     bool race_3d;        /* [video] race_3d: EXPERIMENTAL, the one-player race drawn as a 3D scene (gpu_race3d.h); on|off */
+    int race_3d_camera;  /* [video] race_3d_camera: gpu_race3d.h's RACE3D_CAMERA_* (chase, low, high, game) */
     int music_volume;    /* [sound] music: 0 to 100 (%), the songs */
     int effects_volume;  /* [sound] effects: 0 to 100 (%), the sound effects and the race's engine */
     bool mute_unfocused; /* [sound] mute_unfocused: silent while the window is not in front */
@@ -102,5 +103,8 @@ port_settings* settings_file(void);
 /* Write s to tg3000.ini next to the program, the whole file (the same layout and comments as the
    defaults'; lines a player added by hand are not kept). False when it cannot be written. */
 bool settings_save_file(const port_settings* s);
+/* Tests: s written to `path` as tg3000.ini would be, then read back into out (from the defaults);
+   the program's own tg3000.ini is not touched. False when the file cannot be written or read. */
+bool settings_round_trip(const char* path, const port_settings* s, port_settings* out);
 
 #endif

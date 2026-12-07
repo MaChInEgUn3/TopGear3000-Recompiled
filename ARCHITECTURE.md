@@ -110,8 +110,16 @@
   command buffer submitted before the renderer's, into a 256k x 224k texture the filters show;
   from `race_screen_3d_facts`: the road's rows `road_rows_project` and `road_rows_project2` wrote
   (camera-space points: X = -`$34EC`, Y = -`$36EC`, Z = 152 x 32768 / `$38EC`), each row's colours,
-  road 2's span, the road picture's scale-1 lines as runs of colour numbers, the sprite groups as
-  cards, and three 256x224 layers of the picture race_screen.c drew (objects, HUD, background);
+  road 2's span, the road picture's scale-1 lines as runs of colour numbers, the cards, and three
+  256x224 layers of the picture race_screen.c drew (objects, HUD, background) plus the cards' own
+  pictures. Phase 2: each car and roadside object is its own card at its own depth: the owners
+  listed from the game's tables in the sprite stream's order (the track's objects `$7E:8CB3` by
+  segment from `$023E`, the cars by `$1E6A` and their pre-move copies `$FAC1`/`$FAD5`, depths from
+  `$38EC` or the ROM table `$83:ACEC`), the sprite table's entries cut into one run an owner by
+  where each stands (`race_3d_cards_owned`), each owner's sprites drawn alone into an atlas; phase
+  1's screen groups (`race_3d_cards_by_box`) are the fallback. The camera: `[video]
+  race_3d_camera` (chase, low, high, game), the Video menu's "3D camera"; past half the farthest
+  row the road fades toward the horizon's colour (not for the game's own camera);
   checked at start-up by a drawn-and-read-back probe; anything it does not draw (classic renderer,
   split, VS, JP/EU, a check failing) shows the picture as before, the reason in the debug report's
   `# 3d:` lines). Presentation only: tests and
@@ -210,8 +218,13 @@ CLI modes:
   3D in a hidden window on the GPU renderer (3D on unless `--race-3d off`), counts those drawn in 3D
   and those shown in 2D (with the reasons), a pass line at N and a total at the end (no GPU
   renderer: exit 77); `--race-3d-shots FIRST EVERY DIR` (developers, with the check) saves the 3D
-  pictures as BMPs; `--race-3d-camera game|chase` (developers) puts the 3D camera at the game's own
-  (the scene then lies over the 2D picture: a self-check) or behind it (the default).
+  pictures as BMPs; `--race-3d-camera chase|low|high|game` (setting, `[video] race_3d_camera`;
+  the Video menu's "3D camera") picks the 3D camera: `game` is the game's own (the scene then lies
+  over the 2D picture: a self-check), the others behind and above it (chase the default);
+  `--race-3d-cards F` (tests, with the check) prints frame F's card count and the pairs of a car's
+  or object's own cards that overlap at different depths; `--settings-check FILE` (tests) writes
+  the settings from the command line to FILE as `tg3000.ini` holds them, reads them back and prints
+  the 3D ones (no cartridge or window needed).
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).
 - `--state-test SAVE LOAD` (tests): save a state at the top of refresh SAVE, load it at the top of
   refresh LOAD, then check that refreshes SAVE..LOAD-1 run again exactly as the first time

@@ -864,6 +864,60 @@ set_tests_properties(game_race_3d_memory_same PROPERTIES
   PASS_REGULAR_EXPRESSION "memory: the same"
   SKIP_REGULAR_EXPRESSION "memory: skipped"
 )
+# 3D phase 2 (docs/DECISIONS.md, "3D mode, phase 2"): at shop_lvl5 frame 4506 the player's car and
+# a rival overlap on the screen; each car and roadside object is its own card at its own depth, so
+# some of their cards overlap at different depths (phase 1's one card per screen group: none).
+# A save state loaded and a reset in the race with 3D on replay exactly. GPU only (77 elsewhere).
+add_test(NAME game_race_3d_cards
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4510 --race-3d-check 100000
+          --race-3d-cards 4506
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_cards PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d cards at frame 4506: [0-9]+ cards, [0-9]+ at their own depth, [1-9][0-9]* overlapping pairs at different depths"
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
+add_test(NAME game_race_3d_state_test
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4700 --race-3d-check 100000
+          --state-test 4400 4600 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_3d.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+add_test(NAME game_race_3d_reset_test
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4700 --race-3d-check 100000
+          --reset-test 4600 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/reset_test_race_3d.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_state_test PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 4400-4599 .*race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D")
+set_tests_properties(game_race_3d_reset_test PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 0-4599 after the reset .*race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D")
+set_tests_properties(game_race_3d_state_test game_race_3d_reset_test PROPERTIES
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported|state test: FAIL"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
+# The 3D camera the player chooses ([video] race_3d_camera): written to a settings file as
+# tg3000.ini holds it and read back; no cartridge or window needed.
+foreach(_cam chase low high game)
+  add_test(NAME settings_race_3d_camera_${_cam}
+    COMMAND tg3000 --settings-check "${CMAKE_CURRENT_BINARY_DIR}/settings_check_${_cam}.ini"
+            --race-3d on --race-3d-camera ${_cam}
+  )
+  set_tests_properties(settings_race_3d_camera_${_cam} PROPERTIES
+    PASS_REGULAR_EXPRESSION "settings check: race_3d=on race_3d_camera=${_cam}\n"
+    FAIL_REGULAR_EXPRESSION "not what was written|could not"
+  )
+endforeach()
+add_test(NAME settings_race_3d_defaults
+  COMMAND tg3000 --settings-check "${CMAKE_CURRENT_BINARY_DIR}/settings_check_defaults.ini"
+)
+set_tests_properties(settings_race_3d_defaults PROPERTIES
+  PASS_REGULAR_EXPRESSION "settings check: race_3d=off race_3d_camera=chase\n"
+)
 # The same for the Mode 7 screens (local movies; every picture of the screen in the run is checked,
 # the pass line comes once enough were, past the turned or scaled views): the title with its
 # launches (title_22fe.txt: about 2650 title pictures, 812 of them turned, from port frame 20970;

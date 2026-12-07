@@ -196,7 +196,10 @@ const char* race_screen_gpu_declined(void);
 #define RACE_3D_ROWS 32        /* the rows ahead: 27 or 28 in every race measured */
 #define RACE_3D_RUNS 48        /* runs of one colour number across the road picture's line */
 #define RACE_3D_CARDS 128      /* sprite groups (at most one a sprite-table entry) */
-#define RACE_3D_LAYER_ROWS (3 * SCREEN_HEIGHT)  /* the layers' texture: objects, HUD, background */
+#define RACE_3D_ATLAS_ROW (3 * SCREEN_HEIGHT)   /* the cards' own pictures start on this texture row */
+#define RACE_3D_ATLAS_ROWS (2 * SCREEN_HEIGHT)
+#define RACE_3D_LAYER_ROWS (RACE_3D_ATLAS_ROW + RACE_3D_ATLAS_ROWS)  /* the layers' texture: objects,
+                                                   HUD, background, then the cards' own pictures */
 typedef struct {
     float x, y, z;          /* road 1's centre here (x = -$34EC, y = -$36EC, z = 152 x 32768 / h) */
     float x2;               /* road 2's centre (-$356C) */
@@ -210,9 +213,17 @@ typedef struct {
     float u0, u1;           /* across the road from its centre, world units (the line's columns - 511.5) */
     uint8_t n;              /* its colour number 1..4 */
 } race_3d_run;
+enum {
+    RACE_3D_CARD_BOX,       /* cut from the objects layer, at the depth of the road on its bottom line */
+    RACE_3D_CARD_OWN,       /* one car's or roadside object's own sprites, at its depth from the tables */
+    RACE_3D_CARD_OWN_BOX    /* its own sprites, but its box too far from where the tables put it: the
+                               depth of the road on its bottom line */
+};
 typedef struct {
     int16_t x0, y0, x1, y1; /* its box in the 256x224 picture, [x0, x1) x [y0, y1) */
-    float z;                /* the depth of the road on its bottom line */
+    int16_t u, v;           /* its picture's top left texel in the layers' texture */
+    float z;                /* its depth (camera space) */
+    uint8_t from;           /* RACE_3D_CARD_* */
 } race_3d_card;
 typedef struct {
     int rows;
@@ -221,6 +232,7 @@ typedef struct {
     race_3d_run run[2][2][RACE_3D_RUNS];
     int cards;
     race_3d_card card[RACE_3D_CARDS];
+    int owners;                         /* cars and roadside objects the tables placed on the rows */
     int first_line;                     /* the 2D picture's first road line (the sky's bottom) */
     /* Below the first row (its line down to 219): road 2 as the 2D picture showed it, each line's
        window taken back to the road at that line's depth; the nearest first. */
@@ -228,7 +240,9 @@ typedef struct {
     float near_z[SCREEN_HEIGHT], near_l2[SCREEN_HEIGHT], near_r2[SCREEN_HEIGHT];
     const uint32_t* layers;             /* 256 x RACE_3D_LAYER_ROWS ARGB: rows 0-223 the objects
                                            (alpha 0 elsewhere), 224-447 the HUD (alpha 0 elsewhere),
-                                           448-671 the background under both, lit */
+                                           448-671 the background under both, lit; from
+                                           RACE_3D_ATLAS_ROW the cards' own pictures (alpha 0
+                                           around them) */
 } race_3d_facts;
 /* Record what the 3D facts need while drawing the next pictures (frame.c, before the draw; the
    2D picture is drawn exactly the same either way). */
