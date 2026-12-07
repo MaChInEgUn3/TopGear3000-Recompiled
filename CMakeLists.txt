@@ -866,7 +866,7 @@ set_tests_properties(game_race_3d_memory_same PROPERTIES
 )
 # 3D phase 2 (docs/DECISIONS.md, "3D mode, phase 2"): at shop_lvl5 frame 4506 the player's car and
 # a rival overlap on the screen; each car and roadside object is its own card at its own depth, so
-# some of their cards overlap at different depths (phase 1's one card per screen group: none).
+# the two cars' cards overlap at different depths (phase 1's one card per screen group: none).
 # A save state loaded and a reset in the race with 3D on replay exactly. GPU only (77 elsewhere).
 add_test(NAME game_race_3d_cards
   COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4510 --race-3d-check 100000
@@ -874,7 +874,7 @@ add_test(NAME game_race_3d_cards
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_race_3d_cards PROPERTIES
-  PASS_REGULAR_EXPRESSION "race 3d cards at frame 4506: [0-9]+ cards, [0-9]+ at their own depth, [1-9][0-9]* overlapping pairs at different depths"
+  PASS_REGULAR_EXPRESSION "race 3d cards at frame 4506: [0-9]+ cards, [0-9]+ at their own depth, [1-9][0-9]* overlapping pairs at different depths, [1-9][0-9]* of them two cars"
   FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
   ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
   SKIP_RETURN_CODE 77

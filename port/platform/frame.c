@@ -843,7 +843,8 @@ void port_set_race_3d_check(int n) {
 }
 
 /* Tests (--race-3d-cards F, with the check): frame F's cards counted, and the pairs of cards of
-   their own (a car's or an object's) whose boxes overlap on the screen at different depths. */
+   their own (a car's or an object's) whose boxes overlap on the screen at different depths, and how
+   many of those are two cars. */
 static unsigned long g_r3_cards_frame PORT_UNSAVED;
 
 void port_set_race_3d_cards(unsigned long frame) {
@@ -851,7 +852,7 @@ void port_set_race_3d_cards(unsigned long frame) {
 }
 
 static void race_3d_cards_line(void) {
-    int own = 0, pairs = 0;
+    int own = 0, pairs = 0, car_pairs = 0;
     for (int i = 0; i < g_r3f.cards; ++i) {
         const race_3d_card* a = &g_r3f.card[i];
         if (a->from != RACE_3D_CARD_OWN) {
@@ -863,11 +864,13 @@ static void race_3d_cards_line(void) {
             if (b->from == RACE_3D_CARD_OWN && a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1
                 && (a->z - b->z > 1.0f || b->z - a->z > 1.0f)) {
                 ++pairs;
+                car_pairs += a->owner == RACE_3D_OWNER_CAR && b->owner == RACE_3D_OWNER_CAR;
             }
         }
     }
-    printf("race 3d cards at frame %lu: %d cards, %d at their own depth, %d overlapping pairs at different depths\n",
-           g_frame_count, g_r3f.cards, own, pairs);
+    printf("race 3d cards at frame %lu: %d cards, %d at their own depth, %d overlapping pairs at different depths, "
+           "%d of them two cars\n",
+           g_frame_count, g_r3f.cards, own, pairs, car_pairs);
     fflush(stdout);
 }
 

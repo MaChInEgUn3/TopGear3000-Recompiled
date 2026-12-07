@@ -224,7 +224,9 @@ typedef struct {
     int16_t u, v;           /* its picture's top left texel in the layers' texture */
     float z;                /* its depth (camera space) */
     uint8_t from;           /* RACE_3D_CARD_* */
+    uint8_t owner;          /* RACE_3D_OWNER_*: whose sprites (RACE_3D_CARD_BOX: none) */
 } race_3d_card;
+enum { RACE_3D_OWNER_NONE, RACE_3D_OWNER_OBJECT, RACE_3D_OWNER_CAR };
 typedef struct {
     int rows;
     race_3d_row row[RACE_3D_ROWS];      /* nearest first */

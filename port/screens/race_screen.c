@@ -1543,6 +1543,7 @@ static void race_3d_cards_by_box(race_3d_facts* f, const uint8_t* oam, uint8_t* 
         c->v = c->y0;
         c->z = race_3d_z_at(f, (float)g[i].y1);
         c->from = RACE_3D_CARD_BOX;
+        c->owner = RACE_3D_OWNER_NONE;
     }
 }
 
@@ -1596,6 +1597,10 @@ static void race_3d_row_cars(r3_owner* o, int* n, uint16_t r, uint16_t seg) {
         }
         const uint16_t place = rd16((uint16_t)(0xFAC1u + car));
         const uint16_t frame = (uint16_t)(((place >> 1) & 0x007Eu) + rd16((uint16_t)(0x39ECu + r)));
+        if ((frame & 0x8000u) != 0u) {
+            continue;  /* behind the camera's own place (the stream starts its cars at the player's
+                          place in the race order and does not draw it): no index into the table */
+        }
         const uint16_t h = bus_rd16(tg3000_rom(0x83ACECu) + frame);
         if (h < 256u) {
             continue;
@@ -1745,12 +1750,13 @@ static uint8_t race_3d_texel(const race_pieces* rp, const race_view* v, const ui
 
 /* The cards from the owners: false (and no card) when the table gives no owner or no entry. */
 static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px) {
-    static r3_owner o[R3_OWNERS];
-    static r3_entry e[R3_ENTRIES];
-    static float best[R3_ENTRIES][R3_OWNERS];
-    static uint8_t back[R3_ENTRIES][R3_OWNERS];
-    static uint8_t shown[SCREEN_HEIGHT][R3_ENTRIES];  /* the first 32 entries on each line */
-    static uint8_t taken[SCREEN_HEIGHT * SCREEN_WIDTH];
+    /* scratch of one picture: presentation only, outside the saved state */
+    static r3_owner o[R3_OWNERS] PORT_UNSAVED;
+    static r3_entry e[R3_ENTRIES] PORT_UNSAVED;
+    static float best[R3_ENTRIES][R3_OWNERS] PORT_UNSAVED;
+    static uint8_t back[R3_ENTRIES][R3_OWNERS] PORT_UNSAVED;
+    static uint8_t shown[SCREEN_HEIGHT][R3_ENTRIES] PORT_UNSAVED;  /* the first 32 entries on each line */
+    static uint8_t taken[SCREEN_HEIGHT * SCREEN_WIDTH] PORT_UNSAVED;
     const race_view* v = &g_hd_views[0];
     const race_pieces* rp = g_hd_rp;
     const int m = race_3d_owners(o);
@@ -1911,6 +1917,7 @@ static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* h
             c->x1 = (int16_t)x1;
             c->y1 = (int16_t)y1;
             c->z = ok ? w->z : race_3d_z_at(f, (float)y1);
+            c->owner = w->what == R3_OBJECT ? RACE_3D_OWNER_OBJECT : RACE_3D_OWNER_CAR;
             if (ax + cw > SCREEN_WIDTH - 1) {
                 ax = 1;
                 ay += shelf;
