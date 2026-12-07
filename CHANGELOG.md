@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-beta (not released yet)
+## v0.1.0-beta (2026-12-07)
 
 The first playable release: the whole game, from the title to the ending and credits, runs
 natively on Windows and Linux (x86-64) from your own cartridge file. No emulation: the game's logic
