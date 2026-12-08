@@ -5701,8 +5701,9 @@ moving, runs through the race's end to the results screen at frame 24990 with no
 
 **The width word.** The VS tracks' row tables do hold 192 (the two-lane road picture) on tracks 0
 to 6: in the runs with every player moving, 308 to 2,321 pictures per view and track had a row with
-192, most of them on the nearest rows (row 0 to 3). Phase 4 had seen only 0 because its movies'
-players 1 and 2 never moved and players 3 and 4 never reached a two-lane stretch by frame 2610.
+192, most of them on the nearest rows (row 0 to 3). Why phase 4 met only 0 is not established
+(its own runs were not counted again; in its two VS movies to frame 2610 players 1 and 2 stay on
+the grid, and this sweep met no 192 on track 0 before frame 3338).
 `vs_proj_pass` sends the DSP-4 `tab + $102 + k` as the row's line add (vs.c:2150), where
 `road_rows_project` sends `$3BEC + k` (`tab + $100`, road.c:2118); the port reads the VS race's at
 `+$102`. Where the two entries differ on a shown row (a stretch changing between four and two
@@ -5720,8 +5721,10 @@ to 94.5% of the pixels the same (97.0% to 98.7% within 24 of 255 a channel), tra
 96.4% (96.7% to 99.3%), track 2 91.7% to 95.2% (97.0% to 98.2%), track 3 90.9% to 97.7% (96.9% to
 100.0%), track 4 87.0% to 96.7% (95.2% to 99.9%), track 5 90.3% to 95.8% (96.2% to 99.4%), track 6
 92.5% to 98.0% (98.1% to 99.4%), track 7 91.5% to 93.3% (97.1% to 100.0%). On windows of 330 frames
-(every 11) where the near rows turn two-lane: those views 91.0% to 93.6% the same on average per
-track, the others 92.3% to 93.2%. What differs is phase 4's: the grass bands' and the road's edges
+(every 11) where the near rows turn two-lane (tracks 0 to 6, the movie as it is, so players 3 and
+4's views only): those views 91.0% to 93.6% the same on average per track, the others 92.3% to
+93.2%. The top pair's views met 192 only in the runs with every player moving, and were
+self-checked there only in the transition windows below. What differs is phase 4's: the grass bands' and the road's edges
 by a line or a pixel, the cards' edges.
 
 **2. The three-player self-check** (vs_three_players.txt, frames 1800 to 3000 every 200, each view
@@ -5749,7 +5752,10 @@ moving 85.7% to 95.5% (94.8% to 99.6%).
   tests/movies/race1_jp.txt gave 0 race pictures to draw (its first 50, frames 7840-7889, are not
   lit), so there is nothing to build a scene from or to compare. The decline now reads "the
   Japanese cartridge (its race is not drawn natively yet: the race HUD font $8F:85F5 is the
-  release's own size, not measured)". The decomp's jp-12 marking vs_road_rows, vs_road_project and
+  release's own size, not measured)". The Japanese VS and split races stop the same way (the
+  decomp's jp/vs_race.txt and jp/two_race.txt, offset 150: `the race not drawn` at frames 5556 and
+  10823, the same font; 84 and 49 pictures before it, all given that reason), so the reason holds
+  for all three races. The decomp's jp-12 marking vs_road_rows, vs_road_project and
   the track setup verified on JP makes the JP rows sound, but the port's 2D race is the blocker.
 - **Europe: enabled.** With the decline lifted:
   - one player (race1.txt, offset 150, to 16000): 8,110 race pictures, all in 3D, 201,074 cards
@@ -5802,6 +5808,7 @@ and the hidden rows' colours `+$202`, listed in phase 4, are now met with 192 an
 track 6 past frame 6051 (the 2D stop above); the European VS race with three or four players (the
 movies do not reach it); the Japanese cartridge (its race is not drawn); Linux's Vulkan (no GPU
 renderer on the test machine); the hidden rows' colours one entry on (`+$202`), invisible to the
-self-check; a VS view whose rows reach 32 slots (none seen); the shots of the newly enabled cases
+self-check; a VS view whose rows reach 32 slots (none seen); the guard's trip branch in
+`race_3d_facts_guarded` (never run: no European picture tripped it); the shots of the newly enabled cases
 (2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
 looked at, not compared by number.
