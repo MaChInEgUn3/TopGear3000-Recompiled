@@ -1,9 +1,11 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-08, decomp pinned at a7b7b1a, jp-14; the measurements below at a974313 and again
-at d6bd7e4, jp-5; the release tests pass again at jp-14):** jp-6..jp-14 brought the decomp's
+**Status (2026-12-08, decomp pinned at 0ac4d92, jp-15; the measurements below at a974313 and again
+at d6bd7e4, jp-5; the release tests pass again at jp-15, 23/23):** jp-6..jp-15 brought the decomp's
 own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
-status reads "verified": 888 JP and 907 EU at jp-14 (jp-14: JP test movies only, no C change); 884
+status reads "verified": 889 JP and 908 EU at jp-15 (jp-15: its bench only, tools/bench, no src
+change; +password_entry_check JP, +oam_high_table EU); 888 JP and 907 EU at jp-14 (jp-14: JP test
+movies only, no C change); 884
 JP at jp-13 (jp-13: src/ending.c takes the Japanese
 ending's own places on the JP cartridge, its scripts `$FAA5`/`$FB7C`/`$FC80`, its text tiles at
 `$8A:C7D2` and its graphics from `$9E:8000`, which the JP ROM splits so no map can give them;
