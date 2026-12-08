@@ -5693,8 +5693,9 @@ players 1 and 2 holding X from frame 1500 too, so every view moves.
 No view declined on any track, with either input set: no `# 3d:` line but "the race drawn in 3D".
 **Track 6 stops in 2D, not in 3D:** at frame 6051 (6191 with every player moving) the port's 2D
 drawing stops with `FATAL: race: an object's drawing never sent: tile (0x1FF)` (race_screen.c's
-sprite pass), with 3D off as with it on (a headless run, `SDL_VIDEODRIVER=dummy`); in a hidden GPU
-window the FATAL's message box held the process for 30 minutes until it was killed. It is the 2D
+sprite pass), with 3D off as with it on (a headless run, `SDL_VIDEODRIVER=dummy`); in the hidden GPU
+window of `--race-3d-check` the process did not exit after that FATAL (held 30 minutes, then
+killed; the cause not looked into). It is the 2D
 race drawing, untouched by this phase; reported for the next 2D step. (Track 0, every player
 moving, runs through the race's end to the results screen at frame 24990 with no stop.)
 
@@ -5784,6 +5785,12 @@ four views with owners), `game_race_3d_eu_{one,split,vs}_memory_on` / `_off` / `
 (`--wram-out` 9000, 11200, 2000: the 131,072 bytes the same), and `game_race_3d_jp_declined`
 (race1_jp.txt to 7900: frame 7840's line gives the Japanese reason). The VS sweep's eight tracks are
 not tests (their memory files are local, as the 47 track races' are).
+
+**The suites** (the tree of a36a734 + b3860b7, decomp at the pin 3aa06dc): Windows (`ctest -j2`,
+`SDL_AUDIO_DRIVER=dummy`, Direct3D 12) 291 of 291 passed, none skipped (the 16 new phase 5 tests
+among them, with both cartridges present); Linux (the test machine, its own copy with the 20
+reference pictures the tests compare) 291 tests, 255 passed, 36 skipped (every 3D and GPU road
+test: no GPU renderer there, 77 as designed), none failed.
 
 **The rule kept (every new input, for the owner's veto):** no new game input. The European
 cartridge's 3D reads the same work-RAM addresses and the same ROM tables (through its map) as the
