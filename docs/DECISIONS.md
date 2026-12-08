@@ -5700,8 +5700,38 @@ killed). That wait is port_fatal's error box, which waits for a click whenever
 race drawing, untouched by this phase. The cause: entry 76 (`E0 B0 EE 35`, 16x16 at tile `$1EE`)
 reaches tile `$1FF`, video words `$1FF0`-`$1FFF`, which no VS upload writes. Every upload near
 there ends at `$1FF0`, and no `clear_vram` runs on the VS path. Asked of the decomp as request AN
-(docs/decomp-requests.md): is the patched state a real seventh VS race, and what do those words
-hold on the cartridge? The stop stays until then. (Track 0, every player
+(docs/decomp-requests.md).
+
+**The decomp's answer, and the rule (2026-12-08):**
+- The patched state is a real seventh VS race. `top_race_prep` copies `$0444` into `$047B`, and
+  vs_race_load adds `$2F`. Everything track-indexed is loaded after the patch frame.
+- Tile `$1EE` is not a track object. It is the DSP-4's crest mask: `dsp4_objects_part` emits tile
+  word `$00EE` first for any object part that the road's crest line cuts, 16x16 when the part list
+  is the large one. So it can come on any track where a large part crosses a crest.
+- On the decomp's bench (vs_race.txt, firmware DSP-4, `--vram-dma`), words `$1FF0`-`$1FFF` are last
+  written by `clear_vram`'s fill with zeros, and by no DMA after it through the VS race.
+- The mask's bottom-right quarter is therefore all zero pixels: transparent.
+
+**The rule:** when the VS race's HUD tiles arrive (the end of its load, assets.c), the port marks
+words `$1FF0`-`$1FFF` and `$2FF0`-`$2FFF` (tile `$1FF` of each pair's second table) as sent with
+zeros, unless an upload already wrote them. This applies to the
+VS race only, and to those 16 words only; any upload there still replaces them.
+- **The bottom views too.** The stop at frame 6051 is in the bottom pair's table (y 176), whose
+  second table is at word `$2000`, so the missing words are `$2FF0`-`$2FFF`. The VS uploads there
+  mirror the top's at +`$1000` and also all end at `$2FF0`.
+- The decomp measured that range as well (request AN, follow-up). On vs_race.txt it is covered by
+  `clear_vram` at step 50, a menu upload at step 1891 (`$614` bytes to word `$2D96`), and
+  `clear_vram` again at step 2956. Nothing writes it after that through the VS race (from about
+  step 5533), so it holds zeros too.
+- **The rule therefore covers both 16-word ranges,** `$1FF0`-`$1FFF` and `$2FF0`-`$2FFF`.
+- Test: `game_vs_track6_crest_mask` reaches track 6 with `--wram-poke 931 0x444 6` and
+  `--wram-poke 931 0x47B 6`, a new test-only option that writes a word of game memory at a
+  refresh. The race passes frame 6051 with no stop.
+- This is a judgement on the cartridge's video memory, measured by the decomp, not a record the
+  game keeps.
+- On the paths the decomp measured, the last write is the menus' or the title's `clear_vram`.
+- A path that DMAs over those words between the last clear and the race would differ. None is
+  known. (Track 0, every player
 moving, runs through the race's end to the results screen at frame 24990 with no stop.)
 
 **The width word.** The VS tracks' row tables do hold 192 (the two-lane road picture) on tracks 0

@@ -44,6 +44,9 @@ void port_set_wram_out(unsigned long frame, const char* path);
    128 KB file at path (the original's, saved on the decomp's bench at the same point): a
    recording handed over, like --wram, for comparing pictures with the bench's. */
 void port_set_wram_at(unsigned long frame, const char* path);
+/* Test only (--wram-poke F ADDR VALUE, repeatable): one 16-bit word of game memory (ADDR 0..$1FFFE)
+   set at refresh F, after that refresh's --wram-at. */
+void port_set_wram_poke(unsigned long frame, uint32_t addr, uint16_t value);
 /* Test only: at frame `frame`, compare the picture with the PNG at path (a bench picture),
    only where the screen says it drew (the race's slice), and print the count. */
 void port_set_compare(unsigned long frame, const char* path);

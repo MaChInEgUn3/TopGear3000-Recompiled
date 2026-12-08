@@ -1935,6 +1935,23 @@ static bool race3_note_upload(uint16_t vram_word, uint32_t src, uint32_t size) {
         } else {
             memcpy(g_race.vs_tiles, &g_ram[0x10000u], RACE_VS_TILE_BYTES);
             g_race.vs_has_tiles = true;
+            /* Object tile $1FF of each pair's second table (the top views' at word $1000, the
+               bottom views' at $2000: video words $1FF0-$1FFF and $2FF0-$2FFF). No VS upload writes
+               them (they all end at $1FF0 or $2FF0), yet the DSP-4's 16x16 crest mask at tile $1EE reaches
+               tile $1FF as its bottom-right quarter. On the cartridge both ranges hold what the last
+               clear_vram left, zeros: transparent (decomp request AN, measured on its bench over
+               vs_race.txt; DECISIONS "VS track 6"). The VS race only; an upload there would still
+               replace them. */
+            static const uint16_t k_mask_quarter[2] = {0x1FF0u, 0x2FF0u};
+            for (unsigned q = 0; q < 2u; ++q) {
+                for (unsigned w = k_mask_quarter[q]; w < k_mask_quarter[q] + 16u; ++w) {
+                    if (!g_race.obj_have[w]) {
+                        g_race.obj_gfx[2u * w] = 0u;
+                        g_race.obj_gfx[2u * w + 1u] = 0u;
+                        g_race.obj_have[w] = 1u;
+                    }
+                }
+            }
             printf("race: the VS race's pieces loaded (load %u)\n", (unsigned)g_race.generation);
             fflush(stdout);
         }

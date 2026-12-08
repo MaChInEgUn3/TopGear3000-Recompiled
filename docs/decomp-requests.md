@@ -31,8 +31,16 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   ("two-race-2": seven routines and the text functions take the caller's direct page).
 
 ## High
-- **AN. VS track 6 ($35): an object reaching tile $1FF, which the VS race never sends** (2026-12-08,
-  asked). Found by the port's 3D hardening while sweeping the VS tracks. The track was set by a
+- **AN. ANSWERED 2026-12-08 (both ranges), no decomp change needed. The follow-up measured
+  $2FF0-$2FFF as zeros too: clear_vram at step 2956, nothing after it through the VS race. The port
+  marks both ranges; test game_vs_track6_crest_mask. Earlier text: a real seventh VS race. Tile
+  $1EE is the DSP-4's crest mask (dsp4_objects_part). Words $1FF0-$1FFF (the top views' second
+  table) hold clear_vram's zeros on the cartridge, so they are transparent, and the port marks them
+  sent with zeros in the VS race (assets.c; DECISIONS "VS track 6").
+  CORRECTION, asked the same day: entry 76 is the bottom pair's. The bottom views' second table is
+  at word $2000, so the stop is on words $2FF0-$2FFF; the VS uploads there also all end at $2FF0.
+  Asked: what last writes $2FF0-$2FFF on the bench? VS track 6 ($35): an object reaching tile $1FF,
+  which the VS race never sends** (2026-12-08, asked). Found by the port's 3D hardening while sweeping the VS tracks. The track was set by a
   memory patch, not by play: `vs_four_players.txt`'s memory at frame 931, with the words `$0444`
   and `$047B` set to 6, loaded back at frame 931.
   - **What the port sees:** at frame 6051 the port's 2D race stops: "an object's drawing never

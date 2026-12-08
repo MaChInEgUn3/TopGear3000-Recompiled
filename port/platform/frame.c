@@ -81,6 +81,13 @@ static const char* g_wram_out_path PORT_UNSAVED = NULL;
 static unsigned long g_wram_at_frame[WRAM_AT_MAX] PORT_UNSAVED;
 static const char* g_wram_at_path[WRAM_AT_MAX] PORT_UNSAVED;
 static int g_wram_at_n PORT_UNSAVED = 0;
+/* --wram-poke, repeatable (test only): a 16-bit word written into game memory at a refresh, after
+   any --wram-at of that refresh (e.g. the VS race index $0444, to reach a later VS track) */
+#define WRAM_POKE_MAX 64
+static unsigned long g_wram_poke_frame[WRAM_POKE_MAX] PORT_UNSAVED;
+static uint32_t g_wram_poke_addr[WRAM_POKE_MAX] PORT_UNSAVED;
+static uint16_t g_wram_poke_value[WRAM_POKE_MAX] PORT_UNSAVED;
+static int g_wram_poke_n PORT_UNSAVED = 0;
 static unsigned long g_compare_frame PORT_UNSAVED = 0;
 static const char* g_compare_path PORT_UNSAVED = NULL;
 static bool g_fast PORT_UNSAVED = false;
@@ -1160,6 +1167,17 @@ static void pump_events_and_input(void) {
         printf("game memory handed over at frame %lu\n", g_frame_count);
         g_wram_at_path[wa] = NULL;
     }
+    for (int wp = 0; wp < g_wram_poke_n; ++wp) {
+        if (g_frame_count != g_wram_poke_frame[wp]) {
+            continue;
+        }
+        /* Test only (--wram-poke): one word of game memory set at this refresh. */
+        const uint32_t a = g_wram_poke_addr[wp];
+        g_ram[a] = (uint8_t)(g_wram_poke_value[wp] & 0xFFu);
+        g_ram[a + 1u] = (uint8_t)(g_wram_poke_value[wp] >> 8);
+        printf("game memory word $%05X set to $%04X at frame %lu\n", (unsigned)a,
+               (unsigned)g_wram_poke_value[wp], g_frame_count);
+    }
     if (g_bonus_trace) {
         bonus_helper_trace(g_frame_count);
     }
@@ -2083,6 +2101,16 @@ void port_set_wram_at(unsigned long frame, const char* path) {
     g_wram_at_frame[g_wram_at_n] = frame;
     g_wram_at_path[g_wram_at_n] = path;
     ++g_wram_at_n;
+}
+
+void port_set_wram_poke(unsigned long frame, uint32_t addr, uint16_t value) {
+    if (g_wram_poke_n >= WRAM_POKE_MAX || addr + 1u >= sizeof(g_ram)) {
+        port_fatal("--wram-poke: more than 64 words, or an address past game memory");
+    }
+    g_wram_poke_frame[g_wram_poke_n] = frame;
+    g_wram_poke_addr[g_wram_poke_n] = addr;
+    g_wram_poke_value[g_wram_poke_n] = value;
+    ++g_wram_poke_n;
 }
 
 void port_set_compare(unsigned long frame, const char* path) {

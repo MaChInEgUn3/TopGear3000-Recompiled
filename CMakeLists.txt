@@ -963,6 +963,21 @@ set_tests_properties(game_race_3d_split_state_test game_race_3d_split_reset_test
   SKIP_RETURN_CODE 77
   RUN_SERIAL TRUE
 )
+# VS track 6 (docs/DECISIONS.md, "VS track 6"; decomp request AN): the seventh VS race reached by
+# setting the race index $0444 and the track $047B to 6 at frame 931, before the race loads. Its
+# DSP-4 crest mask (tile $1EE, 16x16) reaches tile $1FF, which no VS upload sends; the cartridge
+# shows clear_vram's zeros there. The 2D race must pass frame 6051 (where it stopped) with no stop.
+add_test(NAME game_vs_track6_crest_mask
+  COMMAND tg3000 --movie tests/movies/vs_four_players.txt --fast --frames 6400
+          --wram-poke 931 0x444 6 --wram-poke 931 0x47B 6
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_vs_track6_crest_mask PROPERTIES
+  PASS_REGULAR_EXPRESSION "game memory word \\$0047B set to \\$0006 at frame 931"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|did not start"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # 3D phase 4 (docs/DECISIONS.md, "3D mode, phase 4"): the VS race (tests/movies/vs_four_players.txt:
 # four players, its race from frame 1016; vs_two_players.txt: two players, the other two views the
 # computer's), each of the four views its own 3D scene from its own rows, tables and sprite stream:

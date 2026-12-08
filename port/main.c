@@ -147,7 +147,7 @@ static void print_usage(const char* prog) {
             "Usage: %s [--selftest] [--check-rom] [--screen NAME] [--frames N] [--press F] "
             "[--movie FILE] [--movie-offset N] [--movie-offset-from FRAME N] [--expect-return] "
             "[--fast] [--shot F PATH] [--shots FIRST LAST EVERY DIR] "
-            "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
+            "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-poke F ADDR VALUE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
@@ -249,6 +249,11 @@ int main(int argc, char* argv[]) {
             wram_at_frame = strtoul(argv[++i], NULL, 10);
             wram_at_path = argv[++i];
             port_set_wram_at(wram_at_frame, wram_at_path);  /* repeatable: one per refresh */
+        } else if (strcmp(argv[i], "--wram-poke") == 0 && i + 3 < argc) {
+            const unsigned long pf = strtoul(argv[++i], NULL, 10);
+            const uint32_t pa = (uint32_t)strtoul(argv[++i], NULL, 0);
+            const uint16_t pv = (uint16_t)strtoul(argv[++i], NULL, 0);
+            port_set_wram_poke(pf, pa, pv);  /* test only, repeatable */
         } else if (strcmp(argv[i], "--wram-chain") == 0 && i + 4 < argc) {
             /* --wram-at for every step S0..S1 of a bench_nmi_wram.sh folder: DIR/wram_nmi_S.bin
                at frame F0 + S - S0 (one argument instead of hundreds: Windows' command line) */

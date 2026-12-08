@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Fixed: the VS race could stop with an error** ("an object's drawing never sent: tile (0x1FF)").
+- When the DSP-4 hides a big roadside object behind a crest, its mask reaches a corner of video
+  memory that the VS race never fills. Seen on the seventh VS race (track 6), possible on any
+  track.
+- On the cartridge that corner holds zeros (measured by the decomp, request AN), so it is now
+  drawn transparent, in the VS race only.
+
 **Experimental: a 3D race (off by default)**
 - Video > **3D race (experimental)**, or `[video] race_3d=on` in `tg3000.ini`, or `--race-3d on`:
   the one-player race drawn as a real 3D scene, seen from behind and well above the car. The
