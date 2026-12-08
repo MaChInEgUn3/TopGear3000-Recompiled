@@ -112,8 +112,8 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
   suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos guardados
   depois que o jogo fecha, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
-* A próxima fase da corrida 3D (duas já estão aqui, experimentais): as corridas dividida e VS,
-  os cartuchos japonês e europeu, uma câmera que inclina com o carro
+* A próxima fase da corrida 3D (três já estão aqui, experimentais): a corrida VS, os cartuchos
+  japonês e europeu, uma câmera que inclina com o carro
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -133,7 +133,7 @@ Não. Ela monta a cena só com os números da corrida do próprio Top Gear 3000 
 o jogo calcula, e as tabelas do próprio jogo com os carros e os objetos da pista, lidas pelo código
 de corrida do port, que só roda numa corrida do TG3000) e com as imagens que o port já desenhou; os
 shaders dela recebem pontos e cores, nenhum tile, mapa, paleta ou memória de vídeo. Veja
-docs/DECISIONS.md, "3D mode (experimental)" e "3D mode, phase 2".
+docs/DECISIONS.md, "3D mode (experimental)", "3D mode, phase 2" e "3D mode, phase 3".
 
 #### Por que o MSVC não é suportado?
 O C da decompilação usa builtins de GCC/Clang (como `__builtin_trap()`). Use GCC ou Clang (no Windows, MinGW-w64 UCRT via MSYS2 ou WinLibs).
@@ -329,8 +329,11 @@ Opções de linha de comando:
 ## Corrida 3D (experimental)
 
 **Desligada por padrão, e não vem no download da v0.1.0-beta (compile do código, ou espere a próxima versão).** Video > **3D race (experimental)** (ou `[video] race_3d=on`, ou
-`--race-3d on`) desenha a corrida de um jogador como uma cena 3D de verdade, no lugar da imagem
-plana da pista do SNES, vista de trás e bem acima do carro (mais alto que a câmera do próprio jogo, olhando a pista de cima):
+`--race-3d on`) desenha a corrida como uma cena 3D de verdade, no lugar da imagem plana da pista
+do SNES, vista de trás e bem acima do carro (mais alto que a câmera do próprio jogo, olhando a
+pista de cima). A corrida de um jogador e a corrida dividida (1 PLAYER SPLIT e a corrida de dois
+jogadores) são desenhadas assim; na corrida dividida cada metade é uma cena 3D própria, com a pista
+e os carros daquele jogador:
 
 * **A pista** é montada a cada quadro com as linhas da pista que o próprio jogo calcula para a
   imagem dele (onde a pista está, a que altura e a que distância, 27 linhas à frente): as faixas,
@@ -346,8 +349,11 @@ plana da pista do SNES, vista de trás e bem acima do carro (mais alto que a câ
 O jogo em si não muda: a mesma corrida, o mesmo ritmo, o mesmo som e os mesmos controles; só a
 imagem é diferente (um teste confere que a memória do jogo fica igual, byte por byte, com o 3D
 ligado e desligado). Precisa do **renderizador GPU** (Vulkan ou Direct3D 12). O que ele ainda não
-desenha aparece com a imagem original: as corridas dividida e VS, os cartuchos japonês e europeu,
-o renderizador clássico. Com `--debug-report`, o relatório diz quando e por quê (linhas `# 3d:`).
+desenha aparece com a imagem original: a corrida VS, os cartuchos japonês e europeu, o
+renderizador clássico. Logo depois de carregar um estado salvo na corrida dividida, uma metade pode
+mostrar a imagem original por um instante, até o jogo desenhar aquela metade de novo. As mensagens
+da corrida ("7TH", "RECHARGE!") são texto do HUD do jogo e ficam planas sobre a imagem, como o resto
+do HUD. Com `--debug-report`, o relatório diz quando e por quê (linhas `# 3d:`).
 
 **A câmera** é você quem escolhe: Video > **3D camera** (ou `[video] race_3d_camera=`, ou
 `--race-3d-camera`): **Chase** (atrás e acima do carro, o padrão), **Low chase** (mais perto e mais
@@ -358,7 +364,8 @@ não tem pista para mostrar.
 
 Os cartões ainda são desenhos planos (um carro visto de uma câmera mais alta mostra o mesmo lado
 que o jogo desenha). Como funciona, o que é exato e o que é aproximado, e por que não é um
-emulador: docs/DECISIONS.md, "3D mode (experimental)" e "3D mode, phase 2" (em inglês).
+emulador: docs/DECISIONS.md, "3D mode (experimental)", "3D mode, phase 2" e "3D mode, phase 3" (em
+inglês).
 
 ## Menu dentro do jogo
 

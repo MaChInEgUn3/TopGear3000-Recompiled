@@ -896,6 +896,73 @@ set_tests_properties(game_race_3d_message_sliver PROPERTIES
   SKIP_RETURN_CODE 77
   RUN_SERIAL TRUE
 )
+# 3D phase 3: the split race (local split_hold.txt: 1 PLAYER SPLIT, its race from frame 6655), each
+# half its own 3D scene: 300 race pictures with both views in 3D (and frame 7400's two views with
+# their owners); the game's memory the same with 3D on and off; a save state loaded and a reset
+# replay exactly (after the load a view is shown in 2D until the game draws it again: its copy of
+# the memory is the presentation's, not saved).
+add_test(NAME game_race_3d_split_check
+  COMMAND tg3000 --movie notes/movies/split_hold.txt --movie-offset 150 --fast --frames 7410 --race-3d-check 300
+          --race-3d-cards 7400
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_split_check PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*split race: 300 pictures with both views in 3D, 0 views shown in 2D.*race 3d cards at frame 7400: [^\n]*; 2 view\\(s\\) in 3D of 2, [1-9][0-9]* owners"
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
+add_test(NAME game_race_3d_split_memory_clean
+  COMMAND ${CMAKE_COMMAND} -E rm -f "${_r3m}/race3d_split_wram_on.bin" "${_r3m}/race3d_split_wram_off.bin"
+)
+set_tests_properties(game_race_3d_split_memory_clean PROPERTIES FIXTURES_SETUP race3d_split_clean)
+foreach(_r3 on off)
+  add_test(NAME game_race_3d_split_memory_${_r3}
+    COMMAND tg3000 --movie notes/movies/split_hold.txt --movie-offset 150 --fast --frames 7500 --race-3d-check 300
+            --race-3d ${_r3} --wram-out 7400 "${_r3m}/race3d_split_wram_${_r3}.bin"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_race_3d_split_memory_${_r3} PROPERTIES
+    FIXTURES_REQUIRED race3d_split_clean
+    FIXTURES_SETUP race3d_split_memory
+    FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+    SKIP_RETURN_CODE 77
+    RUN_SERIAL TRUE
+  )
+endforeach()
+set_tests_properties(game_race_3d_split_memory_on PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D, [^\n]*split race: [1-9][0-9]* pictures with both views in 3D, 0 views shown in 2D")
+add_test(NAME game_race_3d_split_memory_same
+  COMMAND ${CMAKE_COMMAND} -DA=${_r3m}/race3d_split_wram_on.bin -DB=${_r3m}/race3d_split_wram_off.bin
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
+)
+set_tests_properties(game_race_3d_split_memory_same PROPERTIES
+  FIXTURES_REQUIRED race3d_split_memory
+  PASS_REGULAR_EXPRESSION "memory: the same"
+  SKIP_REGULAR_EXPRESSION "memory: skipped"
+)
+add_test(NAME game_race_3d_split_state_test
+  COMMAND tg3000 --movie notes/movies/split_hold.txt --movie-offset 150 --fast --frames 7500 --race-3d-check 100000
+          --state-test 7000 7300 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_3d_split.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+add_test(NAME game_race_3d_split_reset_test
+  COMMAND tg3000 --movie notes/movies/split_hold.txt --movie-offset 150 --fast --frames 7500 --race-3d-check 100000
+          --reset-test 7300 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/reset_test_race_3d_split.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_split_state_test PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 7000-7299 .*race 3d check total: [0-9]+ race frames: [1-9][0-9]* in 3D")
+set_tests_properties(game_race_3d_split_reset_test PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 0-7299 after the reset .*race 3d check total: [0-9]+ race frames: [1-9][0-9]* in 3D")
+set_tests_properties(game_race_3d_split_state_test game_race_3d_split_reset_test PROPERTIES
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported|state test: FAIL"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
 add_test(NAME game_race_3d_state_test
   COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4700 --race-3d-check 100000
           --state-test 4400 4600 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_3d.wav"

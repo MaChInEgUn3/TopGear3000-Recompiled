@@ -162,6 +162,9 @@ static uint16_t g_vs_t1, g_vs_t2;
    Neither requested: the last. 0: none yet in this race. */
 static int g_m1_pair_top, g_m1_pair_bottom;
 
+static void race_3d_snap(int view);         /* 3D mode, phase 3: the split views' memory copies */
+static void race_3d_snap_forget(void);
+
 void race_screen_note_nmi(uint16_t target) {
     const race_pieces* rp = assets_race();
     if (rp->generation != g_gen) {
@@ -169,6 +172,7 @@ void race_screen_note_nmi(uint16_t target) {
         g_taken = false;
         g_m1_pair_top = g_m1_pair_bottom = 0;
         g_vs_t1 = g_vs_t2 = 0;
+        race_3d_snap_forget();
     }
     if (target == 0x9777u) {
         /* nmi_vs_full takes the frame for all four views when requested ($00B8 bit 0) */
@@ -188,6 +192,13 @@ void race_screen_note_nmi(uint16_t target) {
         g_taken = true;
     }
     if (target == 0x8B49u) {
+        /* 3D mode: the memory as the game left it for the view(s) this NMI takes (presentation
+           only: a copy, nothing written) */
+        for (int v = 0; v < 2; ++v) {
+            if ((req & (1u << v)) != 0u) {
+                race_3d_snap(v);
+            }
+        }
         const uint16_t both = req & 0x0003u;
         if (both == 0x0003u) {
             g_m1_pair_top = 1;
@@ -1351,7 +1362,73 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k) {
 static const char* g_3d_why PORT_UNSAVED = "";
 static uint32_t* g_3d_layers PORT_UNSAVED;  /* 256 x RACE_3D_LAYER_ROWS */
 static uint8_t* g_3d_hud_px PORT_UNSAVED;   /* 256x224: the minimap dots' boxes */
-static race_bands g_3d_bands PORT_UNSAVED;
+
+/* Phase 3: where a view's facts are read (docs/DECISIONS.md, "3D mode, phase 3"). The one-player
+   race: the live memory, its rows at $34EC, its track tables at $3AEC, the player's record $0200,
+   the cars' copies made before the next picture's move. The split race (mode 1): each view the
+   game's own copy of its sources at their own addresses (the bottom's rows at $352C = $34EC + $40,
+   its tables at $406C, player 2's record $02B3 and words), read from the memory as it was when the
+   NMI took that view (g_3d_snap: the game memory copied at that NMI's entry, right after the game
+   drew that view and flagged it), because the game's loop moves the cars and rebuilds both
+   players' track tables between the two views' drawings. */
+typedef struct {
+    const uint8_t* mem;      /* the memory read: g_ram, or a view's copy (bank $7E, 64 KB) */
+    int hv;                  /* its race_view (g_hd_views) */
+    uint16_t ro;             /* its rows' first slot: 0, or $40 */
+    uint16_t tab;            /* its track tables: $3AEC, or $406C */
+    uint16_t end_at;         /* its row count word: $0190 (D+$90), or $0192 (D+$92) */
+    uint16_t colour_at;      /* the Infra-Red road's word: $01E4 (D+$E4), or $01E6 (D+$E6) */
+    float horizon;           /* its pinhole's centre line */
+    int top;                 /* the road command's view top (header word 3): -165, or -53 */
+    int y0, y1;              /* its scroll tables' rows */
+    uint16_t me, me_rec;     /* its player's car (0, or $35) and record ($0200, or $02B3) */
+    uint16_t me_flags;       /* the record's flags word ($0244, $02F7): bit 0 its car not itself */
+    uint16_t shadow_flag, shadow_at, shadow_x;  /* the second picture: $021A, $1F18, $1F1C (or $02CD,
+                                                   $1F1A, $1F1E) */
+    uint16_t jump_at, jump_by, seg_end_at, seg_end_flag;  /* $1EDE, $1EE0, $1E5E, $1E66 (or $1EE2,
+                                                             $1EE4, $1E62, $1E68) */
+    uint16_t car_place, car_seg, car_side;  /* the cars' places: the copies $FAC1, $FAC2, $FAD5 (one
+                                               player), or $FAB5, $FAB6, $FABB as that view used them */
+    bool branch;             /* a rival on the branch road placed by road 2's rows (the bottom view's
+                                stream reads road 1's for every rival) */
+} r3_src;
+static const r3_src* g_r3s PORT_UNSAVED;
+static int g_3d_atlas_x PORT_UNSAVED, g_3d_atlas_y PORT_UNSAVED, g_3d_atlas_shelf PORT_UNSAVED;
+
+static uint8_t m8(uint16_t a) {
+    return g_r3s->mem[a];
+}
+
+static uint16_t m16(uint16_t a) {
+    return (uint16_t)(g_r3s->mem[a] | (g_r3s->mem[(uint16_t)(a + 1u)] << 8));
+}
+
+/* The split race's two copies of the game memory (bank $7E), each taken at the entry of the NMI
+   that took that view ($00B8 bit 0: the top, bit 1: the bottom). Presentation only (allocated,
+   PORT_UNSAVED); a copy is used only while the view's rows in the live memory are still the ones
+   it holds (so after a state loaded, until the view is drawn and taken again, the view stays 2D). */
+#define R3_SNAP_BYTES 0x10000u
+static uint8_t* g_3d_snap[2] PORT_UNSAVED;
+static bool g_3d_snap_ok[2] PORT_UNSAVED;
+
+static void race_3d_snap(int view) {
+    if (!g_3d_rec) {
+        g_3d_snap_ok[0] = g_3d_snap_ok[1] = false;
+        return;
+    }
+    if (g_3d_snap[view] == NULL) {
+        g_3d_snap[view] = (uint8_t*)malloc(R3_SNAP_BYTES);
+        if (g_3d_snap[view] == NULL) {
+            return;
+        }
+    }
+    memcpy(g_3d_snap[view], g_ram, R3_SNAP_BYTES);
+    g_3d_snap_ok[view] = true;
+}
+
+static void race_3d_snap_forget(void) {
+    g_3d_snap_ok[0] = g_3d_snap_ok[1] = false;
+}
 
 void race_screen_3d_record(bool on) {
     if (on && g_3d_layers == NULL) {
@@ -1408,8 +1485,8 @@ static bool race_3d_runs(int layer, int line, race_3d_run* out, int* n) {
 /* The depth of the road shown on screen line L: 1/Z is linear in the line along a straight piece
    of road, between the camera's own line (220, where the rows begin: d 0, Z 152) and the rows
    that drew lines; above the farthest of them, its depth. */
-static float race_3d_z_at(const race_3d_facts* f, float L) {
-    float la = RACE_3D_HORIZON + 51.0f, ia = 1.0f / RACE_3D_FOCAL;  /* 51: the line limit $33 */
+static float race_3d_z_at(const race_3d_view* f, float L) {
+    float la = f->horizon + 51.0f, ia = 1.0f / RACE_3D_FOCAL;  /* 51: the line limit $33 */
     if (L >= la) {
         return RACE_3D_FOCAL;
     }
@@ -1441,7 +1518,7 @@ static int race_3d_root(int* parent, int i) {
    their boxes touch (and groups whose boxes overlap merged), each group one card at the depth of the
    road on its bottom line. The minimap's two dots (minimap_car: the list's first entries, tile $0FD)
    are the HUD's. */
-static void race_3d_cards_by_box(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px) {
+static void race_3d_cards_by_box(race_3d_view* f, const uint8_t* oam, uint8_t* hud_px) {
     typedef struct {
         int x0, y0, x1, y1;
     } box;
@@ -1462,8 +1539,8 @@ static void race_3d_cards_by_box(race_3d_facts* f, const uint8_t* oam, uint8_t* 
         if (y >= 224) {
             continue;  /* off screen (a sprite wrapping to the top shows only on the HUD's frame rows) */
         }
-        box r = {x < 0 ? 0 : x, y < 4 ? 4 : y, x + dim > SCREEN_WIDTH ? SCREEN_WIDTH : x + dim,
-                 y + dim > RACE_TABLE_ROWS_END ? RACE_TABLE_ROWS_END : y + dim};
+        box r = {x < 0 ? 0 : x, y < f->y0 ? f->y0 : y, x + dim > SCREEN_WIDTH ? SCREEN_WIDTH : x + dim,
+                 y + dim > f->y1 ? f->y1 : y + dim};  /* the view's rows (the split: its half) */
         if (r.x0 >= r.x1 || r.y0 >= r.y1) {
             continue;
         }
@@ -1584,19 +1661,22 @@ static float race_3d_scale_z(uint16_t h) {
     return RACE_3D_FOCAL * 32768.0f / (float)h;
 }
 
-/* The cars on row slot r (between the slots r and r + 2) whose segment, as the stream saw it, is
-   `seg`: the records' copies made before this frame's move ($FAC1 = the place word $FAB5, $FAD5 =
-   the side $FABB; race_cars_frame keeps them, and the game has already moved the cars for the next
-   picture when the port draws this one). */
+/* The cars on row slot r (between the slots r and r + 2) of the view (g_r3s) whose segment, as the
+   stream saw it, is `seg`. One player: the records' copies made before this frame's move ($FAC1 =
+   the place word $FAB5, $FAD5 = the side $FABB; race_cars_frame keeps them, and the game has
+   already moved the cars for the next picture when the port draws this one). A split view: the
+   places themselves, in its copy of the memory taken with it. */
 static void race_3d_row_cars(r3_owner* o, int* n, uint16_t r, uint16_t seg) {
-    const bool player_drawn = (rd16(0x0244) & 0x0001u) == 0u;  /* the player's car as itself */
+    const r3_src* S = g_r3s;
+    const uint16_t R = (uint16_t)(S->ro + r);  /* the row's slot among $34EC's */
+    const bool player_drawn = (m16(S->me_flags) & 0x0001u) == 0u;  /* the view's player's car as itself */
     for (uint16_t i = 0; i < 40u && *n < R3_OWNERS; i = (uint16_t)(i + 2u)) {
-        const uint16_t car = rd16((uint16_t)(0x1E6Au + i));
-        if (car >= 20u * 0x35u || rd16((uint16_t)(0xFAC2u + car)) != seg) {
+        const uint16_t car = m16((uint16_t)(0x1E6Au + i));
+        if (car >= 20u * 0x35u || m16((uint16_t)(S->car_seg + car)) != seg) {
             continue;
         }
-        const uint16_t place = rd16((uint16_t)(0xFAC1u + car));
-        const uint16_t frame = (uint16_t)(((place >> 1) & 0x007Eu) + rd16((uint16_t)(0x39ECu + r)));
+        const uint16_t place = m16((uint16_t)(S->car_place + car));
+        const uint16_t frame = (uint16_t)(((place >> 1) & 0x007Eu) + m16((uint16_t)(0x39ECu + R)));
         if ((frame & 0x8000u) != 0u) {
             continue;  /* behind the camera's own place (the stream starts its cars at the player's
                           place in the race order and does not draw it): no index into the table */
@@ -1610,50 +1690,53 @@ static void race_3d_row_cars(r3_owner* o, int* n, uint16_t r, uint16_t seg) {
         w->s = (float)h / 32768.0f;
         w->ncx = 1;
         const float t = (float)(place & 0xFFu) / 256.0f;  /* its place in the row (dsp4's byte) */
-        if (car == 0u && player_drawn) {
-            int8_t up = (int8_t)rd8(0x0243u);
+        if (car == S->me && player_drawn) {
+            int8_t up = (int8_t)m8((uint16_t)(S->me_rec + 0x43u));
             w->what = R3_PLAYER;
             /* its colours: 7 (marker, body: + $0F00), 0 (bar, item) and its second picture's
-               ($0138 + $1F34; player_car_sprites) */
-            w->pal = (int8_t)(((0x0138u + rd16(0x1F34u)) >> 9) & 7u);
+               ($0138 + $1F34; player_car_sprites, player_car_sprites_view2) */
+            w->pal = (int8_t)(((0x0138u + m16(0x1F34u)) >> 9) & 7u);
             w->cx[0] = RACE_3D_CX;
-            w->y0 = RACE_3D_HORIZON + (float)((int)up + 0x33) * w->s;
-            if (rd16(0x021Au) == 0u && (rd16(0x1F18u) & 0x8000u) == 0u) {  /* its second picture, at $1F1C */
-                w->cx[1] = RACE_3D_CX - (float)(int16_t)rd16(0x1F1Cu) * (1.0f - t) * w->s;
+            w->y0 = S->horizon + (float)((int)up + 0x33) * w->s;
+            if (m16(S->shadow_flag) == 0u && (m16(S->shadow_at) & 0x8000u) == 0u) {  /* its second picture */
+                w->cx[1] = RACE_3D_CX - (float)(int16_t)m16(S->shadow_x) * (1.0f - t) * w->s;
                 w->ncx = 2;
             }
         } else {
-            const bool branch = (rd16((uint16_t)(0xFADEu + car)) & 0x0022u) == 0x0020u;
-            const uint16_t xa = branch ? 0x356Cu : 0x34ECu, ea = branch ? 0x376Cu : 0x36ECu;
-            const float x0 = (float)(int16_t)rd16((uint16_t)(xa + r)), x1 = (float)(int16_t)rd16((uint16_t)(xa + r + 2u));
-            const float e0 = (float)(int16_t)rd16((uint16_t)(ea + r)), e1 = (float)(int16_t)rd16((uint16_t)(ea + r + 2u));
-            const float side = (float)(int16_t)rd16((uint16_t)(0xFAD5u + car));
+            const bool branch = S->branch && (m16((uint16_t)(0xFADEu + car)) & 0x0022u) == 0x0020u;
+            const uint16_t xa = (uint16_t)((branch ? 0x356Cu : 0x34ECu) + R);
+            const uint16_t ea = (uint16_t)((branch ? 0x376Cu : 0x36ECu) + R);
+            const float x0 = (float)(int16_t)m16(xa), x1 = (float)(int16_t)m16((uint16_t)(xa + 2u));
+            const float e0 = (float)(int16_t)m16(ea), e1 = (float)(int16_t)m16((uint16_t)(ea + 2u));
+            const float side = (float)(int16_t)m16((uint16_t)(S->car_side + car));
             w->what = R3_RIVAL;
-            w->pal = (int8_t)((rd16((uint16_t)(0xFAD1u + car)) >> 9) & 7u);
+            w->pal = (int8_t)((m16((uint16_t)(0xFAD1u + car)) >> 9) & 7u);
             w->cx[0] = RACE_3D_CX + (side - (x0 + (x1 - x0) * t)) * w->s;
-            w->y0 = RACE_3D_HORIZON + (e0 + (e1 - e0) * t) * w->s;
+            w->y0 = S->horizon + (e0 + (e1 - e0) * t) * w->s;
         }
     }
 }
 
-/* The owners in the stream's order (its walk, as object_sprites_stream_at: the segment it starts on
-   is $023E, the one the rows were built for; the armed jump and the segment's end move the walk as
-   they move the stream's). */
+/* The owners in the stream's order (its walk, as object_sprites_stream_at, or mode1_view2_sprites
+   for the split's bottom view: the segment it starts on is the one the rows were built for ($023E,
+   or $02F1); the armed jump and the segment's end move the walk as they move the stream's). */
 static int race_3d_owners(r3_owner* o) {
-    const uint16_t end = rd16(0x0190u), nseg = rd16(0x019Au), seg0 = rd16(0x023Eu);
+    const r3_src* S = g_r3s;
+    const uint16_t end = m16(S->end_at), nseg = m16(0x019Au), seg0 = m16((uint16_t)(S->me_rec + 0x3Eu));
     int n = 0;
     if (nseg == 0u) {
         return 0;
     }
-    const uint16_t d18 = (uint16_t)(nseg << 2), d30 = (uint16_t)(rd16(0x1EDEu) << 2);
-    const uint32_t segw = (uint16_t)(rd16(0x019Cu) + rd16(0x1E5Eu));
+    const uint16_t d18 = (uint16_t)(nseg << 2), d30 = (uint16_t)(m16(S->jump_at) << 2);
+    const uint32_t segw = (uint16_t)(m16(0x019Cu) + m16(S->seg_end_at));
     const uint16_t d2e = (uint16_t)((uint16_t)(bus_rd16(0x840000u + segw) + 0x003Fu) << 2);
-    const uint16_t d36 = (rd16(0x1E66u) & 0x8000u) ? 0u : (uint16_t)(bus_rd16(0x840010u + segw) << 2);
+    const uint16_t d36 = (m16(S->seg_end_flag) & 0x8000u) ? 0u : (uint16_t)(bus_rd16(0x840010u + segw) << 2);
     uint16_t d16 = (uint16_t)(seg0 << 2), d2c = seg0;
     if (end > 2u) {
         race_3d_row_cars(o, &n, 0u, d2c);
     }
-    for (uint16_t r = 2u; r < end && r < 0x100u && n < R3_OWNERS; r = (uint16_t)(r + 2u)) {
+    for (uint16_t r = 2u; r < end && r < 0x40u && n < R3_OWNERS; r = (uint16_t)(r + 2u)) {
+        const uint16_t R = (uint16_t)(S->ro + r);
         d2c = (uint16_t)(d2c + 1u);
         if (d2c == nseg) {
             d2c = 0u;
@@ -1665,8 +1748,8 @@ static int race_3d_owners(r3_owner* o) {
         }
         if (a == d30) {  /* the armed jump */
             d16 = a;
-            d2c = (uint16_t)(rd16(0x1EE0u) + d2c);
-            const uint16_t j = rd16(0x1EE0u);
+            d2c = (uint16_t)(m16(S->jump_by) + d2c);
+            const uint16_t j = m16(S->jump_by);
             a = (uint16_t)((uint16_t)(j << 2) + d16 + ((j >> 14) & 1u));
         }
         if (a == d2e) {  /* the segment's end: its length */
@@ -1674,14 +1757,14 @@ static int race_3d_owners(r3_owner* o) {
             d2c = (uint16_t)((d36 >> 2) + d2c);
         }
         d16 = a;
-        const uint16_t w = rd16((uint16_t)(0x8CB3u + x));
-        const uint16_t h = rd16((uint16_t)(0x38ECu + r));
+        const uint16_t w = m16((uint16_t)(0x8CB3u + x));
+        const uint16_t h = m16((uint16_t)(0x38ECu + R));
         if (w != 0u && h >= 256u) {
             const uint16_t kind2 = (uint16_t)(((w >> 8) & 0x007Fu) << 1);
             const uint16_t handler = bus_rd16(tg3000_rom(0x8280CEu) + kind2);
             if (handler != 0xEA80u && handler != 0xDA46u && handler != 0x0000u) {  /* none, or no sprite */
                 r3_owner* q = &o[n++];
-                int p = (int)rd8((uint16_t)(0x8CB3u + x)) << 4;
+                int p = (int)m8((uint16_t)(0x8CB3u + x)) << 4;
                 if (p & 0x0800) {
                     p -= 0x1000;
                 }
@@ -1689,8 +1772,8 @@ static int race_3d_owners(r3_owner* o) {
                 q->pal = -1;
                 q->z = race_3d_scale_z(h);
                 q->s = (float)h / 32768.0f;
-                q->y0 = RACE_3D_HORIZON + (float)(int16_t)rd16((uint16_t)(0x37ECu + r));
-                const float road = RACE_3D_CX - (float)(int16_t)rd16((uint16_t)(0x35ECu + r));
+                q->y0 = S->horizon + (float)(int16_t)m16((uint16_t)(0x37ECu + R));
+                const float road = RACE_3D_CX - (float)(int16_t)m16((uint16_t)(0x35ECu + R));
                 const int places[4] = {p, -p, -p - 0x80, p + 0x80};  /* object_sprite_group's four */
                 q->ncx = handler == 0xDB87u ? 4 : 1;
                 for (int i = 0; i < q->ncx; ++i) {
@@ -1749,7 +1832,7 @@ static uint8_t race_3d_texel(const race_pieces* rp, const race_view* v, const ui
 }
 
 /* The cards from the owners: false (and no card) when the table gives no owner or no entry. */
-static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* hud_px) {
+static bool race_3d_cards_owned(race_3d_view* f, const uint8_t* oam, uint8_t* hud_px) {
     /* scratch of one picture: presentation only, outside the saved state */
     static r3_owner o[R3_OWNERS] PORT_UNSAVED;
     static r3_entry e[R3_ENTRIES] PORT_UNSAVED;
@@ -1757,7 +1840,7 @@ static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* h
     static uint8_t back[R3_ENTRIES][R3_OWNERS] PORT_UNSAVED;
     static uint8_t shown[SCREEN_HEIGHT][R3_ENTRIES] PORT_UNSAVED;  /* the first 32 entries on each line */
     static uint8_t taken[SCREEN_HEIGHT * SCREEN_WIDTH] PORT_UNSAVED;
-    const race_view* v = &g_hd_views[0];
+    const race_view* v = &g_hd_views[g_r3s->hv];
     const race_pieces* rp = g_hd_rp;
     const int m = race_3d_owners(o);
     f->owners = m;
@@ -1772,13 +1855,13 @@ static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* h
             x -= 512;
         }
         const int y = b[1];
-        if (y >= 224 || x + dim <= 0) {
-            continue;
+        if (y >= 224 || x + dim <= 0 || y + dim <= f->y0 || y >= f->y1) {
+            continue;  /* off the screen, or (the split) off this view's rows, where it never shows */
         }
         const unsigned tile = b[2] | ((b[3] & 1u) << 8);
         if (k < 2 && tile == 0x0FDu) {
             const int x0 = x < 0 ? 0 : x, x1 = x + dim > SCREEN_WIDTH ? SCREEN_WIDTH : x + dim;
-            for (int yy = y < 4 ? 4 : y; yy < y + dim && yy < RACE_TABLE_ROWS_END; ++yy) {
+            for (int yy = y < f->y0 ? f->y0 : y; yy < y + dim && yy < f->y1; ++yy) {
                 memset(&hud_px[yy * SCREEN_WIDTH + x0], 1, (size_t)(x1 - x0));
             }
             continue;
@@ -1825,7 +1908,7 @@ static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* h
     }
     /* which entries show on each line: the first 32 there (race_obj_line) */
     memset(shown, 0, sizeof shown);
-    for (int y = 4; y < RACE_TABLE_ROWS_END; ++y) {
+    for (int y = f->y0; y < f->y1; ++y) {
         int count = 0;
         for (int k = 0; k < 128 && count < 32; ++k) {
             const uint8_t* b = &oam[k * 4];
@@ -1843,9 +1926,8 @@ static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* h
         }
     }
     /* each owner's entries, in pieces whose boxes touch: a card each */
-    int ax = 1, ay = 1, shelf = 0;  /* the atlas's next place (a see-through texel around each) */
-    memset(&g_3d_layers[(size_t)RACE_3D_ATLAS_ROW * SCREEN_WIDTH], 0,
-           (size_t)RACE_3D_ATLAS_ROWS * SCREEN_WIDTH * sizeof(uint32_t));
+    int ax = g_3d_atlas_x, ay = g_3d_atlas_y, shelf = g_3d_atlas_shelf;  /* the atlas's next place (a
+                                                          see-through texel around each; shared by the views) */
     f->cards = 0;
     for (int k0 = 0; k0 < n;) {
         int k1 = k0;
@@ -1895,8 +1977,8 @@ static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* h
             }
             x0 = x0 < 0 ? 0 : x0;
             x1 = x1 > SCREEN_WIDTH ? SCREEN_WIDTH : x1;
-            y0 = y0 < 4 ? 4 : y0;
-            y1 = y1 > RACE_TABLE_ROWS_END ? RACE_TABLE_ROWS_END : y1;
+            y0 = y0 < f->y0 ? f->y0 : y0;
+            y1 = y1 > f->y1 ? f->y1 : y1;
             if (x0 >= x1 || y0 >= y1) {
                 continue;
             }
@@ -1993,69 +2075,108 @@ static bool race_3d_cards_owned(race_3d_facts* f, const uint8_t* oam, uint8_t* h
         }
         k0 = k1;
     }
+    g_3d_atlas_x = ax;
+    g_3d_atlas_y = ay;
+    g_3d_atlas_shelf = shelf;
     return true;
 }
 
 /* A row's four colours from their source (8 bytes, the lowest address first): road 1's in bank
    $90 by $3CEC + t, road 2's in bank $90 or $7E by the sign of $3FEE + t (road_rows_project's and
-   road_rows_project2's copies), lit. */
+   road_rows_project2's copies; the split's bottom view: $426C, $456E), lit. */
 static void race_3d_source_colours(uint16_t at, bool rom_only, uint32_t out[4]) {
-    const uint16_t s = (uint16_t)(rd16(at) - 7u);
-    const bool rom = rom_only || (rd16(at) & 0x8000u) != 0u;
+    const uint16_t s = (uint16_t)(m16(at) - 7u);
+    const bool rom = rom_only || (m16(at) & 0x8000u) != 0u;
     for (unsigned c = 0; c < 4u; ++c) {
         const uint16_t a = (uint16_t)(s + 2u * c);
-        const uint16_t bgr = rom ? bus_rd16(0x900000u + a) : rd16(a);
+        const uint16_t bgr = rom ? bus_rd16(0x900000u + a) : m16(a);
         out[c] = race_hd_bright(convert_color(bgr), g_hd_bright);
     }
 }
 
-bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
-    *blank = false;
-    if (g_hd_vs || assets_race_vs()) {
-        g_3d_why = "the VS race";
-        return false;
+/* The sources of the one-player race and of the split race's two views (r3_src above). */
+static const r3_src k_r3_one = {
+    NULL, 0, 0x0000u, 0x3AECu, 0x0190u, 0x01E4u, RACE_3D_HORIZON, -165, 4, RACE_TABLE_ROWS_END,
+    0x0000u, 0x0200u, 0x0244u, 0x021Au, 0x1F18u, 0x1F1Cu, 0x1EDEu, 0x1EE0u, 0x1E5Eu, 0x1E66u,
+    0xFAC1u, 0xFAC2u, 0xFAD5u, true,
+};
+/* mode1_road_project_view1 / _view2 ($83:D1C1, $83:CD70): the rows $34EC / $352C, the tables
+   $3AEC / $406C, the records $0200 / $02B3, D+$90 / D+$92, D+$E4 / D+$E6, the view top $FFCB and
+   the band start $6C / $DC (header words 3 and 5: the camera's own line 108 / 220, so the centre
+   line 57 / 169, as the streams' centre y $39 / $A9); mode1_view1_sprites (object_sprites_stream_at)
+   and mode1_view2_sprites ($82:D2CC): player 2's car $35, its flags $02F7, its second picture
+   $02CD / $1F1A / $1F1E, the jump and segment words $1EE2 / $1EE4 / $1E62 / $1E68, every rival on
+   road 1's rows. */
+static const r3_src k_r3_top = {
+    NULL, 0, 0x0000u, 0x3AECu, 0x0190u, 0x01E4u, 57.0f, -53, 4, 108,
+    0x0000u, 0x0200u, 0x0244u, 0x021Au, 0x1F18u, 0x1F1Cu, 0x1EDEu, 0x1EE0u, 0x1E5Eu, 0x1E66u,
+    0xFAB5u, 0xFAB6u, 0xFABBu, true,
+};
+static const r3_src k_r3_bottom = {
+    NULL, 1, 0x0040u, 0x406Cu, 0x0192u, 0x01E6u, RACE_3D_HORIZON, -53, 116, RACE_TABLE_ROWS_END,
+    0x0035u, 0x02B3u, 0x02F7u, 0x02CDu, 0x1F1Au, 0x1F1Eu, 0x1EE2u, 0x1EE4u, 0x1E62u, 0x1E68u,
+    0xFAB5u, 0xFAB6u, 0xFABBu, false,
+};
+
+/* A split view's copy still holds the rows the live memory has for it (its six columns of road 1
+   and of road 2, $40 bytes each from $34EC + its first slot): the view was not drawn again since. */
+static bool race_3d_snap_current(int view, uint16_t ro) {
+    for (unsigned c = 0; c < 6u; ++c) {
+        for (unsigned half = 0; half < 2u; ++half) {
+            const uint16_t at = (uint16_t)(0x34ECu + ro + 0x100u * c + 0x80u * half);
+            if (memcmp(&g_3d_snap[view][at], &g_ram[at], 0x40u) != 0) {
+                return false;
+            }
+        }
     }
-    if (assets_race_two_view()) {
-        g_3d_why = "the split race (mode 1)";
-        return false;
-    }
-    if (!g_hd_valid || g_hd_rp == NULL || g_built_gen != g_hd_rp->generation) {
-        g_3d_why = "not a lit race picture";
-        *blank = true;
-        return false;
-    }
-    if (!g_3d_valid || g_3d_layers == NULL) {
-        g_3d_why = "the picture was drawn before 3D was asked for";
-        return false;
-    }
-    const uint16_t end = rd16(0x0190u);  /* road_rows_project's last slot + 2 (D+$90) */
+    return true;
+}
+
+static race_bands g_3d_bands_v[2] PORT_UNSAVED;
+
+/* One view's facts from its sources (g_r3s): false and a reason (g_3d_why) on anything not measured.
+   The cards go into the shared atlas; hud_px gets the view's minimap dots. */
+static bool race_3d_view_facts(race_3d_view* f, uint8_t* hud_px) {
+    const r3_src* S = g_r3s;
+    f->horizon = S->horizon;
+    f->y0 = S->y0;
+    f->y1 = S->y1;
+    f->rows = 0;
+    f->cards = 0;
+    f->owners = 0;
+    f->near_n = 0;
+    f->first_line = S->y0;
+    const uint16_t end = m16(S->end_at);  /* the road command's last slot + 2 (D+$90, D+$92) */
     const int n = ((int)end - 2) / 2;
-    if ((end & 1u) != 0u || n < 8 || n > RACE_3D_ROWS) {
+    /* (a split view's rows are 32 slots, $40 bytes, the other view's after them: 31 rows at most) */
+    const int most = S->ro != 0u || S->top != -165 ? RACE_3D_ROWS - 1 : RACE_3D_ROWS;
+    if ((end & 1u) != 0u || n < 8 || n > most) {
         g_3d_why = "a road row count not measured";
         return false;
     }
-    if ((rd16(0x0242u) & 0x8000u) != 0u) {
+    if ((m16((uint16_t)(S->me_rec + 0x42u)) & 0x8000u) != 0u) {
         g_3d_why = "the camera's line moved up ($0242 negative, never run)";
         return false;
     }
-    race_bands* const bd = &g_3d_bands;  /* the same game memory the picture read: its bands */
-    race_bands_read(bd, &g_hd_views[0]);
+    race_bands* const bd = &g_3d_bands_v[S->hv];  /* the same game memory the picture read: its bands */
+    race_bands_read(bd, &g_hd_views[S->hv]);
     if (bd->n < 1) {
         g_3d_why = "no road band";
         return false;
     }
-    const bool colour_road = (rd16(0x01E4u) & 0x8000u) == 0u;  /* the Infra-Red item's blend */
+    const bool colour_road = (m16(S->colour_at) & 0x8000u) == 0u;  /* the Infra-Red item's blend */
     /* the rows' track index: from the segment they were built for ($023E = $0226 when road_rows_build
-       ran; the game has moved $0226 on for the next picture by the time the port draws this one) */
-    const uint16_t x0 = (uint16_t)((rd16(0x023Eu) << 1) & 0x3Eu);
+       ran, or player 2's $02F1 = $02D9; in the one-player race the game has moved $0226 on for the
+       next picture by the time the port draws this one) */
+    const uint16_t x0 = (uint16_t)((m16((uint16_t)(S->me_rec + 0x3Eu)) << 1) & 0x3Eu);
     f->rows = n;
-    int m = 0x33, shown = 0;  /* road_rows_project's line limit (header word 2) and the lowest so far */
+    int m = 0x33, shown = 0;  /* the road command's line limit (header word 2) and the lowest so far */
     for (int j = 0; j < n; ++j) {
-        const uint16_t k = (uint16_t)(2 * j + 2), t = (uint16_t)(x0 + 2 * j);
+        const uint16_t k = (uint16_t)(S->ro + 2 * j + 2), t = (uint16_t)(x0 + 2 * j);
         race_3d_row* r = &f->row[j];
-        const int16_t x = (int16_t)rd16(0x34ECu + k), e = (int16_t)rd16(0x36ECu + k);
-        const int16_t y = (int16_t)rd16(0x37ECu + k);
-        const uint16_t h = rd16(0x38ECu + k);
+        const int16_t x = (int16_t)m16((uint16_t)(0x34ECu + k)), e = (int16_t)m16((uint16_t)(0x36ECu + k));
+        const int16_t y = (int16_t)m16((uint16_t)(0x37ECu + k));
+        const uint16_t h = m16((uint16_t)(0x38ECu + k));
         if (h < 256u || h > 0x8000u) {
             g_3d_why = "a road row's scale not measured";
             return false;
@@ -2063,27 +2184,28 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
         r->x = -(float)x;
         r->y = -(float)e;
         r->z = RACE_3D_FOCAL * 32768.0f / (float)h;
-        const int yc = y < -165 ? -165 : y;  /* the view's top (header word 3, $FF5B) */
+        const int yc = y < S->top ? S->top : y;  /* the view's top (header word 3) */
         r->shown = m - yc > 0;
-        r->line = (int16_t)(RACE_3D_HORIZON + (float)yc);
+        r->line = (int16_t)(S->horizon + (float)yc);
         if (y < m) {
             m = y;
         }
-        const uint16_t add = rd16(0x3BECu + t);
+        const uint16_t add = m16((uint16_t)(S->tab + 0x100u + t));  /* $3BEC */
         if (add != 0u && add != 192u) {
             g_3d_why = "a road width word not measured ($3BEC)";
             return false;
         }
         r->kind = add != 0u ? 1u : 0u;
-        if ((int16_t)rd16(0x376Cu + k) != e) {
+        if ((int16_t)m16((uint16_t)(0x376Cu + k)) != e) {
             g_3d_why = "road 2's height unlike road 1's (never run)";
             return false;
         }
-        r->x2 = -(float)(int16_t)rd16(0x356Cu + k);
+        r->x2 = -(float)(int16_t)m16((uint16_t)(0x356Cu + k));
         /* road 2's window edges (road_window_row: the row's own track index + 2 wins): $3C6C the
            screen's left one, $3F6C the right one (dsp4_window_row's "right" and "left": its word
-           is left << 8 | right, and the window's bytes are read low byte first, race_view_draw) */
-        const int l = (int16_t)rd16(0x3C6Eu + t), rr = (int16_t)rd16(0x3F6Eu + t);
+           is left << 8 | right, and the window's bytes are read low byte first, race_view_draw);
+           the split's bottom view: $41EC, $44EC (road_edge_rec2) */
+        const int l = (int16_t)m16((uint16_t)(S->tab + 0x182u + t)), rr = (int16_t)m16((uint16_t)(S->tab + 0x482u + t));
         if (rr <= l) {  /* none, or only the window's own 3 pixels (no road 2 in world units) */
             r->l2 = 1.0f;
             r->r2 = 0.0f;
@@ -2106,8 +2228,8 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             }
             ++shown;
         } else if (!colour_road) {
-            race_3d_source_colours((uint16_t)(0x3CECu + t), true, r->colour[0]);
-            race_3d_source_colours((uint16_t)(0x3FEEu + t), false, r->colour[1]);
+            race_3d_source_colours((uint16_t)(S->tab + 0x200u + t), true, r->colour[0]);   /* $3CEC */
+            race_3d_source_colours((uint16_t)(S->tab + 0x502u + t), false, r->colour[1]);  /* $3FEE */
         }
     }
     if (shown != bd->n) {
@@ -2138,7 +2260,7 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
         const race_3d_row* r0 = &f->row[0];
         const race_3d_row* r1 = &f->row[1];
         f->near_n = 0;
-        for (int L = RACE_TABLE_ROWS_END - 1; L > r0->line && f->near_n < SCREEN_HEIGHT; --L) {
+        for (int L = S->y1 - 1; L > r0->line && f->near_n < SCREEN_HEIGHT; --L) {
             const race_hd_row* hr = &g_hd_rows[L];
             const float z = race_3d_z_at(f, (float)L + 0.5f), s = z / RACE_3D_FOCAL;
             const float x2 = r1->z > r0->z + 1.0f ? r0->x2 + (r1->x2 - r0->x2) * (z - r0->z) / (r1->z - r0->z) : r0->x2;
@@ -2155,7 +2277,7 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             const bool marker = hr->wr - hr->wl <= 2
                                 && (hr->wl <= 0 || hr->wr >= SCREEN_WIDTH - 1
                                     || fabsf((float)(hr->wl + hr->wr) * 0.5f - cc) <= 2.5f);
-            if (hr->road && hr->wl <= hr->wr && !marker) {
+            if (hr->road && hr->view == S->hv && hr->wl <= hr->wr && !marker) {
                 /* a window across the whole line (a finish line) goes on past the screen's sides; one
                    reaching only one side stops there (phase 2: going on, it showed as a white band
                    over the grass beside the road from the chase camera, shop_lvl5 frame 4506) */
@@ -2169,6 +2291,28 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             ++f->near_n;
         }
     }
+    /* the cards, and the minimap's dots for the HUD */
+    if (!race_3d_cards_owned(f, g_hd_views[S->hv].oam, hud_px)) {
+        race_3d_cards_by_box(f, g_hd_views[S->hv].oam, hud_px);
+    }
+    return true;
+}
+
+bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
+    *blank = false;
+    if (g_hd_vs || assets_race_vs()) {
+        g_3d_why = "the VS race";
+        return false;
+    }
+    if (!g_hd_valid || g_hd_rp == NULL || g_built_gen != g_hd_rp->generation) {
+        g_3d_why = "not a lit race picture";
+        *blank = true;
+        return false;
+    }
+    if (!g_3d_valid || g_3d_layers == NULL) {
+        g_3d_why = "the picture was drawn before 3D was asked for";
+        return false;
+    }
     if (!race_gpu_pictures(g_hd_rp)) {
         g_3d_why = "out of memory for the road pictures";
         return false;
@@ -2181,12 +2325,56 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             }
         }
     }
-    /* the cards, and the minimap's dots for the HUD */
+    const bool split = assets_race_two_view();
+    static r3_src src[2] PORT_UNSAVED;
+    f->views = split ? 2 : 1;
+    if (!split) {
+        src[0] = k_r3_one;
+        src[0].mem = g_ram;
+    } else {
+        src[0] = k_r3_top;
+        src[1] = k_r3_bottom;
+    }
     uint8_t* hud_px = g_3d_hud_px;
     memset(hud_px, 0, (size_t)SCREEN_WIDTH * SCREEN_HEIGHT);
-    f->owners = 0;
-    if (!race_3d_cards_owned(f, g_hd_views[0].oam, hud_px)) {
-        race_3d_cards_by_box(f, g_hd_views[0].oam, hud_px);
+    memset(&g_3d_layers[(size_t)RACE_3D_ATLAS_ROW * SCREEN_WIDTH], 0,
+           (size_t)RACE_3D_ATLAS_ROWS * SCREEN_WIDTH * sizeof(uint32_t));
+    g_3d_atlas_x = 1;
+    g_3d_atlas_y = 1;
+    g_3d_atlas_shelf = 0;
+    int in_3d = 0;
+    for (int v = 0; v < f->views; ++v) {
+        race_3d_view* fv = &f->view[v];
+        fv->in_3d = false;
+        fv->rows = fv->cards = fv->owners = fv->near_n = 0;
+        fv->horizon = src[v].horizon;
+        fv->y0 = src[v].y0;
+        fv->y1 = src[v].y1;
+        fv->first_line = src[v].y0;
+        if (split && (!g_3d_snap_ok[v] || g_3d_snap[v] == NULL)) {
+            g_3d_why = "the view's game memory not taken with it yet";
+        } else if (split && !race_3d_snap_current(v, src[v].ro)) {
+            g_3d_why = "the view's rows changed since the NMI took it (a state loaded)";
+        } else {
+            if (split) {
+                src[v].mem = g_3d_snap[v];
+            }
+            g_r3s = &src[v];
+            fv->in_3d = race_3d_view_facts(fv, hud_px);
+        }
+        fv->why = fv->in_3d ? "" : g_3d_why;
+        in_3d += fv->in_3d ? 1 : 0;
+    }
+    g_r3s = NULL;
+    if (in_3d == 0) {
+        if (split) {
+            static char why[200] PORT_UNSAVED;
+            snprintf(why, sizeof why, "the split race: top view: %s; bottom view: %s", f->view[0].why, f->view[1].why);
+            g_3d_why = why;
+        } else {
+            g_3d_why = f->view[0].why;
+        }
+        return false;
     }
     /* the layers */
     uint32_t* obj = g_3d_layers;
@@ -2287,8 +2475,9 @@ static void race_view_draw(uint32_t* fb, const race_pieces* rp, const race_view*
         if (bg_row) {
             race_obj_line(rp, v, y, objs);
         }
-        /* 3D mode: each pixel's kind, and the background under an object (the one-player race) */
-        const bool rec3d = rec_3d && v->m1_part < 0;
+        /* 3D mode: each pixel's kind, and the background under an object (the one-player race, and
+           phase 3 each view of the split race) */
+        const bool rec3d = rec_3d;
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             int i = y * SCREEN_WIDTH + x;
             int c3 = race_bg3_pixel(map, bg3, x, y);
@@ -2491,6 +2680,10 @@ static void race_screen_draw_m1(uint32_t* fb) {
     for (int i = 108 * SCREEN_WIDTH; i < 115 * SCREEN_WIDTH; ++i) {
         fb[i] = 0xFF000000u;  /* the divider: forced blank */
         g_drawn[i] = 1u;
+        if (g_3d_rec && g_3d_kind != NULL && g_3d_bp != NULL) {
+            g_3d_kind[i] = RACE_3D_PX_HUD;  /* 3D mode: in front of both views, as the HUD */
+            g_3d_bp[i] = -1;
+        }
     }
     race_view_draw(fb, rp, &bottom, map, &bg3, convert_color(rd16(0x6B33u)));
     screen_apply_brightness(fb, bright);
@@ -2501,6 +2694,7 @@ static void race_screen_draw_m1(uint32_t* fb) {
     g_hd_rp = rp;
     g_hd_bright = bright;
     g_hd_valid = true;
+    g_3d_valid = g_3d_rec && g_3d_kind != NULL && g_3d_back != NULL;
 }
 
 /* The VS race's BG3 pixel: its map as the load sent it and vs_hud_draw rewrote it, its tiles

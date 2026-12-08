@@ -110,8 +110,8 @@ The items below are **goals, not promises** — none of them are implemented yet
   the secret-bonus helper, the picture filters, quick save states kept after the game quits, the password
   vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
-* The 3D race's next phase (two are in, experimental): the split race and the VS race, the
-  Japanese and European cartridges, a camera that leans with the car
+* The 3D race's next phase (three are in, experimental): the VS race, the Japanese and European
+  cartridges, a camera that leans with the car
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
 
@@ -131,7 +131,7 @@ No. It builds its scene only from Top Gear 3000's own race numbers (the road's r
 computes, and its own tables of the cars and the track's objects, read by the port's race code,
 which runs only in a TG3000 race) and the pictures the port already drew; its shaders take points
 and colours, no tiles, maps, palettes or video memory. See docs/DECISIONS.md, "3D mode
-(experimental)" and "3D mode, phase 2".
+(experimental)", "3D mode, phase 2" and "3D mode, phase 3".
 
 #### Why is MSVC not supported?
 The decompilation C code uses GCC/Clang builtins (such as `__builtin_trap()`). Use GCC or Clang (on Windows, MinGW-w64 UCRT via MSYS2 or WinLibs).
@@ -327,8 +327,10 @@ Command-line options:
 ## 3D race (experimental)
 
 **Off by default, and not in the v0.1.0-beta download (build from source, or wait for the next release).** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
-on`) draws the one-player race as a real 3D scene instead of the SNES's flat road picture, seen
-from behind and well above the car (higher than the game's own camera, looking down on the road):
+on`) draws the race as a real 3D scene instead of the SNES's flat road picture, seen from behind
+and well above the car (higher than the game's own camera, looking down on the road). The
+one-player race and the split race (1 PLAYER SPLIT and the two-player race) are drawn this way; in
+the split race each half is its own 3D scene, from that player's own road and cars:
 
 * **The road** is built every frame from the road's rows the game itself computes for its own
   picture (where the road is, how high and how far, 27 rows ahead): its lanes, edges and stripes
@@ -344,8 +346,11 @@ from behind and well above the car (higher than the game's own camera, looking d
 The game itself does not change: the same race, timing, sound and controls; only the picture is
 different (a test checks the game's memory is byte for byte the same with 3D on and off). It needs
 the **GPU renderer** (Vulkan or Direct3D 12). Everything it cannot draw yet shows the original
-picture: the split and VS races, the Japanese and European cartridges, the classic renderer. With
-`--debug-report` the report says when and why (`# 3d:` lines).
+picture: the VS race, the Japanese and European cartridges, the classic renderer. Right after a
+quick save is loaded in the split race, a half can show the original picture for a moment, until the
+game draws that half again. The race's messages ("7TH", "RECHARGE!") are the game's HUD text and
+stay flat on the picture like the rest of the HUD. With `--debug-report` the report says when and
+why (`# 3d:` lines).
 
 **The camera** is yours to choose: Video > **3D camera** (or `[video] race_3d_camera=`, or
 `--race-3d-camera`): **Chase** (behind and above the car, the default), **Low chase** (closer and
@@ -356,7 +361,7 @@ no road to show.
 
 The cards are still flat pictures (a car seen from a higher camera shows the same side the game
 draws). How it works, what is exact and what is approximated, and why it is not an emulator:
-docs/DECISIONS.md, "3D mode (experimental)" and "3D mode, phase 2".
+docs/DECISIONS.md, "3D mode (experimental)", "3D mode, phase 2" and "3D mode, phase 3".
 
 ## In-game menu
 
