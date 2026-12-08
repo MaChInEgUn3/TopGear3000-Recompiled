@@ -823,13 +823,17 @@ static struct {
     unsigned long checked, in_3d, in_2d;
     double ms;  /* the facts and the scene queued, a picture */
     unsigned long cards[3];  /* the cards drawn, by RACE_3D_CARD_* */
+    unsigned long views_2d;  /* phase 3: split race views shown in 2D in a picture otherwise in 3D */
+    unsigned long split_3d;  /* split race pictures with both views in 3D */
 } g_r3c PORT_UNSAVED;
 
 static void race_3d_check_line(const char* what) {
     printf("race 3d check%s: %lu race frames: %lu in 3D, %lu shown in 2D, %.2f ms a picture for the facts and "
-           "the scene; cards: %lu at their own depth, %lu own but by their box, %lu cut by their box\n",
+           "the scene; cards: %lu at their own depth, %lu own but by their box, %lu cut by their box; split race: "
+           "%lu pictures with both views in 3D, %lu views shown in 2D in pictures otherwise in 3D\n",
            what, g_r3c.checked, g_r3c.in_3d, g_r3c.in_2d, g_r3c.in_3d != 0u ? g_r3c.ms / (double)g_r3c.in_3d : 0.0,
-           g_r3c.cards[RACE_3D_CARD_OWN], g_r3c.cards[RACE_3D_CARD_OWN_BOX], g_r3c.cards[RACE_3D_CARD_BOX]);
+           g_r3c.cards[RACE_3D_CARD_OWN], g_r3c.cards[RACE_3D_CARD_OWN_BOX], g_r3c.cards[RACE_3D_CARD_BOX],
+           g_r3c.split_3d, g_r3c.views_2d);
     fflush(stdout);
 }
 
@@ -852,25 +856,48 @@ void port_set_race_3d_cards(unsigned long frame) {
 }
 
 static void race_3d_cards_line(void) {
-    int own = 0, pairs = 0, car_pairs = 0;
-    for (int i = 0; i < g_r3f.cards; ++i) {
-        const race_3d_card* a = &g_r3f.card[i];
-        if (a->from != RACE_3D_CARD_OWN) {
+    int cards = 0, own = 0, pairs = 0, car_pairs = 0, near = 0, owners = 0;
+    for (int v = 0; v < g_r3f.views; ++v) {  /* (the split race: both views', each view's own pairs) */
+        const race_3d_view* f = &g_r3f.view[v];
+        if (!f->in_3d) {
             continue;
         }
-        ++own;
-        for (int j = i + 1; j < g_r3f.cards; ++j) {
-            const race_3d_card* b = &g_r3f.card[j];
-            if (b->from == RACE_3D_CARD_OWN && a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1
-                && (a->z - b->z > 1.0f || b->z - a->z > 1.0f)) {
-                ++pairs;
-                car_pairs += a->owner == RACE_3D_OWNER_CAR && b->owner == RACE_3D_OWNER_CAR;
+        cards += f->cards;
+        owners += f->owners;
+        for (int i = 0; i < f->cards; ++i) {
+            const race_3d_card* a = &f->card[i];
+            if (a->from != RACE_3D_CARD_OWN) {
+                continue;
             }
+            ++own;
+            for (int j = i + 1; j < f->cards; ++j) {
+                const race_3d_card* b = &f->card[j];
+                if (b->from == RACE_3D_CARD_OWN && a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1
+                    && (a->z - b->z > 1.0f || b->z - a->z > 1.0f)) {
+                    ++pairs;
+                    car_pairs += a->owner == RACE_3D_OWNER_CAR && b->owner == RACE_3D_OWNER_CAR;
+                }
+            }
+        }
+        /* phase 3: road 2's lines below the first row */
+        for (int i = 0; i < f->near_n; ++i) {
+            near += f->near_r2[i] >= f->near_l2[i];
+        }
+    }
+    /* phase 3: the game's message line (BG3's strips, rows 15-16 columns 9-21 of the one-player
+       race's HUD: the "7TH" text) by layer */
+    int hud_px = 0, obj_px = 0;
+    for (int y = 120; y < 136; ++y) {
+        for (int x = 72; x < 176; ++x) {
+            obj_px += (g_r3f.layers[y * SCREEN_WIDTH + x] >> 24) != 0u;
+            hud_px += (g_r3f.layers[(SCREEN_HEIGHT + y) * SCREEN_WIDTH + x] >> 24) != 0u;
         }
     }
     printf("race 3d cards at frame %lu: %d cards, %d at their own depth, %d overlapping pairs at different depths, "
-           "%d of them two cars\n",
-           g_frame_count, g_r3f.cards, own, pairs, car_pairs);
+           "%d of them two cars; road 2 on %d lines below the first row; the message line: %d pixels in the HUD "
+           "layer, %d in the objects layer; %d view(s) in 3D of %d, %d owners\n",
+           g_frame_count, cards, own, pairs, car_pairs, near, hud_px, obj_px,
+           (g_r3f.views > 0 && g_r3f.view[0].in_3d) + (g_r3f.views > 1 && g_r3f.view[1].in_3d), g_r3f.views, owners);
     fflush(stdout);
 }
 
@@ -906,6 +933,8 @@ static void race_3d_note(const char* why) {
     char line[200];
     if (why == NULL) {
         snprintf(line, sizeof line, "the race drawn in 3D");
+    } else if (strncmp(why, "the race drawn in 3D", 20) == 0) {  /* phase 3: one split view in 2D */
+        snprintf(line, sizeof line, "%s", why);
     } else {
         snprintf(line, sizeof line, "the race shown in 2D: %s", why);
     }
@@ -946,6 +975,13 @@ static SDL_Texture* race_3d_picture(void) {
         why = race_screen_3d_declined();
     } else if ((t = gpu_race3d_draw(g_renderer, &g_r3f, race_3d_scale())) == NULL) {
         why = gpu_race3d_failure();
+    } else if (g_r3f.views == 2 && (!g_r3f.view[0].in_3d || !g_r3f.view[1].in_3d)) {
+        /* phase 3: one view of the split race in 2D, the other in 3D */
+        static char part[200] PORT_UNSAVED;
+        const int v = g_r3f.view[0].in_3d ? 1 : 0;
+        snprintf(part, sizeof part, "the race drawn in 3D, the split race's %s view in 2D: %s", v == 0 ? "top" : "bottom",
+                 g_r3f.view[v].why);
+        why = part;
     }
     if (blank) {
         return NULL;  /* a forced-blank picture: black, as today; nothing to report */
@@ -955,9 +991,19 @@ static SDL_Texture* race_3d_picture(void) {
         ++g_r3c.checked;
         if (t != NULL) {
             ++g_r3c.in_3d;
-            for (int i = 0; i < g_r3f.cards; ++i) {
-                ++g_r3c.cards[g_r3f.card[i].from % 3u];
+            int views_3d = 0;
+            for (int v = 0; v < g_r3f.views; ++v) {
+                const race_3d_view* f = &g_r3f.view[v];
+                if (!f->in_3d) {
+                    ++g_r3c.views_2d;
+                    continue;
+                }
+                ++views_3d;
+                for (int i = 0; i < f->cards; ++i) {
+                    ++g_r3c.cards[f->card[i].from % 3u];
+                }
             }
+            g_r3c.split_3d += g_r3f.views == 2 && views_3d == 2;
             if (g_r3_cards_frame != 0u && g_frame_count == g_r3_cards_frame) {
                 race_3d_cards_line();
             }

@@ -13,6 +13,8 @@
      the road on its bottom line;
    - behind everything the 2D picture's rows above the road (the sky, the horizon), placed so its
      bottom meets the farthest road row the 2D picture showed; in front of everything its HUD.
+   Phase 3: the split race's two views, each in its own scissored half with its own camera (its
+   pinhole's centre line), the HUD over both; a view the facts could not give is its 2D picture.
    One command buffer of our own a picture: the vertices and the layers uploaded, one render pass
    (4x multisampled where the device can) with a depth buffer, submitted before the renderer's own
    (which then shows the texture), so the graphics card runs ours first. */
@@ -287,7 +289,7 @@ static r3_end end_of_row(const race_3d_row* r) {
 }
 
 /* Row 0 and row 1's line continued to depth z (road 2's span set by the caller). */
-static r3_end end_before(const race_3d_facts* f, float z) {
+static r3_end end_before(const race_3d_view* f, float z) {
     const race_3d_row* r0 = &f->row[0];
     const race_3d_row* r1 = &f->row[1];
     const float dz = r1->z - r0->z;
@@ -318,11 +320,12 @@ static r3_matrix matrix_mul(const r3_matrix* a, const r3_matrix* b) {
 }
 
 /* The game camera's pinhole on a 256x224 screen (focal 152 pixels, centre at column 128, line
-   169) as a projection to SDL GPU's clip space (y up, depth 0..1). */
-static r3_matrix projection(void) {
+   `horizon`: 169, or the split's top view's 57) as a projection to SDL GPU's clip space (y up,
+   depth 0..1). */
+static r3_matrix projection(float horizon) {
     const float a = R3_FAR / (R3_FAR - R3_NEAR);
     r3_matrix p = {{{RACE_3D_FOCAL / 128.0f, 0.0f, 0.0f, 0.0f},
-                    {0.0f, RACE_3D_FOCAL / 112.0f, -(RACE_3D_HORIZON - 112.0f) / 112.0f, 0.0f},
+                    {0.0f, RACE_3D_FOCAL / 112.0f, -(horizon - 112.0f) / 112.0f, 0.0f},
                     {0.0f, 0.0f, a, -a * R3_NEAR},
                     {0.0f, 0.0f, 1.0f, 0.0f}}};
     return p;
@@ -365,15 +368,21 @@ static void screen_quad(float x0, float y0, float x1, float y1, float u0, float 
     quad(a, b, c, d, uv, white);
 }
 
-/* The vertices of the whole picture: [0, *sky) the sky, [*sky, *scene) the scene, then the HUD. */
-static bool build(const race_3d_facts* f, const r3_matrix* camera, int* sky, int* scene) {
-    g_nv = 0;
-    g_full = false;
-    if (f->rows < 2) {
-        g.failure = "fewer than two road rows";
-        return false;
+/* The vertices of one view (its scissored part of the screen): [*sky, *scene) the flat part (the
+   sky, or for a view the facts could not give, its 2D picture under the HUD), [*scene, end) the
+   scene in its camera. */
+static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3_matrix* camera, int* sky, int* scene) {
+    *sky = g_nv;
+    const float B = 2.0f * SCREEN_HEIGHT;  /* the background layer's first row in the texture */
+    if (!f->in_3d) {
+        /* the 2D picture's own rows of this view: its background, then its objects over it */
+        const float y0 = (float)f->y0, y1 = (float)f->y1;
+        screen_quad(0.0f, y0, SCREEN_WIDTH, y1, 0.0f, B + y0, SCREEN_WIDTH, B + y1);
+        screen_quad(0.0f, y0, SCREEN_WIDTH, y1, 0.0f, y0, SCREEN_WIDTH, y1);
+        *scene = g_nv;
+        return;
     }
-    /* the sky: the background layer's rows 4 .. first_line, its bottom on the farthest road row
+    /* the sky: the background layer's rows y0 .. first_line, its bottom on the farthest road row
        the 2D picture showed */
     const race_3d_row* far = &f->row[0];
     for (int j = 0; j < f->rows; ++j) {
@@ -389,23 +398,22 @@ static bool build(const race_3d_facts* f, const r3_matrix* camera, int* sky, int
     /* on a whole line, as the game's (its line is 169 + the floor of e h / 32768): from the game's
        own camera the sky then lies exactly where the 2D picture has it */
     bottom = floorf(bottom + 0.001f);
-    const float B = 2.0f * SCREEN_HEIGHT;  /* the background layer's first row in the texture */
-    const float top = bottom - (float)(f->first_line - 4);
-    const float lo = (float)f->first_line;
+    const float top = bottom - (float)(f->first_line - f->y0);
+    const float lo = (float)f->first_line, hi = (float)f->y0;
     if (top > 0.0f) {
-        screen_quad(0.0f, 0.0f, SCREEN_WIDTH, top, 0.0f, B + 4.25f, SCREEN_WIDTH, B + 4.75f);
+        screen_quad(0.0f, 0.0f, SCREEN_WIDTH, top, 0.0f, B + hi + 0.25f, SCREEN_WIDTH, B + hi + 0.75f);
     }
-    screen_quad(0.0f, top, SCREEN_WIDTH, bottom, 0.0f, B + 4.0f, SCREEN_WIDTH, B + lo);
+    screen_quad(0.0f, top, SCREEN_WIDTH, bottom, 0.0f, B + hi, SCREEN_WIDTH, B + lo);
     if (bottom < SCREEN_HEIGHT) {
         screen_quad(0.0f, bottom, SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, B + lo - 0.75f, SCREEN_WIDTH, B + lo - 0.25f);
     }
-    *sky = g_nv;
+    *scene = g_nv;
 
     /* the fade toward the horizon: the horizon line's average colour, from half the farthest row's
        depth (not for the game's own camera) */
-    g_fog.on = g.camera != RACE3D_CAMERA_GAME && f->first_line > 4 && f->first_line <= SCREEN_HEIGHT;
+    g_fog.on = g.camera != RACE3D_CAMERA_GAME && f->first_line > f->y0 && f->first_line <= SCREEN_HEIGHT;
     if (g_fog.on) {
-        const uint32_t* line = &f->layers[(size_t)(2 * SCREEN_HEIGHT + f->first_line - 1) * SCREEN_WIDTH];
+        const uint32_t* line = &all->layers[(size_t)(2 * SCREEN_HEIGHT + f->first_line - 1) * SCREEN_WIDTH];
         float sum[3] = {0.0f, 0.0f, 0.0f};
         for (int x = 0; x < SCREEN_WIDTH; ++x) {
             float c[4];
@@ -451,11 +459,11 @@ static bool build(const race_3d_facts* f, const r3_matrix* camera, int* sky, int
     }
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
-        road_strip(&ends[s], &ends[s + 1], f->run[0][r->kind], f->runs[0][r->kind], r->colour[0]);
+        road_strip(&ends[s], &ends[s + 1], all->run[0][r->kind], all->runs[0][r->kind], r->colour[0]);
     }
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
-        road2_strip(&ends[s], &ends[s + 1], f->run[1][r->kind], f->runs[1][r->kind], r->colour[1]);
+        road2_strip(&ends[s], &ends[s + 1], all->run[1][r->kind], all->runs[1][r->kind], r->colour[1]);
     }
     /* the cards, upright at their depth, a hair in front of the road they stand on */
     static const float white[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -463,16 +471,45 @@ static bool build(const race_3d_facts* f, const r3_matrix* camera, int* sky, int
         const race_3d_card* c = &f->card[i];
         const float z = c->z, s = z / RACE_3D_FOCAL, zc = z - 0.5f;
         const float X0 = ((float)c->x0 - RACE_3D_CX) * s, X1 = ((float)c->x1 - RACE_3D_CX) * s;
-        const float Yt = (RACE_3D_HORIZON - (float)c->y0) * s, Yb = (RACE_3D_HORIZON - (float)c->y1) * s;
+        const float Yt = (f->horizon - (float)c->y0) * s, Yb = (f->horizon - (float)c->y1) * s;
         const float a[3] = {X0, Yt, zc}, b[3] = {X1, Yt, zc}, cc[3] = {X1, Yb, zc}, d[3] = {X0, Yb, zc};
         const float u0 = (float)c->u / R3_LAYER_W, u1 = (float)(c->u + c->x1 - c->x0) / R3_LAYER_W;
         const float v0 = (float)c->v / R3_LAYER_H, v1 = (float)(c->v + c->y1 - c->y0) / R3_LAYER_H;
         const float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
         quad(a, b, cc, d, uv, white);
     }
-    *scene = g_nv;
     g_fog.on = false;
-    /* the HUD, as the 2D picture has it */
+}
+
+/* The vertices of the whole picture: per view its flat part and its scene (r3_ranges), then the
+   HUD from *hud on. */
+typedef struct {
+    int sky[RACE_3D_VIEWS], scene[RACE_3D_VIEWS], end[RACE_3D_VIEWS];
+    r3_matrix camera[RACE_3D_VIEWS];
+    int hud;
+} r3_ranges;
+
+static bool build(const race_3d_facts* f, r3_ranges* rg) {
+    g_nv = 0;
+    g_full = false;
+    if (f->views < 1 || f->views > RACE_3D_VIEWS) {
+        g.failure = "no view to draw";
+        return false;
+    }
+    const r3_matrix vv = view();
+    for (int v = 0; v < f->views; ++v) {
+        const race_3d_view* fv = &f->view[v];
+        if (fv->in_3d && fv->rows < 2) {
+            g.failure = "fewer than two road rows";
+            return false;
+        }
+        const r3_matrix pv = projection(fv->horizon);
+        rg->camera[v] = matrix_mul(&pv, &vv);
+        build_view(f, fv, &rg->camera[v], &rg->sky[v], &rg->scene[v]);
+        rg->end[v] = g_nv;
+    }
+    rg->hud = g_nv;
+    /* the HUD, as the 2D picture has it (the split's divider with it) */
     screen_quad(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, SCREEN_HEIGHT, SCREEN_WIDTH, 2.0f * SCREEN_HEIGHT);
     if (g_full) {
         g.failure = "more vertices than the buffer holds";
@@ -527,8 +564,22 @@ static bool ensure_targets(int w, int h) {
     return true;
 }
 
-/* Upload the vertices and the layers, draw the three ranges into the target. */
-static bool render(const uint32_t* layers, const r3_matrix* camera, int sky, int scene) {
+/* The rows of the target a view draws on (its half of the split's screen, the divider to the bottom
+   half; the HUD covers the divider), at k. */
+static SDL_Rect view_rect(const race_3d_facts* f, int v, int k) {
+    SDL_Rect r = {0, 0, SCREEN_WIDTH * k, SCREEN_HEIGHT * k};
+    if (f->views == 2) {
+        const int split = f->view[0].y1;  /* the top view's last row + 1 (108) */
+        r.y = v == 0 ? 0 : split * k;
+        r.h = v == 0 ? split * k : (SCREEN_HEIGHT - split) * k;
+    }
+    return r;
+}
+
+/* Upload the vertices and the layers, draw each view's ranges into its part of the target, then
+   the HUD over the whole. */
+static bool render(const race_3d_facts* f, const r3_ranges* rg, int k) {
+    const uint32_t* layers = f->layers;
     const Uint32 vbytes = (Uint32)(g_nv * (int)sizeof(r3_vertex));
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(g.device);
     if (cmd == NULL) {
@@ -601,23 +652,29 @@ static bool render(const uint32_t* layers, const r3_matrix* camera, int sky, int
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
     const SDL_GPUTextureSamplerBinding tb = {g.layers, g.sampler};
     static const r3_matrix identity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+    for (int v = 0; v < f->views; ++v) {
+        const SDL_Rect sc = view_rect(f, v, k);
+        SDL_SetGPUScissor(pass, &sc);
+        SDL_BindGPUGraphicsPipeline(pass, g.flat);
+        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+        SDL_PushGPUVertexUniformData(cmd, 0, &identity, sizeof identity);
+        if (rg->scene[v] > rg->sky[v]) {
+            SDL_DrawGPUPrimitives(pass, (Uint32)(rg->scene[v] - rg->sky[v]), 1, (Uint32)rg->sky[v], 0);
+        }
+        if (rg->end[v] > rg->scene[v]) {
+            SDL_BindGPUGraphicsPipeline(pass, g.scene);
+            SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+            SDL_PushGPUVertexUniformData(cmd, 0, &rg->camera[v], sizeof rg->camera[v]);
+            SDL_DrawGPUPrimitives(pass, (Uint32)(rg->end[v] - rg->scene[v]), 1, (Uint32)rg->scene[v], 0);
+        }
+    }
+    const SDL_Rect full = {0, 0, SCREEN_WIDTH * k, SCREEN_HEIGHT * k};
+    SDL_SetGPUScissor(pass, &full);
     SDL_BindGPUGraphicsPipeline(pass, g.flat);
     SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
     SDL_PushGPUVertexUniformData(cmd, 0, &identity, sizeof identity);
-    if (sky > 0) {
-        SDL_DrawGPUPrimitives(pass, (Uint32)sky, 1, 0, 0);
-    }
-    SDL_BindGPUGraphicsPipeline(pass, g.scene);
-    SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
-    SDL_PushGPUVertexUniformData(cmd, 0, camera, sizeof *camera);
-    if (scene > sky) {
-        SDL_DrawGPUPrimitives(pass, (Uint32)(scene - sky), 1, (Uint32)sky, 0);
-    }
-    SDL_BindGPUGraphicsPipeline(pass, g.flat);
-    SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
-    SDL_PushGPUVertexUniformData(cmd, 0, &identity, sizeof identity);
-    if (g_nv > scene) {
-        SDL_DrawGPUPrimitives(pass, (Uint32)(g_nv - scene), 1, (Uint32)scene, 0);
+    if (g_nv > rg->hud) {
+        SDL_DrawGPUPrimitives(pass, (Uint32)(g_nv - rg->hud), 1, (Uint32)rg->hud, 0);
     }
     SDL_EndGPURenderPass(pass);
     if (!SDL_SubmitGPUCommandBuffer(cmd)) {
@@ -638,12 +695,8 @@ SDL_Texture* gpu_race3d_draw(SDL_Renderer* renderer, const race_3d_facts* f, int
     if (k > 8) {
         k = 8;
     }
-    const r3_matrix pv = projection();
-    const r3_matrix vv = view();
-    const r3_matrix camera = matrix_mul(&pv, &vv);
-    int sky = 0, scene = 0;
-    if (!build(f, &camera, &sky, &scene) || !ensure_targets(SCREEN_WIDTH * k, SCREEN_HEIGHT * k)
-        || !render(f->layers, &camera, sky, scene)) {
+    static r3_ranges rg;
+    if (!build(f, &rg) || !ensure_targets(SCREEN_WIDTH * k, SCREEN_HEIGHT * k) || !render(f, &rg, k)) {
         return NULL;
     }
     g.failure = "";
@@ -737,9 +790,16 @@ static bool probe(void) {
     for (int i = 2 * SCREEN_HEIGHT * R3_LAYER_W; i < R3_LAYER_W * R3_LAYER_H; ++i) {
         layers[i] = 0xFF0000FFu;  /* the background (the sky): blue */
     }
-    f.rows = 2;
+    f.views = 1;
+    race_3d_view* fv = &f.view[0];
+    fv->in_3d = true;
+    fv->why = "";
+    fv->horizon = RACE_3D_HORIZON;
+    fv->y0 = 4;
+    fv->y1 = 220;
+    fv->rows = 2;
     for (int j = 0; j < 2; ++j) {
-        race_3d_row* r = &f.row[j];
+        race_3d_row* r = &fv->row[j];
         r->x = 0.0f;
         r->y = -51.0f;
         r->z = 300.0f + 2000.0f * (float)j;
@@ -755,7 +815,7 @@ static bool probe(void) {
     f.run[0][0][0].u0 = -512.0f;
     f.run[0][0][0].u1 = 512.0f;
     f.run[0][0][0].n = 1;
-    f.first_line = f.row[1].line;
+    fv->first_line = fv->row[1].line;
     f.layers = layers;
     const int camera = g.camera;
     g.camera = RACE3D_CAMERA_GAME;

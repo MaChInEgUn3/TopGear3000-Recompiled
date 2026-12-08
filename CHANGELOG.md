@@ -10,9 +10,9 @@
   roadside objects and the scenery stand in the scene as flat cards cut from the game's own
   pictures; the sky and the HUD are the game's own. The game itself is untouched: the same race,
   the same timing, the same sound (a test checks the game's memory is the same with 3D on and off).
-- Needs the GPU renderer (Vulkan or Direct3D 12). The split and VS races, the Japanese and
-  European cartridges and the classic renderer show the original picture; a tester's debug report
-  says why (`# 3d:` lines).
+- Needs the GPU renderer (Vulkan or Direct3D 12). The VS race, the Japanese and European
+  cartridges and the classic renderer show the original picture; a tester's debug report says why
+  (`# 3d:` lines).
 - Phase 2: each car and each roadside object is its own whole card at its own distance, taken
   from the game's own tables of the cars and the track's objects (a car behind another stays
   behind it from any camera). The camera is yours to choose: Video > **3D camera** (or
@@ -22,6 +22,14 @@
 - Fixed in phase 2: the road's rows were read with the track index of the next picture in most
   fast frames (the second road's edges and the hidden rows' colours one row off); a second-road
   strip touching one side of the screen no longer runs on as a white band beside the road.
+- Phase 3: the split race (1 PLAYER SPLIT and the two-player race) in 3D too, each half its own
+  3D scene from that player's own road rows, cars and roadside objects, with the same camera
+  choice. Right after a quick save is loaded, a half can show the original picture for a moment,
+  until the game draws it again.
+- Fixed in phase 3: a thin diagonal sliver of the second road at the bottom right of some
+  chase-camera pictures (the game's marker for "no second road here", cut by the screen's side,
+  was taken as a strip of road). The race's messages ("7TH", "RECHARGE!") were checked: they are
+  the game's HUD text and are drawn flat over the picture like the rest of the HUD.
 - The cards are still flat pictures (docs/DECISIONS.md, "3D mode (experimental)" and "3D mode,
   phase 2", have what is exact and what is approximated).
 

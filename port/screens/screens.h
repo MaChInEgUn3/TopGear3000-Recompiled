@@ -184,8 +184,8 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k);
 /* Why it last declined (tests). */
 const char* race_screen_gpu_declined(void);
 
-/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)"): the one-player race's last
-   picture as the facts of a 3D scene, all in the game camera's own space (X right, Y up, Z ahead,
+/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)", phases 2 and 3): the
+   one-player race's (or the split race's, phase 3) last picture as the facts of a 3D scene, all in the game camera's own space (X right, Y up, Z ahead,
    in the road's world units; the camera's pinhole: focal RACE_3D_FOCAL pixels, centre at column
    RACE_3D_CX, line RACE_3D_HORIZON of the 256x224 picture). From the rows road_rows_project and
    road_rows_project2 wrote (`$34EC`-`$39EC`, `$356C`, `$376C`, the edges `$3C6C`/`$3F6C`), the band
@@ -227,31 +227,45 @@ typedef struct {
     uint8_t owner;          /* RACE_3D_OWNER_*: whose sprites (RACE_3D_CARD_BOX: none) */
 } race_3d_card;
 enum { RACE_3D_OWNER_NONE, RACE_3D_OWNER_OBJECT, RACE_3D_OWNER_CAR };
+/* One view of the race (the one-player race: one, the whole picture; the split race, phase 3: two,
+   the top and the bottom halves), in its own game camera's space: its pinhole's centre line
+   `horizon` (169; the split's top view 57, its bottom 169), the same focal length and centre
+   column. A view the facts cannot give (in_3d false, `why`) is shown as the 2D picture has it. */
 typedef struct {
+    bool in_3d;
+    const char* why;                    /* in_3d false: why ("" otherwise) */
+    float horizon;                      /* the line of the camera's own height (RACE_3D_HORIZON, or 57) */
+    int y0, y1;                         /* the view's picture rows [y0, y1) (its scroll tables' rows) */
     int rows;
     race_3d_row row[RACE_3D_ROWS];      /* nearest first */
-    int runs[2][2];                     /* [road][kind] */
-    race_3d_run run[2][2][RACE_3D_RUNS];
     int cards;
     race_3d_card card[RACE_3D_CARDS];
     int owners;                         /* cars and roadside objects the tables placed on the rows */
     int first_line;                     /* the 2D picture's first road line (the sky's bottom) */
-    /* Below the first row (its line down to 219): road 2 as the 2D picture showed it, each line's
-       window taken back to the road at that line's depth; the nearest first. */
+    /* Below the first row (its line down to the view's last): road 2 as the 2D picture showed it,
+       each line's window taken back to the road at that line's depth; the nearest first. */
     int near_n;
     float near_z[SCREEN_HEIGHT], near_l2[SCREEN_HEIGHT], near_r2[SCREEN_HEIGHT];
+} race_3d_view;
+#define RACE_3D_VIEWS 2
+typedef struct {
+    int views;                          /* 1, or 2 (the split race: [0] the top, [1] the bottom) */
+    race_3d_view view[RACE_3D_VIEWS];
+    int runs[2][2];                     /* [road][kind] */
+    race_3d_run run[2][2][RACE_3D_RUNS];
     const uint32_t* layers;             /* 256 x RACE_3D_LAYER_ROWS ARGB: rows 0-223 the objects
-                                           (alpha 0 elsewhere), 224-447 the HUD (alpha 0 elsewhere),
-                                           448-671 the background under both, lit; from
-                                           RACE_3D_ATLAS_ROW the cards' own pictures (alpha 0
-                                           around them) */
+                                           (alpha 0 elsewhere), 224-447 the HUD (alpha 0 elsewhere;
+                                           the split's divider is HUD), 448-671 the background under
+                                           both, lit; from RACE_3D_ATLAS_ROW the cards' own pictures
+                                           (alpha 0 around them) */
 } race_3d_facts;
 /* Record what the 3D facts need while drawing the next pictures (frame.c, before the draw; the
    2D picture is drawn exactly the same either way). */
 void race_screen_3d_record(bool on);
-/* The last picture's facts, `fb` the 256x224 picture it drew; false (race_screen_3d_declined says
-   why) for anything else: never a stop. `blank` is set when that picture was not a lit one-player
-   race picture (forced blank, nothing drawn yet): no 3D and no reason to report. */
+/* The last picture's facts, `fb` the 256x224 picture it drew (the one-player race: one view; the
+   split race: two, either of which may be in_3d false); false (race_screen_3d_declined says why)
+   when no view can be drawn: never a stop. `blank` is set when that picture was not a lit race
+   picture (forced blank, nothing drawn yet): no 3D and no reason to report. */
 bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank);
 const char* race_screen_3d_declined(void);
 
