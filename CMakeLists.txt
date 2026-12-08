@@ -1073,13 +1073,44 @@ add_test(NAME game_race_3d_eu_vs_check
 )
 set_tests_properties(game_race_3d_eu_vs_check PROPERTIES
   PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*VS race: 300 pictures with all four views in 3D, 0 views shown in 2D.*race 3d cards at frame 1990: [^\n]*; 4 view\\(s\\) in 3D of 4, [1-9][0-9]* owners")
+# The Japanese race drawn natively (DECISIONS "The Japanese race drawn"; decomp request AO): its
+# HUD font at the release's measured size, 156 tiles. Each race kind is drawn at a mid-race frame,
+# and none notes "not drawn".
+add_test(NAME game_release_JP_race_drawn
+  COMMAND tg3000 input/TG3000_JP.sfc --movie tests/movies/race1_jp.txt --movie-offset 150 --fast
+          --frames 15900 --shot 10000 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_JP_race_drawn PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 10000 picture hash [0-9a-f]+ brightness [0-9]+ drawn race")
+add_test(NAME game_release_JP_split_drawn
+  COMMAND tg3000 input/TG3000_JP.sfc --movie extern/tg3000-decomp/tools/bench/movies/jp/two_race.txt
+          --movie-offset 150 --fast --frames 16000 --shot 12000 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_JP_split_drawn PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 12000 picture hash [0-9a-f]+ brightness [0-9]+ drawn race")
+add_test(NAME game_release_JP_vs_drawn
+  COMMAND tg3000 input/TG3000_JP.sfc --movie extern/tg3000-decomp/tools/bench/movies/jp/vs_race.txt
+          --movie-offset 150 --fast --frames 9000 --shot 7000 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_JP_vs_drawn PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 7000 picture hash [0-9a-f]+ brightness [0-9]+ drawn race")
+set_tests_properties(game_release_JP_race_drawn game_release_JP_split_drawn game_release_JP_vs_drawn
+  PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|did not start|release Japan: [^\n]*race[^\n]* not drawn"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+  LABELS "release_jp_eu"
+)
 add_test(NAME game_race_3d_jp_declined
   COMMAND tg3000 input/TG3000_JP.sfc --movie tests/movies/race1_jp.txt --movie-offset 150 --fast --frames 7900
           --race-3d-check 100000
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_race_3d_jp_declined PROPERTIES
-  PASS_REGULAR_EXPRESSION "race 3d check: frame 7840, the race shown in 2D: the Japanese cartridge \\(its race is not drawn natively yet")
+  PASS_REGULAR_EXPRESSION "race 3d check: frame 7840, the race shown in 2D: the Japanese cartridge \\(not measured for 3D yet")
 set_tests_properties(game_race_3d_eu_check game_race_3d_eu_split_check game_race_3d_eu_vs_check game_race_3d_jp_declined
   PROPERTIES
   FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"

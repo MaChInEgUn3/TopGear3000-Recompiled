@@ -31,7 +31,30 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   ("two-race-2": seven routines and the text functions take the caller's direct page).
 
 ## High
-- **AO. The Japanese race's rows on JP: verified, or what they need** (2026-12-08, asked; decomp
+- **AO. ANSWERED 2026-12-08. No JP or EU race row fails on a compared mismatch; every live sample
+  matches on every movie.**
+  - **Why the rows read failed** (some rows have more than one reason):
+    - (a) Paths no movie reaches. Mostly mode 1's: the JP title's demos have never drawn mode 1.
+      The demo kind is drawn by rng & 3 when the menu's idle timer runs out (`$8A:9F76`).
+      That is jp-16's work.
+    - (b) One or more lost cases: an interrupt landed in a fuzz case or a replay. The bench fails
+      a row on any lost case. This covers JP vs_cars_order, road_rows_build, sprite_parts_stream,
+      object_sprite_group, sprite_bar_put and race_cars_frame, and EU race_cars_frame and
+      sprite_bar_put.
+    - (c) Fuzz cases from the wrong base: JP nmi_mode1_full and race_cars_frame on r1d start from
+      the JP title's VS demo.
+  - **The loaders:** race_load and mode1_load have been verified on JP since jp-14 (99/99 and
+    96/96). The font is sent whole by its stream's own length: `$9C0` bytes to word `$5AC0` on
+    JP. No `$980` is fixed anywhere.
+  - **The car and opponent differences:** the rows that move and draw the cars match the JP
+    original on the same frame. So a divergence from the USA on the same inputs is the Japanese
+    game itself: its data differ. The test that settles it is the bench's JP run, not the USA's.
+  - **Still open:** the JP VS race's "MPH" has not been looked at yet.
+  - **The port's next step:** take the font at the release's measured size and draw the JP race,
+    whose rows fail only on coverage, as the EU race already is. Then compare against the decomp
+    bench's JP pictures where they exist.
+
+  Original request: **The Japanese race's rows on JP: verified, or what they need** (2026-12-08, asked; decomp
   at 97e8f3f, jp-13). The port draws the Japanese race only on rows `map/verified_jp.txt` marks
   `verified`. Every race kind on the Japanese cartridge runs rows that read `failed` there, so the
   port keeps the Japanese race undrawn (black, noted once) until they do.

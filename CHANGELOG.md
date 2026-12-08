@@ -2,11 +2,14 @@
 
 ## Unreleased
 
-**Japanese cartridge: the race measured, still not drawn.** In the port's drawing one fact
-stops its race: the race HUD font, which has 156 tiles on that cartridge (the speed reads km/h)
-against 152 on the others; with that size taken, the one-player, split and VS races drew with no
-other stop (a measuring build). The race stays black until the decomp verifies its Japanese race code
-(request AO). Nothing changes for the player; the 3D race's message on that cartridge now says why.
+**Japanese cartridge: the race is drawn.** The one-player, split and VS races are now drawn on the
+Japanese cartridge instead of staying black.
+- The only thing missing was the race HUD font's size: 156 tiles there (the speed reads km/h),
+  against 152 on the other cartridges.
+- The decomp confirmed its Japanese race code matches the cartridge everywhere it is compared
+  (request AO).
+- The game's memory is the same with the race drawn and undrawn.
+- 3D on that cartridge is still off; its message says it is not measured yet.
 
 **Fixed: the VS race could stop with an error** ("an object's drawing never sent: tile (0x1FF)").
 - When the DSP-4 hides a big roadside object behind a crest, its mask reaches a corner of video

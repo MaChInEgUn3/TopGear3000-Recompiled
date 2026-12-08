@@ -22,7 +22,13 @@ European cartridges and runs them on the decomp's C, through the decomp's maps o
 on the USA's (one player, split and VS measured the same; the game's memory the same with 3D on and
 off); the Japanese cartridge's race stays 2D, since the port does not draw it natively yet
 (docs/DECISIONS.md, "3D mode, phase 5: hardening").
-**The Japanese race (2026-12-08): measured, held for the decomp.** One fact stops the one-player,
+**The Japanese race (2026-12-08): drawn.** After request AO's answer (no JP race row fails on a
+compared mismatch, only on coverage), the port takes the HUD font at the Japanese size, 156
+tiles, and draws the one-player, split and VS races. Tests: game_release_JP_race_drawn, _split_drawn
+and _vs_drawn. 3D on JP is still declined, as not measured yet (DECISIONS "The Japanese race
+drawn"). The record before it, kept:
+
+**Earlier the same day: measured, held for the decomp.** One fact stops the one-player,
 split and VS races on JP: the race HUD font `$8F:85F5`, 156 tiles there (`$9C0` bytes) for the
 USA's 152 (tiles 122-151 its own; the speed's unit reads km/h). With that size taken (a measuring switch,
 not committed) the three races draw on the decomp's JP movies with no other stop, the game's
@@ -201,9 +207,9 @@ Each is written to stderr once (`release Japan: ...`).
 
 ## Next
 
-- The Japanese race: drawn once the decomp's JP rows it runs read `verified` (request AO); the
-  font's size is measured (156 tiles), and the VS race's path should stop checking a font it
-  does not use.
+- The Japanese race: drawn since 2026-12-08 (request AO). Next: its 3D (the game-camera
+  self-check and the memory on/off/same tests), and a pixel check against the decomp's JP bench
+  pictures.
 - Measure the Japanese cartridge's own screens against the decomp's bench on JP (its pictures
   of the menu background, the intro, the shop, the race HUD, the ticker), keyed by release, and
   draw them; then the European screens beyond race 1 (the other movies).

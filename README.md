@@ -347,7 +347,7 @@ each of the four views, is its own 3D scene, from that player's own road and car
 The game itself does not change: the same race, timing, sound and controls; only the picture is
 different (a test checks the game's memory is byte for byte the same with 3D on and off). It needs
 the **GPU renderer** (Vulkan or Direct3D 12). Everything it cannot draw yet shows the original
-picture: the Japanese cartridge (its race is not drawn natively yet), the classic renderer. The
+picture: the Japanese cartridge (its race is drawn in 2D, not measured for 3D yet), the classic renderer. The
 European cartridge is drawn in 3D too (its races measured the same as the USA's). Right after a quick save is
 loaded in the split race or the VS race, a view can show the original picture for a moment, until
 the game draws it again. The race's messages ("7TH", "RECHARGE!") are the game's HUD text and

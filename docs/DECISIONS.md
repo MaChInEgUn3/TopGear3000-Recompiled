@@ -5727,6 +5727,11 @@ VS race only, and to those 16 words only; any upload there still replaces them.
 - Test: `game_vs_track6_crest_mask` reaches track 6 with `--wram-poke 931 0x444 6` and
   `--wram-poke 931 0x47B 6`, a new test-only option that writes a word of game memory at a
   refresh. The race passes frame 6051 with no stop.
+- **Whole-race sweep (2026-12-08, with the rule):** every VS track 0-7 reached the same way.
+  - Setup: `--wram-poke 931 0x444 t` and `0x47B t`, on vs_four_players.txt with players 1 and 2
+    also holding X from frame 1500. Headless 2D, to frame 30000.
+  - Result: every track draws through its race to the results screen (`--shot 29990`: "drawn
+    results"), with no stop.
 - **Measured entering the first VS race only.** A later VS race comes from the previous race's
   results screen (`results_screen_load_rest`: `clear_vram`, then its own uploads). Whether those
   uploads reach either range is asked (AN-a).
@@ -5735,6 +5740,21 @@ VS race only, and to those 16 words only; any upload there still replaces them.
   The mask's tile `$1FF` would stop them too, though no movie has shown it (autopilot_60k
   included). The rule is not extended there until the decomp measures what those paths leave in
   the two ranges (AN-b): the shop and the menus may write there.
+- **AN-a/AN-b answered (decomp bench, USA, general DMA only):**
+  - **`$2FF0`-`$2FFF`:** always `clear_vram`'s zeros, on every path measured. This covers the
+    first race and races 2-5 of autopilot_60k (each after a results screen and the shop), and the
+    split race. Nothing writes it during any race. The VS bottom views' rule, which is the track 6
+    stop, is right on every path known.
+  - **`$1FF0`-`$1FFF`:** not zeros on the one-player and split paths. Before every race, the last
+    writer is the menus' NMI upload queue (`$80:892D`): `$7F:3800`, `$1000` bytes, to word
+    `$1C80`, covering `$1C80`-`$247F`. So a zero rule there would be wrong, and none is applied.
+    The one-player and split races keep their stop if the mask ever reaches tile `$1FF`; no movie
+    has shown it.
+  - **A later VS race's top views (`$1FF0`):** not measured, because the bench has no movie with
+    two VS races. If that path skips the menu queue upload, the results screen's `$80:BC44`
+    (`$7F:0000` to word `$1200`, `$1C00` bytes) would be the last writer, not zeros.
+  - **So the top views' zero rule is measured for the first VS race only.** A movie with two VS
+    races is the next step, for the decomp to measure.
 - This is a judgement on the cartridge's video memory, measured by the decomp, not a record the
   game keeps.
 - On the paths the decomp measured, the last write is the menus' or the title's `clear_vram`.
@@ -5855,6 +5875,39 @@ self-check; a VS view whose rows reach 32 slots (none seen); the guard's trip br
 `race_3d_facts_guarded` (never run: no European picture tripped it); the shots of the newly enabled cases
 (2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
 looked at, not compared by number.
+
+## The Japanese race drawn (2026-12-08, after request AO's answer)
+
+**What changed:** the race HUD font `$8F:85F5` is now a per-release measured fact in race_screen.c:
+152 tiles (`$980` bytes) on the USA and European cartridges, 156 (`$9C0`) on the Japanese one, and
+any other size still stops. The HUD's tile range reaches `$1F3` on JP. Nothing else changed: with
+this alone, the one-player, split and VS races on the Japanese cartridge draw with no stop.
+
+**The gate, restated:** the hold below waited on rows `map/verified_jp.txt` marked `failed`. AO's
+answer is that no JP or EU race row fails on a compared mismatch. Every live sample matches the
+JP original on every movie. The rows read `failed` only for unreached paths, lost cases, or fuzz
+from the wrong base, which is the state the European race was already drawn in. The game's C runs
+on the cartridge whether or not the port draws it, so drawing adds no game logic. From now on:
+- **A compared mismatch** in a row a screen runs holds its drawing.
+- **Coverage gaps and lost cases** do not.
+
+**Checked:**
+- **The three races:** race1_jp.txt (offset 150) draws from frame 7840 to the ticker at 15925,
+  jp/two_race.txt its split race and jp/vs_race.txt its VS race, each with no "not drawn" note.
+- **Game memory:** race1_jp's memory at frames 9000 and 12000 is byte for byte the same with the
+  race drawn (this build) and undrawn (the build before).
+- **Against the USA's picture:** at frame 7850 only. After that the Japanese game's own data put
+  the cars elsewhere (AO: the car rows match the JP original), so the USA is no reference there.
+- **Not yet:** pixel-checked against the decomp's JP bench pictures.
+- **The JP VS race's "MPH":** the VS HUD tiles are compared byte for byte with what the game
+  unpacked, so the unit is the cartridge's own.
+
+**Tests (label release_jp_eu):** game_release_JP_race_drawn, game_release_JP_split_drawn,
+game_release_JP_vs_drawn. Each takes a mid-race picture ("drawn race") and fails on any "race ...
+not drawn" note.
+
+**3D on JP:** still declined, now with the reason "not measured for 3D yet". It waits on the
+game-camera self-check and the memory on/off/same tests, as phase 5 did for Europe.
 
 ## The Japanese race: measured, held for the decomp's JP rows (request AO, 2026-12-08)
 

@@ -96,7 +96,12 @@
 
 #define RACE_BG1_FIRST_TILE 0x2FEu
 #define RACE_FONT_FIRST_TILE 0x158u
-#define RACE_FONT_TILES 152u
+/* The race HUD font $8F:85F5 as its stream unpacks it, per release (measured, DECISIONS "The
+   Japanese race drawn"): 152 2bpp tiles ($158..$1EF) on the USA and European cartridges, 156
+   ($158..$1F3, $9C0 bytes) on the Japanese one; race_load / mode1_load send it whole. */
+#define RACE_FONT_TILES_US 152u
+#define RACE_FONT_TILES_JP 156u
+#define RACE_FONT_TILES RACE_FONT_TILES_JP /* the buffer: the largest */
 #define RACE_MINIMAP_FIRST_TILE 0x0F4u
 #define RACE_MINIMAP_TILES 25u
 #define RACE_TILE_15C 0x15Cu
@@ -135,6 +140,7 @@ static uint32_t g_built_gen;
 static uint8_t g_bg1_tiles[RACE_MAX_BG1_TILES * 64u];
 static uint8_t g_road_tiles[RACE_MAX_ROAD_TILES * 64u];
 static uint8_t g_font[RACE_FONT_TILES * 64u];
+static unsigned g_font_tiles = 0u; /* the loaded release's font tiles (race_build) */
 
 static void race_stop(const char* what, unsigned v) {
     char msg[192];
@@ -242,10 +248,12 @@ static void race_build(const race_pieces* rp) {
     }
     convert_tiles_4bpp(&road[rp->road_tile_offset], rp->road_tile_count, g_road_tiles);
     const uint8_t* font = asset_bytes(ASSET_RACE_HUD_FONT, &sz);
-    if (font == NULL || sz != RACE_FONT_TILES * 16u) {
+    const unsigned font_tiles = g_release == TG3000_JAPAN ? RACE_FONT_TILES_JP : RACE_FONT_TILES_US;
+    if (font == NULL || sz != font_tiles * 16u) {
         race_stop("unexpected size of $8F:85F5", (unsigned)sz);
     }
-    convert_tiles_2bpp(font, RACE_FONT_TILES, g_font);
+    convert_tiles_2bpp(font, font_tiles, g_font);
+    g_font_tiles = font_tiles;
     g_built_gen = rp->generation;
 }
 
@@ -595,7 +603,7 @@ static int race_bg3_pixel(const uint16_t* map, const race_bg3_src* s, int x, int
         c = s->tile15c[py * 8 + px];
     } else if (tile == RACE_TILE_15C + 1u && s->tile15d != NULL) {
         c = s->tile15d[py * 8 + px];
-    } else if (tile >= RACE_FONT_FIRST_TILE && tile < RACE_FONT_FIRST_TILE + RACE_FONT_TILES) {
+    } else if (tile >= RACE_FONT_FIRST_TILE && tile < RACE_FONT_FIRST_TILE + g_font_tiles) {
         c = g_font[(tile - RACE_FONT_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
     } else if (tile >= RACE_MINIMAP_FIRST_TILE && tile < RACE_MINIMAP_FIRST_TILE + RACE_MINIMAP_TILES) {
         c = s->minimap[(tile - RACE_MINIMAP_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
