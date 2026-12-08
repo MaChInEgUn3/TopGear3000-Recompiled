@@ -1,0 +1,30 @@
+# Two players (no multitap): VS MODE, 2 PLAYERS, two names and cars confirmed on each player's own
+# pad, then players 1 and 2 hold X (accelerate) in the race (3D phase 4's VS race with two players).
+36 X
+48 .
+58 X
+69 .
+75 X
+88 .
+95 X
+105 .
+278 X
+290 .
+380 D
+386 .
+400 X
+406 .
+470 D
+474 .
+510 X
+516 .
+700 X
+700 2:X
+706 .
+706 2:.
+900 X
+900 2:X
+906 .
+906 2:.
+1500 X
+1500 2:X

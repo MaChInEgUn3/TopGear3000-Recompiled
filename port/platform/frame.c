@@ -806,14 +806,16 @@ static void gpu_road_check_picture(void) {
     fflush(stdout);
 }
 
-/* 3D mode (experimental, [video] race_3d; docs/DECISIONS.md, "3D mode (experimental)"): a lit
-   one-player race picture drawn as a 3D scene by gpu_race3d.c from race_screen_3d_facts, in a
+/* 3D mode (experimental, [video] race_3d; docs/DECISIONS.md, "3D mode (experimental)" and its
+   phases): a lit race picture (one player; phase 3 the split race's two views, phase 4 the VS
+   race's four) drawn as a 3D scene by gpu_race3d.c from race_screen_3d_facts, in a
    player's window on the GPU renderer; every picture it does not draw is shown as today. The
    reason a race picture stays 2D goes to the debug report once, when it changes ("# 3d:"); tests
    (--race-3d-check N) count the pictures each way. Presentation only: the game's memory and its
    timing are the same (the determinism test compares them). */
 static race_3d_facts g_r3f PORT_UNSAVED;
-static char g_r3_last[160] PORT_UNSAVED;   /* the last reason noted ("" drawn in 3D) */
+static char g_r3_last[400] PORT_UNSAVED;   /* the last reason noted ("" drawn in 3D; phase 4: room for the
+                                               VS race's four views' reasons) */
 static bool g_r3_noted PORT_UNSAVED;
 static int g_r3_check PORT_UNSAVED;         /* --race-3d-check N */
 static unsigned long g_r3_shot_first PORT_UNSAVED;  /* --race-3d-shots FIRST EVERY DIR (with the check) */
@@ -825,15 +827,18 @@ static struct {
     unsigned long cards[3];  /* the cards drawn, by RACE_3D_CARD_* */
     unsigned long views_2d;  /* phase 3: split race views shown in 2D in a picture otherwise in 3D */
     unsigned long split_3d;  /* split race pictures with both views in 3D */
+    unsigned long vs_3d;     /* phase 4: VS race pictures with all four views in 3D */
+    unsigned long vs_views_2d;  /* phase 4: VS race views shown in 2D in a picture otherwise in 3D */
 } g_r3c PORT_UNSAVED;
 
 static void race_3d_check_line(const char* what) {
     printf("race 3d check%s: %lu race frames: %lu in 3D, %lu shown in 2D, %.2f ms a picture for the facts and "
            "the scene; cards: %lu at their own depth, %lu own but by their box, %lu cut by their box; split race: "
-           "%lu pictures with both views in 3D, %lu views shown in 2D in pictures otherwise in 3D\n",
+           "%lu pictures with both views in 3D, %lu views shown in 2D in pictures otherwise in 3D; VS race: %lu "
+           "pictures with all four views in 3D, %lu views shown in 2D in pictures otherwise in 3D\n",
            what, g_r3c.checked, g_r3c.in_3d, g_r3c.in_2d, g_r3c.in_3d != 0u ? g_r3c.ms / (double)g_r3c.in_3d : 0.0,
            g_r3c.cards[RACE_3D_CARD_OWN], g_r3c.cards[RACE_3D_CARD_OWN_BOX], g_r3c.cards[RACE_3D_CARD_BOX],
-           g_r3c.split_3d, g_r3c.views_2d);
+           g_r3c.split_3d, g_r3c.views_2d - g_r3c.vs_views_2d, g_r3c.vs_3d, g_r3c.vs_views_2d);
     fflush(stdout);
 }
 
@@ -893,11 +898,26 @@ static void race_3d_cards_line(void) {
             hud_px += (g_r3f.layers[(SCREEN_HEIGHT + y) * SCREEN_WIDTH + x] >> 24) != 0u;
         }
     }
+    int views_3d = 0;
+    for (int v = 0; v < g_r3f.views; ++v) {
+        views_3d += g_r3f.view[v].in_3d ? 1 : 0;
+    }
     printf("race 3d cards at frame %lu: %d cards, %d at their own depth, %d overlapping pairs at different depths, "
            "%d of them two cars; road 2 on %d lines below the first row; the message line: %d pixels in the HUD "
            "layer, %d in the objects layer; %d view(s) in 3D of %d, %d owners\n",
-           g_frame_count, cards, own, pairs, car_pairs, near, hud_px, obj_px,
-           (g_r3f.views > 0 && g_r3f.view[0].in_3d) + (g_r3f.views > 1 && g_r3f.view[1].in_3d), g_r3f.views, owners);
+           g_frame_count, cards, own, pairs, car_pairs, near, hud_px, obj_px, views_3d, g_r3f.views, owners);
+    if (g_r3f.views == 4) {  /* phase 4: each VS view's own cards and owners */
+        for (int v = 0; v < 4; ++v) {
+            const race_3d_view* f = &g_r3f.view[v];
+            int own_v = 0;
+            for (int i = 0; i < f->cards; ++i) {
+                own_v += f->card[i].from == RACE_3D_CARD_OWN;
+            }
+            printf("race 3d cards at frame %lu: player %d's view %s: %d cards, %d at their own depth, %d owners\n",
+                   g_frame_count, v + 1, f->in_3d ? "in 3D" : "in 2D", f->in_3d ? f->cards : 0, f->in_3d ? own_v : 0,
+                   f->in_3d ? f->owners : 0);
+        }
+    }
     fflush(stdout);
 }
 
@@ -925,12 +945,13 @@ static int race_3d_scale(void) {
 /* Note why this race picture is or is not drawn in 3D (why NULL: in 3D). */
 static void race_3d_note(const char* why) {
     const char* now = why != NULL ? why : "";
-    if (g_r3_noted && strcmp(now, g_r3_last) == 0) {
+    /* (compared as far as kept: a longer reason noted once, not again at every picture) */
+    if (g_r3_noted && strncmp(now, g_r3_last, sizeof g_r3_last - 1u) == 0) {
         return;
     }
     g_r3_noted = true;
     SDL_strlcpy(g_r3_last, now, sizeof g_r3_last);
-    char line[200];
+    char line[440];
     if (why == NULL) {
         snprintf(line, sizeof line, "the race drawn in 3D");
     } else if (strncmp(why, "the race drawn in 3D", 20) == 0) {  /* phase 3: one split view in 2D */
@@ -982,6 +1003,17 @@ static SDL_Texture* race_3d_picture(void) {
         snprintf(part, sizeof part, "the race drawn in 3D, the split race's %s view in 2D: %s", v == 0 ? "top" : "bottom",
                  g_r3f.view[v].why);
         why = part;
+    } else if (g_r3f.views == 4) {
+        /* phase 4: a VS view in 2D, the others in 3D (the first such view named) */
+        for (int v = 0; v < 4; ++v) {
+            if (!g_r3f.view[v].in_3d) {
+                static char part[200] PORT_UNSAVED;
+                snprintf(part, sizeof part, "the race drawn in 3D, the VS race's player %d's view in 2D: %s", v + 1,
+                         g_r3f.view[v].why);
+                why = part;
+                break;
+            }
+        }
     }
     if (blank) {
         return NULL;  /* a forced-blank picture: black, as today; nothing to report */
@@ -1004,6 +1036,8 @@ static SDL_Texture* race_3d_picture(void) {
                 }
             }
             g_r3c.split_3d += g_r3f.views == 2 && views_3d == 2;
+            g_r3c.vs_3d += g_r3f.views == 4 && views_3d == 4;
+            g_r3c.vs_views_2d += g_r3f.views == 4 ? (unsigned long)(4 - views_3d) : 0u;
             if (g_r3_cards_frame != 0u && g_frame_count == g_r3_cards_frame) {
                 race_3d_cards_line();
             }
@@ -1371,8 +1405,8 @@ static void present_frame(bool before_nmi) {
         if (hd_sc != NULL && g_gpu_road_check >= 2 && strcmp(hd_sc->name, "race") == 0) {
             gpu_road_check_picture();
         }
-        /* 3D mode (experimental): the one-player race as a 3D scene; anything it does not draw is
-           shown as below */
+        /* 3D mode (experimental): the race (one player, the split race, the VS race) as a 3D
+           scene; anything it does not draw is shown as below */
         SDL_Texture* race_3d = NULL;
         if (strcmp(drawn_name, "race") == 0 && settings_current()->race_3d) {
             if (race_3d_asked()) {

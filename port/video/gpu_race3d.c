@@ -15,6 +15,8 @@
      bottom meets the farthest road row the 2D picture showed; in front of everything its HUD.
    Phase 3: the split race's two views, each in its own scissored half with its own camera (its
    pinhole's centre line), the HUD over both; a view the facts could not give is its 2D picture.
+   Phase 4: the VS race's four views, each in its own scissored quarter (its columns and rows) with
+   its own camera (its pinhole's centre column and line) and its own road picture's runs.
    One command buffer of our own a picture: the vertices and the layers uploaded, one render pass
    (4x multisampled where the device can) with a depth buffer, submitted before the renderer's own
    (which then shows the texture), so the graphics card runs ours first. */
@@ -319,12 +321,12 @@ static r3_matrix matrix_mul(const r3_matrix* a, const r3_matrix* b) {
     return r;
 }
 
-/* The game camera's pinhole on a 256x224 screen (focal 152 pixels, centre at column 128, line
-   `horizon`: 169, or the split's top view's 57) as a projection to SDL GPU's clip space (y up,
-   depth 0..1). */
-static r3_matrix projection(float horizon) {
+/* The game camera's pinhole on a 256x224 screen (focal 152 pixels, centre at column `cx`: 128, or
+   the VS race's 60 / 196; line `horizon`: 169, or the split's and VS race's top views' 57) as a
+   projection to SDL GPU's clip space (y up, depth 0..1). */
+static r3_matrix projection(float horizon, float cx) {
     const float a = R3_FAR / (R3_FAR - R3_NEAR);
-    r3_matrix p = {{{RACE_3D_FOCAL / 128.0f, 0.0f, 0.0f, 0.0f},
+    r3_matrix p = {{{RACE_3D_FOCAL / 128.0f, 0.0f, (cx - 128.0f) / 128.0f, 0.0f},
                     {0.0f, RACE_3D_FOCAL / 112.0f, -(horizon - 112.0f) / 112.0f, 0.0f},
                     {0.0f, 0.0f, a, -a * R3_NEAR},
                     {0.0f, 0.0f, 1.0f, 0.0f}}};
@@ -374,11 +376,12 @@ static void screen_quad(float x0, float y0, float x1, float y1, float u0, float 
 static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3_matrix* camera, int* sky, int* scene) {
     *sky = g_nv;
     const float B = 2.0f * SCREEN_HEIGHT;  /* the background layer's first row in the texture */
+    const float X0 = (float)f->x0, X1 = (float)f->x1;  /* its columns (the VS race: its quarter's) */
     if (!f->in_3d) {
         /* the 2D picture's own rows of this view: its background, then its objects over it */
         const float y0 = (float)f->y0, y1 = (float)f->y1;
-        screen_quad(0.0f, y0, SCREEN_WIDTH, y1, 0.0f, B + y0, SCREEN_WIDTH, B + y1);
-        screen_quad(0.0f, y0, SCREEN_WIDTH, y1, 0.0f, y0, SCREEN_WIDTH, y1);
+        screen_quad(X0, y0, X1, y1, X0, B + y0, X1, B + y1);
+        screen_quad(X0, y0, X1, y1, X0, y0, X1, y1);
         *scene = g_nv;
         return;
     }
@@ -401,11 +404,11 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     const float top = bottom - (float)(f->first_line - f->y0);
     const float lo = (float)f->first_line, hi = (float)f->y0;
     if (top > 0.0f) {
-        screen_quad(0.0f, 0.0f, SCREEN_WIDTH, top, 0.0f, B + hi + 0.25f, SCREEN_WIDTH, B + hi + 0.75f);
+        screen_quad(X0, 0.0f, X1, top, X0, B + hi + 0.25f, X1, B + hi + 0.75f);
     }
-    screen_quad(0.0f, top, SCREEN_WIDTH, bottom, 0.0f, B + hi, SCREEN_WIDTH, B + lo);
+    screen_quad(X0, top, X1, bottom, X0, B + hi, X1, B + lo);
     if (bottom < SCREEN_HEIGHT) {
-        screen_quad(0.0f, bottom, SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, B + lo - 0.75f, SCREEN_WIDTH, B + lo - 0.25f);
+        screen_quad(X0, bottom, X1, SCREEN_HEIGHT, X0, B + lo - 0.75f, X1, B + lo - 0.25f);
     }
     *scene = g_nv;
 
@@ -415,7 +418,7 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     if (g_fog.on) {
         const uint32_t* line = &all->layers[(size_t)(2 * SCREEN_HEIGHT + f->first_line - 1) * SCREEN_WIDTH];
         float sum[3] = {0.0f, 0.0f, 0.0f};
-        for (int x = 0; x < SCREEN_WIDTH; ++x) {
+        for (int x = f->x0; x < f->x1; ++x) {  /* the view's own columns */
             float c[4];
             colour_of(line[x], c);
             for (int i = 0; i < 3; ++i) {
@@ -423,7 +426,7 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
             }
         }
         for (int i = 0; i < 3; ++i) {
-            g_fog.colour[i] = sum[i] / (float)SCREEN_WIDTH;
+            g_fog.colour[i] = sum[i] / (float)(f->x1 - f->x0);
         }
         g_fog.z1 = f->row[f->rows - 1].z;
         g_fog.z0 = 0.45f * g_fog.z1;
@@ -459,7 +462,8 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     }
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
-        road_strip(&ends[s], &ends[s + 1], all->run[0][r->kind], all->runs[0][r->kind], r->colour[0]);
+        /* road 1 from the view's road picture (the VS race's right views: picture 1) */
+        road_strip(&ends[s], &ends[s + 1], all->run[f->road][r->kind], all->runs[f->road][r->kind], r->colour[0]);
     }
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
@@ -470,7 +474,7 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     for (int i = 0; i < f->cards; ++i) {
         const race_3d_card* c = &f->card[i];
         const float z = c->z, s = z / RACE_3D_FOCAL, zc = z - 0.5f;
-        const float X0 = ((float)c->x0 - RACE_3D_CX) * s, X1 = ((float)c->x1 - RACE_3D_CX) * s;
+        const float X0 = ((float)c->x0 - f->cx) * s, X1 = ((float)c->x1 - f->cx) * s;
         const float Yt = (f->horizon - (float)c->y0) * s, Yb = (f->horizon - (float)c->y1) * s;
         const float a[3] = {X0, Yt, zc}, b[3] = {X1, Yt, zc}, cc[3] = {X1, Yb, zc}, d[3] = {X0, Yb, zc};
         const float u0 = (float)c->u / R3_LAYER_W, u1 = (float)(c->u + c->x1 - c->x0) / R3_LAYER_W;
@@ -503,7 +507,7 @@ static bool build(const race_3d_facts* f, r3_ranges* rg) {
             g.failure = "fewer than two road rows";
             return false;
         }
-        const r3_matrix pv = projection(fv->horizon);
+        const r3_matrix pv = projection(fv->horizon, fv->cx);
         rg->camera[v] = matrix_mul(&pv, &vv);
         build_view(f, fv, &rg->camera[v], &rg->sky[v], &rg->scene[v]);
         rg->end[v] = g_nv;
@@ -568,7 +572,13 @@ static bool ensure_targets(int w, int h) {
    half; the HUD covers the divider), at k. */
 static SDL_Rect view_rect(const race_3d_facts* f, int v, int k) {
     SDL_Rect r = {0, 0, SCREEN_WIDTH * k, SCREEN_HEIGHT * k};
-    if (f->views == 2) {
+    if (f->views == 4) {  /* the VS race: the view's own quarter (the gap and the divider are the HUD's) */
+        const race_3d_view* fv = &f->view[v];
+        r.x = fv->x0 * k;
+        r.y = fv->y0 * k;
+        r.w = (fv->x1 - fv->x0) * k;
+        r.h = (fv->y1 - fv->y0) * k;
+    } else if (f->views == 2) {
         const int split = f->view[0].y1;  /* the top view's last row + 1 (108) */
         r.y = v == 0 ? 0 : split * k;
         r.h = v == 0 ? split * k : (SCREEN_HEIGHT - split) * k;
@@ -795,6 +805,10 @@ static bool probe(void) {
     fv->in_3d = true;
     fv->why = "";
     fv->horizon = RACE_3D_HORIZON;
+    fv->cx = RACE_3D_CX;
+    fv->x0 = 0;
+    fv->x1 = SCREEN_WIDTH;
+    fv->road = 0;
     fv->y0 = 4;
     fv->y1 = 220;
     fv->rows = 2;

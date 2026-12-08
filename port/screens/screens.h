@@ -184,8 +184,9 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k);
 /* Why it last declined (tests). */
 const char* race_screen_gpu_declined(void);
 
-/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)", phases 2 and 3): the
-   one-player race's (or the split race's, phase 3) last picture as the facts of a 3D scene, all in the game camera's own space (X right, Y up, Z ahead,
+/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)", phases 2 to 4): the
+   one-player race's (or the split race's, phase 3, or the VS race's, phase 4) last picture as the
+   facts of a 3D scene, each view in its own game camera's space (X right, Y up, Z ahead,
    in the road's world units; the camera's pinhole: focal RACE_3D_FOCAL pixels, centre at column
    RACE_3D_CX, line RACE_3D_HORIZON of the 256x224 picture). From the rows road_rows_project and
    road_rows_project2 wrote (`$34EC`-`$39EC`, `$356C`, `$376C`, the edges `$3C6C`/`$3F6C`), the band
@@ -228,14 +229,21 @@ typedef struct {
 } race_3d_card;
 enum { RACE_3D_OWNER_NONE, RACE_3D_OWNER_OBJECT, RACE_3D_OWNER_CAR };
 /* One view of the race (the one-player race: one, the whole picture; the split race, phase 3: two,
-   the top and the bottom halves), in its own game camera's space: its pinhole's centre line
-   `horizon` (169; the split's top view 57, its bottom 169), the same focal length and centre
-   column. A view the facts cannot give (in_3d false, `why`) is shown as the 2D picture has it. */
+   the top and the bottom halves; the VS race, phase 4: four, a pair on each half), in its own game
+   camera's space: its pinhole's centre line `horizon` (169; the split's and the VS race's top views
+   57, their bottom ones 169) and centre column `cx` (RACE_3D_CX; the VS race's left views 60, its
+   right ones 196), the same focal length. A view the facts cannot give (in_3d false, `why`) is shown
+   as the 2D picture has it. */
 typedef struct {
     bool in_3d;
     const char* why;                    /* in_3d false: why ("" otherwise) */
     float horizon;                      /* the line of the camera's own height (RACE_3D_HORIZON, or 57) */
+    float cx;                           /* the column of the camera's own centre (RACE_3D_CX, 60 or 196) */
+    int x0, x1;                         /* the view's picture columns [x0, x1) (0-256; VS 0-120, 136-256) */
     int y0, y1;                         /* the view's picture rows [y0, y1) (its scroll tables' rows) */
+    uint8_t road;                       /* the road picture its road 1 is drawn from (race_3d_facts.run[road]):
+                                           0, or 1 for the VS race's right views (road picture 1:
+                                           their own road) */
     int rows;
     race_3d_row row[RACE_3D_ROWS];      /* nearest first */
     int cards;
@@ -247,15 +255,18 @@ typedef struct {
     int near_n;
     float near_z[SCREEN_HEIGHT], near_l2[SCREEN_HEIGHT], near_r2[SCREEN_HEIGHT];
 } race_3d_view;
-#define RACE_3D_VIEWS 2
+#define RACE_3D_VIEWS 4
 typedef struct {
-    int views;                          /* 1, or 2 (the split race: [0] the top, [1] the bottom) */
+    int views;                          /* 1, 2 (the split race: [0] the top, [1] the bottom) or 4 (the
+                                           VS race: players 1, 2, 3, 4: top left, top right, bottom
+                                           left, bottom right) */
     race_3d_view view[RACE_3D_VIEWS];
     int runs[2][2];                     /* [road][kind] */
     race_3d_run run[2][2][RACE_3D_RUNS];
     const uint32_t* layers;             /* 256 x RACE_3D_LAYER_ROWS ARGB: rows 0-223 the objects
                                            (alpha 0 elsewhere), 224-447 the HUD (alpha 0 elsewhere;
-                                           the split's divider is HUD), 448-671 the background under
+                                           the split's divider and the VS race's gap and divider
+                                           are HUD), 448-671 the background under
                                            both, lit; from RACE_3D_ATLAS_ROW the cards' own pictures
                                            (alpha 0 around them) */
 } race_3d_facts;
