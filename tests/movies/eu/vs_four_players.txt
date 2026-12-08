@@ -1,0 +1,51 @@
+# The European cartridge's vs_four_players.txt (tests/movies/vs_four_players.txt; docs/DECISIONS.md,
+# "The European VS movies"): on this cartridge the X at 400 is still taken by the story text, so the
+# mode menu fades in about 60 frames later and wants its own D and X (480, 500); from there the USA
+# movie 100 frames later. 4 PLAYERS sets $03DC = $00F2 at frame 611; players 3 and 4 alone hold X
+# in the race.
+# pad3: present
+# pad4: present
+36 X
+48 .
+58 X
+69 .
+75 X
+88 .
+95 X
+105 .
+278 X
+290 .
+380 D
+386 .
+400 X
+406 .
+480 D
+486 .
+500 X
+506 .
+570 D
+574 .
+582 D
+586 .
+594 D
+598 .
+610 X
+616 .
+800 X
+800 2:X
+800 3:X
+800 4:X
+806 .
+806 2:.
+806 3:.
+806 4:.
+1000 X
+1000 2:X
+1000 3:X
+1000 4:X
+1006 .
+1006 2:.
+1006 3:.
+1006 4:.
+1600 3:X
+1600 4:X

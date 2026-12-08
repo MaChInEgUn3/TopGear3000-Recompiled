@@ -5831,11 +5831,15 @@ moving 85.7% to 95.5% (94.8% to 99.6%).
     93.4% to 95.5% (97.8% to 98.6%); the USA's two_race.txt at the same frames 91.2% to 95.2% and
     90.9% to 96.1% (phase 3's numbers again).
   - the VS race (tests/movies/vs_two_players.txt, recorded on the USA cartridge; on the European
-    one its race starts at frame 1616, not 1016): 994 pictures to 2610, all four views in 3D.
+    one its race starts at frame 1616, not 1016; correction, 2026-12-08: on this cartridge that
+    movie is one press short and raced 1 PLAYER, `$03DC = $0012`, not two: the numbers below are
+    that race's; the tests now run tests/movies/eu/vs_two_players.txt, two players, see "The
+    European VS movies"): 994 pictures to 2610, all four views in 3D.
     Self-check, frames 1800 to 2800 every 250: 84.3% to 95.0% (93.0% to 99.9%); the lowest, player
     1's view at frame 2800, differs in the horizon's band and the tree cards' edges, as the USA's
     lowest views do. vs_four_players.txt and vs_three_players.txt do not reach the VS race on this
-    cartridge (0 race pictures to 2610; not looked into).
+    cartridge (0 race pictures to 2610; found 2026-12-08: the same missing press, "The European VS
+    movies").
   - eu/autopilot_60k.txt to 60000: 8,152 race pictures in 3D (13 split, 9 VS, from the title's
     demos), none in 2D.
   - The game's memory with 3D on and off: the same, byte for byte, in all three (the tests below).
@@ -5849,8 +5853,8 @@ moving 85.7% to 95.5% (94.8% to 99.6%).
 **Tests** (GPU only, 77 elsewhere or without the cartridge; one at a time; label `release_jp_eu`):
 `game_race_3d_eu_check` (race1.txt to 8300: 300 race pictures, all in 3D),
 `game_race_3d_eu_split_check` (eu/two_race.txt to 11200: 300 with both views in 3D),
-`game_race_3d_eu_vs_check` (vs_two_players.txt to 2000: 300 with all four views in 3D, frame 1990's
-four views with owners), `game_race_3d_eu_{one,split,vs}_memory_on` / `_off` / `_same`
+`game_race_3d_eu_vs_check` (since 2026-12-08 eu/vs_two_players.txt to 2100, its two players checked
+at frame 611: 300 with all four views in 3D, frame 2090's four views with owners), `game_race_3d_eu_{one,split,vs}_memory_on` / `_off` / `_same`
 (`--wram-out` 9000, 11200, 2000: the 131,072 bytes the same), and `game_race_3d_jp_declined`
 (race1_jp.txt to 7900: frame 7840's line gives the Japanese reason). The VS sweep's eight tracks are
 not tests (their memory files are local, as the 47 track races' are).
@@ -5875,6 +5879,46 @@ self-check; a VS view whose rows reach 32 slots (none seen); the guard's trip br
 `race_3d_facts_guarded` (never run: no European picture tripped it); the shots of the newly enabled cases
 (2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
 looked at, not compared by number.
+
+## The European VS movies (2026-12-08)
+
+The USA VS movies (tests/movies/vs_{two,three,four}_players.txt) never chose their player count on
+the European cartridge. With `--pads-trace`, `$03DC` was `$0012` (1 PLAYER, set by the X at frame
+700) in every one, and the 3- and 4-player movies never reached the race. Pictures of the menus
+showed why:
+
+- On this cartridge the X at frame 400 is still spent on the story text.
+- So the mode menu (CHAMPIONSHIP / VS MODE) fades in about 60 frames later than on the USA one.
+- Everything after lands one menu early: the D presses park the mode menu on VS MODE, the X at 510
+  picks VS MODE, and the X at 700 picks 1 PLAYER.
+
+Delaying the presses (`--movie-offset-from`, -50 to -240 from frames 370, 375 and 465) never helped.
+It is a missing press, not a delay.
+
+**The fix:** tests/movies/eu/ holds the three movies for this cartridge. Each is the USA movie through
+frame 406, then the mode menu's own D and X at 480 and 500, then the USA movie 100 frames later.
+They are only button timings, no game data. Measured on the European cartridge:
+
+| Players | `$03DC` at frame 611 | Race | Picture at frame 2090 |
+| --- | --- | --- | --- |
+| 4 | `$00F2` | drawn, players 3 and 4 driving | hash 97ff13002ea79455, the USA picture at 1990 pixel for pixel (four human drivers) |
+| 3 | `$0072` | drawn | differs from the USA's only in the fourth view: the computer-driven car, 238 MPH on this cartridge, 214 on the USA's |
+| 2 | `$0032` | drawn | differs in the computer-driven views |
+
+The computer drivers' difference is the European game's own behaviour, as far as the port can see:
+the human views match. It is not asked of the decomp; no picture differs where a human drives.
+
+**What it corrects.** Phase 5's European VS race ("3D mode, phase 5") was the 1 PLAYER race. Its
+numbers stand for that race. The 3D tests now use eu/vs_two_players.txt:
+`game_race_3d_eu_vs_check` checks the two players at frame 611, runs to 2100, and checks the cards
+at 2090. The memory on/off tests are unchanged at 2000.
+
+**Tests** (label `release_jp_eu`, 77 without the cartridge):
+
+- `game_release_EU_vs_four_players`: the pad lines at 611, 801 and 1601, and the USA hash at 2090.
+- `game_release_EU_vs_three_players` and `game_release_EU_vs_two_players`: the pad lines, and a
+  drawn race at 2090.
+- Measured: these three plus the EU VS 3D tests, 8 of 8 passed.
 
 ## The Japanese race drawn (2026-12-08, after request AO's answer)
 

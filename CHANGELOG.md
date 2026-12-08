@@ -11,6 +11,12 @@ Japanese cartridge instead of staying black.
 - The game's memory is the same with the race drawn and undrawn.
 - 3D on that cartridge is still off; its message says it is not measured yet.
 
+**European cartridge: the 2-, 3- and 4-player VS races tested.** The test movies recorded on the
+USA cartridge were one menu press short on the European one, so they always raced 1 PLAYER and
+the 3- and 4-player ones never reached the race. The European cartridge now has its own three
+movies (tests/movies/eu/), and all three races are drawn. The 4-player picture is the USA's,
+pixel for pixel. The game itself was never wrong here: only the test movies were.
+
 **Fixed: the VS race could stop with an error** ("an object's drawing never sent: tile (0x1FF)").
 - When the DSP-4 hides a big roadside object behind a crest, its mask reaches a corner of video
   memory that the VS race never fills. Seen on the seventh VS race (track 6), possible on any

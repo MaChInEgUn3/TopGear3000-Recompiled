@@ -1,0 +1,35 @@
+# The European cartridge's vs_two_players.txt (see eu/vs_four_players.txt): the mode menu's own D
+# and X (480, 500), then the USA movie 100 frames later. 2 PLAYERS; players 1 and 2 hold X in the
+# race.
+36 X
+48 .
+58 X
+69 .
+75 X
+88 .
+95 X
+105 .
+278 X
+290 .
+380 D
+386 .
+400 X
+406 .
+480 D
+486 .
+500 X
+506 .
+570 D
+574 .
+610 X
+616 .
+800 X
+800 2:X
+806 .
+806 2:.
+1000 X
+1000 2:X
+1006 .
+1006 2:.
+1600 X
+1600 2:X

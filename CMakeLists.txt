@@ -1049,12 +1049,14 @@ set_tests_properties(game_race_3d_vs_state_test game_race_3d_vs_reset_test PROPE
 # 3D phase 5 (docs/DECISIONS.md, "3D mode, phase 5: hardening"): the European cartridge in 3D, where
 # the player has it (input/TG3000_EU.sfc; 77 without it, or without a GPU renderer). The one-player
 # race (race1.txt, its race drawn from frame 7890), the split race (eu/two_race.txt, from 10823) and
-# the VS race (vs_two_players.txt, from 1616): 300 race pictures each with every view in 3D, and the
-# game's memory the same with 3D on and off. The Japanese cartridge stays in 2D, with its reason.
+# the VS race (eu/vs_two_players.txt, two players, from about 1716; the USA vs_two_players.txt was
+# one press short on this cartridge and raced 1 PLAYER, $03DC = $0012, until 2026-12-08: DECISIONS,
+# "The European VS movies"): 300 race pictures each with every view in 3D, and the game's memory
+# the same with 3D on and off. The Japanese cartridge stays in 2D, with its reason.
 set(_r3eu_m "extern/tg3000-decomp/tools/bench/movies")
 set(_r3eu_one_args --movie ${_r3eu_m}/race1.txt --movie-offset 150)
 set(_r3eu_split_args --movie ${_r3eu_m}/eu/two_race.txt --movie-offset 150)
-set(_r3eu_vs_args --movie tests/movies/vs_two_players.txt)
+set(_r3eu_vs_args --movie tests/movies/eu/vs_two_players.txt)
 add_test(NAME game_race_3d_eu_check
   COMMAND tg3000 input/TG3000_EU.sfc ${_r3eu_one_args} --fast --frames 8300 --race-3d-check 300
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -1068,11 +1070,12 @@ add_test(NAME game_race_3d_eu_split_check
 set_tests_properties(game_race_3d_eu_split_check PROPERTIES
   PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*split race: 300 pictures with both views in 3D, 0 views shown in 2D")
 add_test(NAME game_race_3d_eu_vs_check
-  COMMAND tg3000 input/TG3000_EU.sfc ${_r3eu_vs_args} --fast --frames 2000 --race-3d-check 300 --race-3d-cards 1990
+  COMMAND tg3000 input/TG3000_EU.sfc ${_r3eu_vs_args} --fast --frames 2100 --race-3d-check 300 --race-3d-cards 2090
+          --pads-trace
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_race_3d_eu_vs_check PROPERTIES
-  PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*VS race: 300 pictures with all four views in 3D, 0 views shown in 2D.*race 3d cards at frame 1990: [^\n]*; 4 view\\(s\\) in 3D of 4, [1-9][0-9]* owners")
+  PASS_REGULAR_EXPRESSION "pads: frame 611 held 0040 0000 0001 0001 0001 vs 0032\n.*race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*VS race: 300 pictures with all four views in 3D, 0 views shown in 2D.*race 3d cards at frame 2090: [^\n]*; 4 view\\(s\\) in 3D of 4, [1-9][0-9]* owners")
 # The Japanese race drawn natively (DECISIONS "The Japanese race drawn"; decomp request AO): its
 # HUD font at the release's measured size, 156 tiles. Each race kind is drawn at a mid-race frame,
 # and none notes "not drawn".
@@ -1588,6 +1591,39 @@ set_tests_properties(game_vs_three_players PROPERTIES
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
+)
+# The European cartridge's VS races (docs/DECISIONS.md, "The European VS movies";
+# tests/movies/eu/): its mode menu wants one more D and X than the USA movies give, then each USA
+# movie runs 100 frames later. 4 PLAYERS: the picture at 2090 the USA one's at 1990, pixel for pixel
+# (four human drivers). 2 and 3 PLAYERS: the player count and the race drawn; their computer-driven
+# views differ from the USA's (the EU 3-player race's fourth car at 238 MPH, the USA's at 214).
+add_test(NAME game_release_EU_vs_four_players
+  COMMAND tg3000 input/TG3000_EU.sfc --movie tests/movies/eu/vs_four_players.txt --fast --frames 2091 --pads-trace
+          --shot 2090 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_EU_vs_four_players PROPERTIES
+  PASS_REGULAR_EXPRESSION "pads: frame 611 held 0040 0000 0000 0000 0001 vs 00F2\n.*pads: frame 801 held 0040 0040 0040 0040 0001 vs 00F2\n.*pads: frame 1601 held 0000 0000 0040 0040 0001 vs 00F2\n.*frame 2090 picture hash 97ff13002ea79455 .*drawn race")
+add_test(NAME game_release_EU_vs_three_players
+  COMMAND tg3000 input/TG3000_EU.sfc --movie tests/movies/eu/vs_three_players.txt --fast --frames 2091 --pads-trace
+          --shot 2090 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_EU_vs_three_players PROPERTIES
+  PASS_REGULAR_EXPRESSION "pads: frame 611 held 0040 0000 0000 0001 0001 vs 0072\n.*pads: frame 801 held 0040 0040 0040 0001 0001 vs 0072\n.*pads: frame 1601 held 0000 0000 0040 0001 0001 vs 0072\n.*frame 2090 picture hash [0-9a-f]+ .*drawn race")
+add_test(NAME game_release_EU_vs_two_players
+  COMMAND tg3000 input/TG3000_EU.sfc --movie tests/movies/eu/vs_two_players.txt --fast --frames 2091 --pads-trace
+          --shot 2090 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_release_EU_vs_two_players PROPERTIES
+  PASS_REGULAR_EXPRESSION "pads: frame 611 held 0040 0000 0001 0001 0001 vs 0032\n.*pads: frame 801 held 0040 0040 0001 0001 0001 vs 0032\n.*pads: frame 1601 held 0040 0040 0001 0001 0001 vs 0032\n.*frame 2090 picture hash [0-9a-f]+ .*drawn race")
+set_tests_properties(game_release_EU_vs_four_players game_release_EU_vs_three_players game_release_EU_vs_two_players
+  PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|did not start"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+  LABELS "release_jp_eu"
 )
 # The whole game in the original's order (decomp game_main): boot, title card, intro, options menu.
 add_test(NAME game_main_to_options

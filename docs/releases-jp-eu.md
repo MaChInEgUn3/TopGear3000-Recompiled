@@ -28,7 +28,12 @@ off); the Japanese cartridge's race stays 2D, since the port does not draw it na
 compared mismatch, only on coverage), the port takes the HUD font at the Japanese size, 156
 tiles, and draws the one-player, split and VS races. Tests: game_release_JP_race_drawn, _split_drawn
 and _vs_drawn. 3D on JP is still declined, as not measured yet (DECISIONS "The Japanese race
-drawn"). The record before it, kept:
+drawn").
+**The European VS races (2026-12-08): 2, 3 and 4 players tested.** The USA VS movies were one menu
+press short on this cartridge (always 1 PLAYER), so it has its own three movies, tests/movies/eu/.
+All three races are drawn; the 4-player picture is the USA's pixel for pixel. Tests:
+game_release_EU_vs_{two,three,four}_players (DECISIONS "The European VS movies").
+The record before it, kept:
 
 **Earlier the same day: measured, held for the decomp.** One fact stops the one-player,
 split and VS races on JP: the race HUD font `$8F:85F5`, 156 tiles there (`$9C0` bytes) for the
