@@ -1,9 +1,9 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-07, decomp pinned at 47300f6, jp-9; the measurements below at a974313 and again
-at d6bd7e4, jp-5; the four release tests pass again at jp-9):** jp-6..jp-9 brought the decomp's
+**Status (2026-12-07, decomp pinned at b863ca6, jp-10; the measurements below at a974313 and again
+at d6bd7e4, jp-5; the four release tests pass again at jp-10):** jp-6..jp-10 brought the decomp's
 own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
-status reads "verified": 843 JP and 903 EU at jp-9; jp-9 changed no C, only the decomp's own JP movies and
+status reads "verified": 847 JP and 907 EU at jp-10 (jp-10: release movies only; EU no longer reaches one rare path of mode1_view2_sprites, its C unchanged); at jp-9: jp-9 changed no C, only the decomp's own JP movies and
 checks, and verified JP mode1_frame_head / mode1_frame_rest again), `tg3000_rom_us` mapping a code address
 outside every range by the nearest range below it in its bank (a JP mode 1 handler table trapped
 without it; USA unchanged) and password_entry's wrong-password message read through the release's
