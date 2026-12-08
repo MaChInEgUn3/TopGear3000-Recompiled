@@ -332,7 +332,7 @@ Opções de linha de comando:
 `--race-3d on`) desenha a corrida como uma cena 3D de verdade, no lugar da imagem plana da pista
 do SNES, vista de trás e bem acima do carro (mais alto que a câmera do próprio jogo, olhando a
 pista de cima). A corrida de um jogador, a corrida dividida (1 PLAYER SPLIT e a corrida de dois
-jogadores) e a corrida VS (VS MODE, de 2 a 4 jogadores: quatro telas) são desenhadas assim; na
+jogadores) e a corrida VS (VS MODE, de 1 a 4 jogadores: sempre quatro telas) são desenhadas assim; na
 corrida dividida cada metade, e na corrida VS cada uma das quatro telas, é uma cena 3D própria, com
 a pista e os carros daquele jogador:
 

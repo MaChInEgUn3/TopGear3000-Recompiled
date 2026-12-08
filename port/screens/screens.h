@@ -184,8 +184,9 @@ bool race_screen_gpu_facts(race_gpu_facts* f, int k);
 /* Why it last declined (tests). */
 const char* race_screen_gpu_declined(void);
 
-/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)", phases 2 and 3): the
-   one-player race's (or the split race's, phase 3) last picture as the facts of a 3D scene, all in the game camera's own space (X right, Y up, Z ahead,
+/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)", phases 2 to 4): the
+   one-player race's (or the split race's, phase 3, or the VS race's, phase 4) last picture as the
+   facts of a 3D scene, each view in its own game camera's space (X right, Y up, Z ahead,
    in the road's world units; the camera's pinhole: focal RACE_3D_FOCAL pixels, centre at column
    RACE_3D_CX, line RACE_3D_HORIZON of the 256x224 picture). From the rows road_rows_project and
    road_rows_project2 wrote (`$34EC`-`$39EC`, `$356C`, `$376C`, the edges `$3C6C`/`$3F6C`), the band
@@ -241,7 +242,8 @@ typedef struct {
     int x0, x1;                         /* the view's picture columns [x0, x1) (0-256; VS 0-120, 136-256) */
     int y0, y1;                         /* the view's picture rows [y0, y1) (its scroll tables' rows) */
     uint8_t road;                       /* the road picture its road 1 is drawn from (race_3d_facts.run[road]):
-                                           0, or 1 for the VS race's right views (BG2's own road) */
+                                           0, or 1 for the VS race's right views (road picture 1:
+                                           their own road) */
     int rows;
     race_3d_row row[RACE_3D_ROWS];      /* nearest first */
     int cards;
@@ -263,7 +265,8 @@ typedef struct {
     race_3d_run run[2][2][RACE_3D_RUNS];
     const uint32_t* layers;             /* 256 x RACE_3D_LAYER_ROWS ARGB: rows 0-223 the objects
                                            (alpha 0 elsewhere), 224-447 the HUD (alpha 0 elsewhere;
-                                           the split's divider is HUD), 448-671 the background under
+                                           the split's divider and the VS race's gap and divider
+                                           are HUD), 448-671 the background under
                                            both, lit; from RACE_3D_ATLAS_ROW the cards' own pictures
                                            (alpha 0 around them) */
 } race_3d_facts;

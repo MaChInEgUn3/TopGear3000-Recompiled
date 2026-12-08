@@ -104,7 +104,7 @@
   and the two 1024x384 road pictures; checked at start-up by a drawn-and-read-back probe; anything
   it does not draw (classic renderer, split, VS, JP/EU, a probe failure) falls back to
   `race_screen_draw_hd` for that picture), `gpu_race3d.c` (3D mode, experimental, off by default,
-  `[video] race_3d`: on the GPU renderer, the one-player race as a 3D scene drawn with SDL's GPU
+  `[video] race_3d`: on the GPU renderer, the race (one player, split, VS) as a 3D scene drawn with SDL's GPU
   API on the renderer's own device, our vertex and fragment shaders `shaders/race_3d.hlsl` (blobs
   in `shaders/race_3d_blobs.h`), a depth buffer, 4x multisampled where the device can, our own
   command buffer submitted before the renderer's, into a 256k x 224k texture the filters show;
@@ -136,7 +136,7 @@
   race_3d_camera` (chase, low, high, game), the Video menu's "3D camera"; past half the farthest
   row the road fades toward the horizon's colour (not for the game's own camera);
   checked at start-up by a drawn-and-read-back probe; anything it does not draw (classic renderer,
-  VS, JP/EU, a check failing) shows the picture as before, the reason in the debug report's
+  JP/EU, a check failing; a VS or split view it cannot give is that view flat) shows the picture as before, the reason in the debug report's
   `# 3d:` lines). Presentation only: tests and
   headless runs keep SDL's software renderer (main.c); docs/DECISIONS.md, "The GPU renderer and the
   filters as shaders", "The race's road drawn by a shader" and "3D mode (experimental)".

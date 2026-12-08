@@ -1404,7 +1404,8 @@ typedef struct {
     /* phase 4 (the VS race) */
     float cx;                /* its pinhole's centre column: 128, or the VS race's 60 / 196 */
     int x0, x1;              /* its columns: 0-256, or the VS race's 0-120 / 136-256 */
-    uint8_t road;            /* its road picture (0 BG1's, 1 BG2's: the VS race's right views) */
+    uint8_t road;            /* its road picture (0 BG1's, 1 BG2's: the VS race's right views; for
+                                gpu_race3d.c only a picture index) */
     bool vs;                 /* a VS view: no road 2, the VS stream's walk, its table words one on */
 } r3_src;
 static const r3_src* g_r3s PORT_UNSAVED;
@@ -2590,8 +2591,13 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank) {
             g_3d_why = why;
         } else if (vs) {
             static char why[400] PORT_UNSAVED;
-            snprintf(why, sizeof why, "the VS race: player 1's view: %s; player 2's: %s; player 3's: %s; player 4's: %s",
-                     f->view[0].why, f->view[1].why, f->view[2].why, f->view[3].why);
+            if (strcmp(f->view[0].why, f->view[1].why) == 0 && strcmp(f->view[0].why, f->view[2].why) == 0
+                && strcmp(f->view[0].why, f->view[3].why) == 0) {
+                snprintf(why, sizeof why, "the VS race, all four views: %s", f->view[0].why);
+            } else {
+                snprintf(why, sizeof why, "the VS race: player 1's view: %s; player 2's: %s; player 3's: %s; player 4's: %s",
+                         f->view[0].why, f->view[1].why, f->view[2].why, f->view[3].why);
+            }
             g_3d_why = why;
         } else {
             g_3d_why = f->view[0].why;

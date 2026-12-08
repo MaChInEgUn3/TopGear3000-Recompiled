@@ -806,14 +806,16 @@ static void gpu_road_check_picture(void) {
     fflush(stdout);
 }
 
-/* 3D mode (experimental, [video] race_3d; docs/DECISIONS.md, "3D mode (experimental)"): a lit
-   one-player race picture drawn as a 3D scene by gpu_race3d.c from race_screen_3d_facts, in a
+/* 3D mode (experimental, [video] race_3d; docs/DECISIONS.md, "3D mode (experimental)" and its
+   phases): a lit race picture (one player; phase 3 the split race's two views, phase 4 the VS
+   race's four) drawn as a 3D scene by gpu_race3d.c from race_screen_3d_facts, in a
    player's window on the GPU renderer; every picture it does not draw is shown as today. The
    reason a race picture stays 2D goes to the debug report once, when it changes ("# 3d:"); tests
    (--race-3d-check N) count the pictures each way. Presentation only: the game's memory and its
    timing are the same (the determinism test compares them). */
 static race_3d_facts g_r3f PORT_UNSAVED;
-static char g_r3_last[160] PORT_UNSAVED;   /* the last reason noted ("" drawn in 3D) */
+static char g_r3_last[400] PORT_UNSAVED;   /* the last reason noted ("" drawn in 3D; phase 4: room for the
+                                               VS race's four views' reasons) */
 static bool g_r3_noted PORT_UNSAVED;
 static int g_r3_check PORT_UNSAVED;         /* --race-3d-check N */
 static unsigned long g_r3_shot_first PORT_UNSAVED;  /* --race-3d-shots FIRST EVERY DIR (with the check) */
@@ -943,12 +945,13 @@ static int race_3d_scale(void) {
 /* Note why this race picture is or is not drawn in 3D (why NULL: in 3D). */
 static void race_3d_note(const char* why) {
     const char* now = why != NULL ? why : "";
-    if (g_r3_noted && strcmp(now, g_r3_last) == 0) {
+    /* (compared as far as kept: a longer reason noted once, not again at every picture) */
+    if (g_r3_noted && strncmp(now, g_r3_last, sizeof g_r3_last - 1u) == 0) {
         return;
     }
     g_r3_noted = true;
     SDL_strlcpy(g_r3_last, now, sizeof g_r3_last);
-    char line[200];
+    char line[440];
     if (why == NULL) {
         snprintf(line, sizeof line, "the race drawn in 3D");
     } else if (strncmp(why, "the race drawn in 3D", 20) == 0) {  /* phase 3: one split view in 2D */
@@ -1402,8 +1405,8 @@ static void present_frame(bool before_nmi) {
         if (hd_sc != NULL && g_gpu_road_check >= 2 && strcmp(hd_sc->name, "race") == 0) {
             gpu_road_check_picture();
         }
-        /* 3D mode (experimental): the one-player race as a 3D scene; anything it does not draw is
-           shown as below */
+        /* 3D mode (experimental): the race (one player, the split race, the VS race) as a 3D
+           scene; anything it does not draw is shown as below */
         SDL_Texture* race_3d = NULL;
         if (strcmp(drawn_name, "race") == 0 && settings_current()->race_3d) {
             if (race_3d_asked()) {

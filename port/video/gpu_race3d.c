@@ -462,7 +462,7 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     }
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
-        /* road 1 from the view's road picture (the VS race's right views: BG2's) */
+        /* road 1 from the view's road picture (the VS race's right views: picture 1) */
         road_strip(&ends[s], &ends[s + 1], all->run[f->road][r->kind], all->runs[f->road][r->kind], r->colour[0]);
     }
     for (int s = 0; s + 1 < ne; ++s) {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)"): on the GPU renderer, the
-   one-player race drawn as a 3D scene from race_screen_3d_facts (the road's rows in the game
+/* 3D mode (experimental; docs/DECISIONS.md, "3D mode (experimental)" and its phases): on the GPU
+   renderer, the race (one player; the split race's two views, the VS race's four, each in its own
+   part of the picture) drawn as a 3D scene from race_screen_3d_facts (the road's rows in the game
    camera's space, the cards cut from the sprites race_screen.c drew, the sky and the HUD of that
    picture), with our own vertex and fragment shaders (shaders/race_3d.hlsl) on the renderer's own
    SDL_GPUDevice, into a 256k x 224k texture the picture filters then show. Presentation only:

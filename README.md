@@ -330,7 +330,7 @@ Command-line options:
 on`) draws the race as a real 3D scene instead of the SNES's flat road picture, seen from behind
 and well above the car (higher than the game's own camera, looking down on the road). The
 one-player race, the split race (1 PLAYER SPLIT and the two-player race) and the VS race (VS MODE,
-2 to 4 players: four views) are drawn this way; in the split race each half, and in the VS race
+1 to 4 players: always four views) are drawn this way; in the split race each half, and in the VS race
 each of the four views, is its own 3D scene, from that player's own road and cars:
 
 * **The road** is built every frame from the road's rows the game itself computes for its own

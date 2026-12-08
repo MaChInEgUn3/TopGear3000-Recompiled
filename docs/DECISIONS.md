@@ -5495,7 +5495,7 @@ frame 7400's 8 cards from the 8 owners of the two views.
 
 ## 3D mode, phase 4 (2026-12-08)
 
-**Scope:** the VS race (VS MODE, 2 to 4 players: always four views of 120x104) in 3D, each player's
+**Scope:** the VS race (VS MODE, 1 to 4 players: always four views of 120x104) in 3D, each player's
 view its own 3D scene from that view's own rows and owners, as phase 3 did the split race, if the
 game keeps per-view facts the port can read honestly; a view whose facts are missing or not
 measured is shown in 2D with a `# 3d:` reason. The JP/EU cartridges stay out. **Result: it does,
@@ -5598,7 +5598,7 @@ pixels the same). Now it follows race_obj_colour.
 players), 1,594 race pictures, all with the four views in 3D (56,395 cards at their own depth, none
 by their box); vs_two_players.txt (new, two players; the other two views the computer's cars) to
 2800, 1,785, all four views (74,868 cards at their own depth); vs_three_players.txt to 3000, 1,984;
-notes/movies/vs_menu.txt (one player against three computers) to 8000, 4,851; the decomp's
+notes/movies/vs_menu.txt (its VS race with `$03DC` = `$2002`: every car driven by the computer, as in the title's demo) to 8000, 4,851; the decomp's
 vs_race.txt to 9000, 3,534, and vs_pause.txt (the pause, its resume and the quit's fade) to 8000,
 1,499; race1.txt to 20700 (its races and the title's VS demo), 9,676 race pictures in 3D, 1,558 of
 them VS with all four views; autopilot_60k.txt to 60000, 8,183 in 3D and none in 2D (52 split, 3
@@ -5625,7 +5625,22 @@ the game's memory the same with 3D on and off), `game_race_3d_vs_state_test` (`-
 1700`) and `game_race_3d_vs_reset_test` (`--reset-test 1700`), both PASS with 3D on (and with 3D
 off, checked first); GPU only (77 elsewhere), one at a time. The check's line gains "VS race: N
 pictures with all four views in 3D, M views shown in 2D in pictures otherwise in 3D" at its end;
-`--race-3d-cards F` prints each VS view's cards and owners too.
+`--race-3d-cards F` prints each VS view's cards and owners too. (vs_two_players.txt's menu choice
+checked with `--pads-trace`: `$03DC` = `$0032`, pads 1 and 2, 2 PLAYERS.)
+
+**A VS view in 2D (forced once, a temporary hack, removed):** player 1's view declined at
+vs_four_players.txt frame 2000: its quarter of the 3D picture is the 2D picture's, 100.0% of its
+pixels the same, and so are all 7,424 pixels outside the four views (the HUD's rows, the gap, the
+divider); the check counted 985 pictures in 3D with one view in 2D each, and the `# 3d:` line read
+"the race drawn in 3D, the VS race's player 1's view in 2D: <why>" once. All four declined: the
+picture shown in 2D, its line "the race shown in 2D: the VS race, all four views: <why>" (one
+reason when the four are the same). **Fixed by it:** frame.c kept the last reason in 160
+characters and compared the whole new one, so a reason longer than that (four views' reasons) was
+noted again at every picture; it now keeps 400 and compares as far as it keeps.
+
+**Pacing:** `--race-60` and `--race-refreshes 3` on vs_four_players.txt to 2600 gave the same 1,584
+race pictures and cards as the default, all four views in 3D (they do not seem to change the VS
+race's pacing); `--split-smooth` is the split race's only.
 
 **Still approximated (new in phase 4):** the VS views as phases 1 and 2 (flat cards, the 27 rows,
 the fade); each view's sky is its own columns and rows of the 2D picture, stretched at its top and
@@ -5633,7 +5648,12 @@ bottom; a view right after a state is loaded may be 2D until the game draws it a
 the state test: the loaded state's rows were the copy's). **Not checked:** a player's session by
 hand (only movies in hidden windows); the cut over whole races (looked at from the chase camera in
 the shots of this phase: two to four cars and the roadside poles where the 2D picture has them);
-the VS race's end (its fade-out after the race, never run in the movies); the pause's PAUSE line
-by eye (it is the HUD's BG3 text); a VS view whose rows reach 32 slots (31 at most accepted: 27 or
-28 seen); the shaking own car's extra sprites (`+$31`, cut to the own car by their place, not
-checked on purpose); the JP/EU cartridges (3D is USA only).
+the width word's and the hidden rows' colours' index one entry on (`+$102`, `+$202`): the game
+camera's self-check cannot see it (the shown rows take the band list's colours, and only the width
+word 0 was met); which VS tracks the movies cover (not counted one by one: another track's road
+picture holding a cell not drawn this way sends the whole picture to 2D, a reason, never a stop);
+the three-player race's self-check (only its coverage); the VS race's end (its fade-out after the
+race, never run in the movies); the pause's PAUSE line by eye (it is the HUD's BG3 text); a VS view
+whose rows reach 32 slots (31 at most accepted: 27 or 28 seen); the shaking own car's extra sprites
+(`+$31`, cut to the own car by their place, not checked on purpose); Linux's Vulkan (no GPU
+renderer on the test machine); the JP/EU cartridges (3D is USA only).

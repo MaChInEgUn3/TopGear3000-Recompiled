@@ -29,7 +29,7 @@
   chase-camera pictures (the game's marker for "no second road here", cut by the screen's side,
   was taken as a strip of road). The race's messages ("7TH", "RECHARGE!") were checked: they are
   the game's HUD text and are drawn flat over the picture like the rest of the HUD.
-- Phase 4: the VS race (VS MODE, 2 to 4 players) in 3D too, each of its four views its own 3D
+- Phase 4: the VS race (VS MODE, 1 to 4 players) in 3D too, each of its four views its own 3D
   scene from that player's own road rows, cars and roadside objects (the game keeps them for each
   of the four players), with the same camera choice. Right after a quick save is loaded, a view
   can show the original picture for a moment, until the game draws it again.
