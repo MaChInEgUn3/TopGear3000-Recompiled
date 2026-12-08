@@ -1817,7 +1817,8 @@ static int race_3d_owners_vs(r3_owner* o) {
             const uint16_t h = m16((uint16_t)(0x38ECu + S->ro + r));
             if (w != 0u && h >= 256u) {
                 const uint16_t kind2 = (uint16_t)(((w >> 8) & 0x007Fu) << 1);
-                const uint16_t handler = kind2 != 0u ? bus_rd16(handlers + kind2) : 0u;
+                /* the table's word is the release's code address: compared as the USA's (code_us) */
+                const uint16_t handler = kind2 != 0u ? code_us(0x82, bus_rd16(handlers + kind2)) : 0u;
                 if (handler == 0xDD3Bu || handler == 0xDD69u || handler == 0xDCECu) {
                     r3_owner* q = &o[n++];
                     int p = (int)m8((uint16_t)(0x8CB3u + x)) << 4;
@@ -1912,7 +1913,8 @@ static int race_3d_owners(r3_owner* o) {
         const uint16_t h = m16((uint16_t)(0x38ECu + R));
         if (w != 0u && h >= 256u) {
             const uint16_t kind2 = (uint16_t)(((w >> 8) & 0x007Fu) << 1);
-            const uint16_t handler = bus_rd16(tg3000_rom(0x8280CEu) + kind2);
+            /* the release's code address, compared as the USA's (code_us), as race.c's switch does */
+            const uint16_t handler = code_us(0x82, bus_rd16(tg3000_rom(0x8280CEu) + kind2));
             if (handler != 0xEA80u && handler != 0xDA46u && handler != 0x0000u) {  /* none, or no sprite */
                 r3_owner* q = &o[n++];
                 int p = (int)m8((uint16_t)(0x8CB3u + x)) << 4;
