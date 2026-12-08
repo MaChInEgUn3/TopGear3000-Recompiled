@@ -33,6 +33,12 @@
   scene from that player's own road rows, cars and roadside objects (the game keeps them for each
   of the four players), with the same camera choice. Right after a quick save is loaded, a view
   can show the original picture for a moment, until the game draws it again.
+- Phase 5 (hardening): the European cartridge's races (one player, split, VS) in 3D too, measured
+  the same as the USA's (and the game's memory the same with 3D on and off); the Japanese
+  cartridge still shows the original picture (its race is not drawn natively yet), with that
+  reason in the debug report. Every VS track was run in 3D (all four views on all eight; the
+  two-lane stretches checked against the game's own picture), and the three-player VS race
+  checked as the two- and four-player ones.
 - The cards are still flat pictures (docs/DECISIONS.md, "3D mode (experimental)" and "3D mode,
   phase 2", have what is exact and what is approximated).
 

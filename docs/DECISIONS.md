@@ -5656,4 +5656,145 @@ the three-player race's self-check (only its coverage); the VS race's end (its f
 race, never run in the movies); the pause's PAUSE line by eye (it is the HUD's BG3 text); a VS view
 whose rows reach 32 slots (31 at most accepted: 27 or 28 seen); the shaking own car's extra sprites
 (`+$31`, cut to the own car by their place, not checked on purpose); Linux's Vulkan (no GPU
-renderer on the test machine); the JP/EU cartridges (3D is USA only).
+renderer on the test machine); the JP/EU cartridges (3D is USA only; phase 5 below measured them).
+
+## 3D mode, phase 5: hardening (2026-12-08)
+
+**Scope, before the owner plays the 3D race by hand on another PC:** (1) every VS track in 3D, and
+the VS table words one entry on (`+$102` / `+$202`) met with a width word other than 0; (2) the
+three-player VS race's game-camera self-check; (3) the Japanese and European cartridges measured
+in 3D, and enabled where they match the USA's quality with the game's memory unchanged. 3D stays
+off by default; the 2D path and the game's memory are unchanged (the memory tests).
+
+**How every VS track was run.** VS MODE plays the eight VS tracks in order (`two_player_game`:
+`$0444` 0 to 7, `top_race_prep` copies it to `$047B`, `vs_race_load` adds `$2F`); no movie finishes
+a VS race to reach the next one, and no option picks the track. So, as the 47 track races of "The
+star-name track census" were run: tests/movies/vs_four_players.txt's memory at frame 931 (after
+`results_init` cleared `$0444`, before the race loads at 932; checked: frame 931 `$0444` = 0,
+`$047B` = 0, frame 932 `$047B` = `$2F`), with `$0444` and `$047B` set to the track, handed back at
+the same frame (`--wram-at 931`); the race then loads track `$2F` + n (checked: `$047B` = `$32` for
+n = 3). A measuring tool only (the files are local); the game's own code does the rest. Two input
+sets: the movie as it is (players 3 and 4 hold X, 1 and 2 stay on the grid) and a local copy with
+players 1 and 2 holding X from frame 1500 too, so every view moves.
+
+**1. The VS sweep (`--race-3d-check`, Direct3D 12, RTX 3080; the race from frame 1016):**
+
+| VS track (`$047B`) | pictures, all four views in 3D (to frame 9000) | views shown in 2D | width word 192 met | cards at their own depth / by their box (all four moving) |
+|---|---|---|---|---|
+| 0 (`$2F`) | 7,984 of 7,984 | 0 | yes, all four views | 354,573 / 2 |
+| 1 (`$30`) | 7,984 of 7,984 | 0 | yes, all four | 383,379 / 0 |
+| 2 (`$31`) | 7,984 of 7,984 | 0 | yes, all four | 360,769 / 0 |
+| 3 (`$32`) | 7,984 of 7,984 | 0 | yes, all four | 331,320 / 0 |
+| 4 (`$33`) | 7,984 of 7,984 | 0 | yes, all four | 376,521 / 4 |
+| 5 (`$34`) | 7,984 of 7,984 | 0 | yes, all four | 349,107 / 0 |
+| 6 (`$35`) | 5,024 of 5,024 (to 6040) | 0 | yes, all four | 231,006 / 0 |
+| 7 (`$36`) | 7,984 of 7,984 | 0 | never | 363,723 / 2 |
+
+No view declined on any track, with either input set: no `# 3d:` line but "the race drawn in 3D".
+**Track 6 stops in 2D, not in 3D:** at frame 6051 (6191 with every player moving) the port's 2D
+drawing stops with `FATAL: race: an object's drawing never sent: tile (0x1FF)` (race_screen.c's
+sprite pass), with 3D off as with it on (a headless run, `SDL_VIDEODRIVER=dummy`); in a hidden GPU
+window the FATAL's message box held the process for 30 minutes until it was killed. It is the 2D
+race drawing, untouched by this phase; reported for the next 2D step. (Track 0, every player
+moving, runs through the race's end to the results screen at frame 24990 with no stop.)
+
+**The width word.** The VS tracks' row tables do hold 192 (the two-lane road picture) on tracks 0
+to 6: in the runs with every player moving, 308 to 2,321 pictures per view and track had a row with
+192, most of them on the nearest rows (row 0 to 3). Phase 4 had seen only 0 because its movies'
+players 1 and 2 never moved and players 3 and 4 never reached a two-lane stretch by frame 2610.
+`vs_proj_pass` sends the DSP-4 `tab + $102 + k` as the row's line add (vs.c:2150), where
+`road_rows_project` sends `$3BEC + k` (`tab + $100`, road.c:2118); the port reads the VS race's at
+`+$102`. Where the two entries differ on a shown row (a stretch changing between four and two
+lanes: 169 to 696 such pictures a track), the picture says which is right: the game camera's 3D
+against the 2D picture on 178 such views (three windows of 60 frames, tracks 0, 3 and 4), read at
+`+$102` and, with a temporary switch, at `+$100`: `+$102` the same or closer in all 178 (closer in
+143, equal in 35, never farther; means 87.3% / 85.7%, 87.9% / 87.8%, 87.2% / 87.0% of the pixels
+the same). So the port's offset is the game's, now measured; nothing to fix. The colours' address
+one entry on (`+$202`) is used only for hidden rows, which the self-check cannot see (unchanged).
+
+**The game camera's self-check per VS track** (`--race-3d-camera game` against `--shots` of the
+same refresh, the 3D picture's pixel at each 2x2's centre, each view's own 120x104; frames 1800 to
+2600 every 200; the movie as it is, so players 1 and 2's views are the start grid): track 0 90.7%
+to 94.5% of the pixels the same (97.0% to 98.7% within 24 of 255 a channel), track 1 86.0% to
+96.4% (96.7% to 99.3%), track 2 91.7% to 95.2% (97.0% to 98.2%), track 3 90.9% to 97.7% (96.9% to
+100.0%), track 4 87.0% to 96.7% (95.2% to 99.9%), track 5 90.3% to 95.8% (96.2% to 99.4%), track 6
+92.5% to 98.0% (98.1% to 99.4%), track 7 91.5% to 93.3% (97.1% to 100.0%). On windows of 330 frames
+(every 11) where the near rows turn two-lane: those views 91.0% to 93.6% the same on average per
+track, the others 92.3% to 93.2%. What differs is phase 4's: the grass bands' and the road's edges
+by a line or a pixel, the cards' edges.
+
+**2. The three-player self-check** (vs_three_players.txt, frames 1800 to 3000 every 200, each view
+its 120x104): 88.5% to 94.3% of the pixels the same (95.6% to 98.6% within 24); but as recorded only
+player 3 drives (players 1 and 2 stay on the grid: 92.8% and 92.2% at every frame), so it was run
+again with players 1 and 2 holding X too (a local copy): **88.4% to 98.2% (95.6% to 99.9%)**. Next
+to it, by the same method: two players (vs_two_players.txt, 1800-2800 every 250) 88.7% to 95.5%
+(95.4% to 99.2%), as phase 4; four players 90.7% to 94.5% (97.0% to 98.7%), and with every player
+moving 85.7% to 95.5% (94.8% to 99.6%).
+
+**3. The Japanese and European cartridges.**
+- **All ROM reads of the 3D walks checked** (race_screen.c, `race_3d_*`): `$83:ACEC` (the scale
+  table, `race_3d_car_owner`) through `tg3000_rom`; the VS handlers' table `$82:8000 - 2` and the
+  one-player race's `$82:80CE` through `tg3000_rom`, their words compared through `code_us(0x82,
+  ...)` (56d115b), as vs.c:2408 and race.c:3135 do. Two raw reads, on purpose, as the decomp's own:
+  the segment words at `$84:0000 + s` / `$84:0010 + s` (below `$8000`: not ROM, `tg3000_rom` leaves
+  any such address as it is; mode1.c:1693 and race.c:1279 read them raw), and a row's colours at
+  bank `$90` + the address the game wrote in its row table (a pointer out of work RAM, the
+  release's own, used raw by the rule of "The Japanese and European releases"; mode1.c:1270,
+  vs.c's `vs_proj_pass`). Everything else the 3D facts read is work RAM, or the road pictures and
+  object drawings race_screen.c already decoded from the release's own blocks.
+- **Japan: kept in 2D, the reason made precise.** The port does not draw the Japanese race yet
+  (docs/releases-jp-eu.md: `release Japan: the race not drawn (frame 7890, ... race: unexpected
+  size of $8F:85F5 (0x9C0))`, the race HUD font): with the decline lifted (a temporary switch),
+  tests/movies/race1_jp.txt gave 0 race pictures to draw (its first 50, frames 7840-7889, are not
+  lit), so there is nothing to build a scene from or to compare. The decline now reads "the
+  Japanese cartridge (its race is not drawn natively yet: the race HUD font $8F:85F5 is the
+  release's own size, not measured)". The decomp's jp-12 marking vs_road_rows, vs_road_project and
+  the track setup verified on JP makes the JP rows sound, but the port's 2D race is the blocker.
+- **Europe: enabled.** With the decline lifted:
+  - one player (race1.txt, offset 150, to 16000): 8,110 race pictures, all in 3D, 201,074 cards
+    at their own depth and 6 by their box: the USA's numbers exactly. The game camera's
+    self-check, frames 8000 to 15800 every 600 (14 pictures): 94.4% to 97.3% the same (97.5% to
+    99.4% within 24), and the 28 pictures (3D and 2D) are byte for byte the USA cartridge's.
+  - the split race (eu/two_race.txt, offset 150, to 20000; the race from 10823): 8,536 pictures,
+    all with both views in 3D (465,392 cards at their own depth, 4 by their box). Self-check,
+    frames 12000 to 18000 every 2000: the top view 89.9% to 98.4% (96.7% to 99.1%), the bottom
+    93.4% to 95.5% (97.8% to 98.6%); the USA's two_race.txt at the same frames 91.2% to 95.2% and
+    90.9% to 96.1% (phase 3's numbers again).
+  - the VS race (tests/movies/vs_two_players.txt, recorded on the USA cartridge; on the European
+    one its race starts at frame 1616, not 1016): 994 pictures to 2610, all four views in 3D.
+    Self-check, frames 1800 to 2800 every 250: 84.3% to 95.0% (93.0% to 99.9%); the lowest, player
+    1's view at frame 2800, differs in the horizon's band and the tree cards' edges, as the USA's
+    lowest views do. vs_four_players.txt and vs_three_players.txt do not reach the VS race on this
+    cartridge (0 race pictures to 2610; not looked into).
+  - eu/autopilot_60k.txt to 60000: 8,152 race pictures in 3D (13 split, 9 VS, from the title's
+    demos), none in 2D.
+  - The game's memory with 3D on and off: the same, byte for byte, in all three (the tests below).
+  So the European cartridge is drawn in 3D as the USA's. On it the 3D facts run under frame.c's
+  screen guard (`race_3d_facts_guarded`): they read the bands and tables the same picture's 2D pass
+  already read under that guard, so a stop is not expected, but if a fact measured on the USA
+  cartridge misses, the picture is shown in 2D with the reason "a fact measured on the USA
+  cartridge missed on this release (noted on stderr)", and the game goes on (on the USA ROM the
+  guard is never armed, as before).
+
+**Tests** (GPU only, 77 elsewhere or without the cartridge; one at a time; label `release_jp_eu`):
+`game_race_3d_eu_check` (race1.txt to 8300: 300 race pictures, all in 3D),
+`game_race_3d_eu_split_check` (eu/two_race.txt to 11200: 300 with both views in 3D),
+`game_race_3d_eu_vs_check` (vs_two_players.txt to 2000: 300 with all four views in 3D, frame 1990's
+four views with owners), `game_race_3d_eu_{one,split,vs}_memory_on` / `_off` / `_same`
+(`--wram-out` 9000, 11200, 2000: the 131,072 bytes the same), and `game_race_3d_jp_declined`
+(race1_jp.txt to 7900: frame 7840's line gives the Japanese reason). The VS sweep's eight tracks are
+not tests (their memory files are local, as the 47 track races' are).
+
+**The rule kept (every new input, for the owner's veto):** no new game input. The European
+cartridge's 3D reads the same work-RAM addresses and the same ROM tables (through its map) as the
+USA's; gpu_race3d.c and the shaders still take only points, colours and finished pictures. The
+screen guard around the facts is the port's own control flow. The VS width word's place `+$102`
+and the hidden rows' colours `+$202`, listed in phase 4, are now met with 192 and measured.
+
+**Still not checked:** a player's session by hand (only movies in hidden windows); the VS race on
+track 6 past frame 6051 (the 2D stop above); the European VS race with three or four players (the
+movies do not reach it); the Japanese cartridge (its race is not drawn); Linux's Vulkan (no GPU
+renderer on the test machine); the hidden rows' colours one entry on (`+$202`), invisible to the
+self-check; a VS view whose rows reach 32 slots (none seen); the shots of the newly enabled cases
+(2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
+looked at, not compared by number.

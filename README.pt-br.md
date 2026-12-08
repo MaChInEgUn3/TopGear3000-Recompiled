@@ -112,8 +112,8 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
   suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos guardados
   depois que o jogo fecha, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
-* A próxima fase da corrida 3D (quatro já estão aqui, experimentais): os cartuchos japonês e
-  europeu, uma câmera que inclina com o carro
+* A próxima fase da corrida 3D (cinco já estão aqui, experimentais): o cartucho japonês (a corrida
+  dele ainda não é desenhada nativamente), uma câmera que inclina com o carro
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -133,7 +133,7 @@ Não. Ela monta a cena só com os números da corrida do próprio Top Gear 3000 
 o jogo calcula, e as tabelas do próprio jogo com os carros e os objetos da pista, lidas pelo código
 de corrida do port, que só roda numa corrida do TG3000) e com as imagens que o port já desenhou; os
 shaders dela recebem pontos e cores, nenhum tile, mapa, paleta ou memória de vídeo. Veja
-docs/DECISIONS.md, "3D mode (experimental)" e de "3D mode, phase 2" a "3D mode, phase 4".
+docs/DECISIONS.md, "3D mode (experimental)" e de "3D mode, phase 2" a "3D mode, phase 5: hardening".
 
 #### Por que o MSVC não é suportado?
 O C da decompilação usa builtins de GCC/Clang (como `__builtin_trap()`). Use GCC ou Clang (no Windows, MinGW-w64 UCRT via MSYS2 ou WinLibs).
@@ -350,7 +350,9 @@ a pista e os carros daquele jogador:
 O jogo em si não muda: a mesma corrida, o mesmo ritmo, o mesmo som e os mesmos controles; só a
 imagem é diferente (um teste confere que a memória do jogo fica igual, byte por byte, com o 3D
 ligado e desligado). Precisa do **renderizador GPU** (Vulkan ou Direct3D 12). O que ele ainda não
-desenha aparece com a imagem original: os cartuchos japonês e europeu, o renderizador clássico.
+desenha aparece com a imagem original: o cartucho japonês (a corrida dele ainda não é desenhada
+nativamente), o renderizador clássico. O cartucho europeu também é desenhado em 3D (as corridas dele
+medidas iguais às do americano).
 Logo depois de carregar um estado salvo na corrida dividida ou na corrida VS, uma tela pode mostrar
 a imagem original por um instante, até o jogo desenhá-la de novo. As mensagens
 da corrida ("7TH", "RECHARGE!") são texto do HUD do jogo e ficam planas sobre a imagem, como o resto
@@ -365,7 +367,7 @@ não tem pista para mostrar.
 
 Os cartões ainda são desenhos planos (um carro visto de uma câmera mais alta mostra o mesmo lado
 que o jogo desenha). Como funciona, o que é exato e o que é aproximado, e por que não é um
-emulador: docs/DECISIONS.md, "3D mode (experimental)" e de "3D mode, phase 2" a "3D mode, phase 4"
+emulador: docs/DECISIONS.md, "3D mode (experimental)" e de "3D mode, phase 2" a "3D mode, phase 5: hardening"
 (em inglês).
 
 ## Menu dentro do jogo

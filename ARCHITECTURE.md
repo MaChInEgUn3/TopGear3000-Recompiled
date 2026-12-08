@@ -132,11 +132,13 @@
   `race_3d_owners_vs` (vs_sprites' walk), a pair's sprite table split between its two views by the
   column (`race_3d_vs_left`: the DSP-4's own clip); each view has its own columns, centre column and
   road picture (`race_3d_view.x0`/`x1`/`cx`/`road`), and gpu_race3d.c draws each in its own scissored
-  quarter. The camera: `[video]
+  quarter. Phase 5: the EU cartridge in 3D (its races measured as the USA's), its 3D facts run
+  under frame.c's screen guard (`race_3d_facts_guarded`: a fact that misses shows the picture in
+  2D, never a stop); the JP cartridge declined (its race is not drawn natively). The camera: `[video]
   race_3d_camera` (chase, low, high, game), the Video menu's "3D camera"; past half the farthest
   row the road fades toward the horizon's colour (not for the game's own camera);
   checked at start-up by a drawn-and-read-back probe; anything it does not draw (classic renderer,
-  JP/EU, a check failing; a VS or split view it cannot give is that view flat) shows the picture as before, the reason in the debug report's
+  the JP cartridge, a check failing; a VS or split view it cannot give is that view flat) shows the picture as before, the reason in the debug report's
   `# 3d:` lines). Presentation only: tests and
   headless runs keep SDL's software renderer (main.c); docs/DECISIONS.md, "The GPU renderer and the
   filters as shaders", "The race's road drawn by a shader" and "3D mode (experimental)".
