@@ -5365,8 +5365,12 @@ screen's side (fixed).**
   centre off the screen, at a side (736: 700 one column, 12 two, 24 three); none elsewhere. The
   70,370 wider windows are untouched (64,358 of them at a side: real road 2 cut by the screen,
   stopping there as in phase 2).
-- From the game's own camera this changes the 2D picture's 1 to 3 pixels of road 2 colour on those
-  lines to road 1's (the same rule phase 1 took for the rows: no width in world units).
+- From the game's own camera this draws road 1's colours on those 1 to 3 pixels of a line where the
+  2D picture has road 2's (the same rule phase 1 took for the rows: no width in world units); at
+  frame 4506 no pixel changed (road 2's colours there are road 1's: column 255 on lines 201-219 the
+  same in 3D and 2D). The game camera's self-check over phase 2's frames (shop_lvl5 1700-8300 every
+  600) after phase 3's changes: 92.6% to 97.7% of the pixels the same, 95.9% to 99.5% within 24,
+  as in phase 2.
 - Test: `game_race_3d_message_sliver` (frame 4506: road 2 on 0 lines below the first row).
 
 **2. The split race: each half its own 3D scene (built).**
@@ -5449,6 +5453,21 @@ screen's side (fixed).**
   3. The top view's centre line 57 and the views' top -53 are the road command's header words as
      the game sends them for mode 1 (`mode1_road_project`), fixed in the code as 169 and -165 are
      for one player.
+  4. The two 64 KB copies of bank `$7E` are made at every NMI that takes a split view while 3D is
+     asked for (presentation memory, never saved, never written back).
+  5. Item 1b removes from the scene the window command's own pixels on every near line where they
+     are the no-span marker (about 29,600 lines over the two movies counted): a judgement on the
+     game's window bytes (at road 2's centre or at a side, 3 pixels or less), as phase 1's on the
+     rows' equal edges.
+- **An NMI that takes both views at once** (`$00B8` & 3 = 3): the top view's copy is then not
+  taken (it may hold the memory after the loop's head, which the top was not drawn from); the top
+  view stays 2D until its own NMI. Never met: split_hold.txt (with the default pacing,
+  `--split-smooth` and `--race-60`) and two_race.txt to 20000, every NMI that took a view took one
+  (2,000 and 2,000 in two_race.txt).
+- **The pacing options:** split_hold.txt to 8200 with `--split-smooth` and with `--race-60`: 1,545
+  race pictures each, all with both views in 3D, no stop.
+- **A view shown in 2D:** after the state test's load (frame 7001, the bottom view in 2D, the top
+  in 3D), the bottom half of the 3D picture is the 2D picture's, 100.0% of its pixels the same.
 - **Tests:** `game_race_3d_split_check` (split_hold.txt to 7410: the pass line at 300 race pictures,
   all with both views in 3D; frame 7400's cards from both views, with their owners),
   `game_race_3d_split_memory_on` / `_off` / `_same` (to 7500, `--wram-out 7400`: the game's memory
@@ -5456,10 +5475,13 @@ screen's side (fixed).**
   on: PASS) and `game_race_3d_split_reset_test` (`--reset-test 7300`: PASS); GPU only (77 elsewhere),
   one at a time.
 
-**3. The VS race: not done in this phase.** It is drawn side by side (BG1 for the left view, BG2
-for the right, each with its own bands, `race_vs_half`), from four players' records (vs.c), with its
-own NMI and road projection (`c->k1` headers in vs.c): a different layout of the picture and of
-the sources, more than this phase had left. It stays 2D ("the VS race").
+**3. The VS race: not done in this phase.** Its picture is four views of 120x104 (notes/race/VS.md,
+the split geometry measured on the bench: x 0-119 and 136-255, y 4-107 and 116-219), BG1 the two
+left views (players 1 and 3, records `$0200`, `$0262`) and BG2 the two right ones (players 2 and 4,
+`$02B3`, `$0315`), each with its own road projection (vs.c, its own header words) and bands, drawn
+in race_screen.c by `race_vs_half`: four pinholes off the screen's centre column and a layout of
+the sources this phase did not read through (only the notes' map and the 2D drawing were looked
+at). It stays 2D ("the VS race"): 27 pictures of autopilot_60k's VS demo above.
 
 **Still approximated (new in phase 3):** the split views as phases 1 and 2 (flat cards, the 27 rows
 and the fade); a split view right after a state is loaded is 2D until the game draws it again;

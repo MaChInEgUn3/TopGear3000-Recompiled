@@ -163,6 +163,7 @@ static uint16_t g_vs_t1, g_vs_t2;
 static int g_m1_pair_top, g_m1_pair_bottom;
 
 static void race_3d_snap(int view);         /* 3D mode, phase 3: the split views' memory copies */
+static void race_3d_snap_drop(int view);
 static void race_3d_snap_forget(void);
 
 void race_screen_note_nmi(uint16_t target) {
@@ -194,10 +195,15 @@ void race_screen_note_nmi(uint16_t target) {
     if (target == 0x8B49u) {
         /* 3D mode: the memory as the game left it for the view(s) this NMI takes (presentation
            only: a copy, nothing written) */
-        for (int v = 0; v < 2; ++v) {
-            if ((req & (1u << v)) != 0u) {
-                race_3d_snap(v);
-            }
+        if ((req & 0x0003u) == 0x0003u) {
+            /* both views at once (never met: the port takes a refresh after each view is flagged):
+               the bottom was drawn after the loop's head, but the top may have been drawn before it
+               (its NMI still pending at the first wait), so this memory may not be the top's; the
+               top waits for its own NMI (shown in 2D meanwhile) */
+            race_3d_snap(1);
+            race_3d_snap_drop(0);
+        } else if ((req & 0x0003u) != 0u) {
+            race_3d_snap((req & 0x0001u) != 0u ? 0 : 1);
         }
         const uint16_t both = req & 0x0003u;
         if (both == 0x0003u) {
@@ -1424,6 +1430,10 @@ static void race_3d_snap(int view) {
     }
     memcpy(g_3d_snap[view], g_ram, R3_SNAP_BYTES);
     g_3d_snap_ok[view] = true;
+}
+
+static void race_3d_snap_drop(int view) {
+    g_3d_snap_ok[view] = false;
 }
 
 static void race_3d_snap_forget(void) {
