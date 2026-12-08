@@ -31,6 +31,28 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   ("two-race-2": seven routines and the text functions take the caller's direct page).
 
 ## High
+- **AN. VS track 6 ($35): an object reaching tile $1FF, which the VS race never sends** (2026-12-08,
+  asked). Found by the port's 3D hardening while sweeping the VS tracks. The track was set by a
+  memory patch, not by play: `vs_four_players.txt`'s memory at frame 931, with the words `$0444`
+  and `$047B` set to 6, loaded back at frame 931.
+  - **What the port sees:** at frame 6051 the port's 2D race stops: "an object's drawing never
+    sent: tile $1FF". Sprite entry 76 is `E0 B0 EE 35` (x 224, y 176, tile $1EE, palette 2,
+    priority 3), large (16x16). Its bottom-right quarter is tile $1FF, video words
+    `$1FF0`-`$1FFF`.
+  - **What the race sends there:** the VS race's object uploads near the top of the second
+    table are, as word address and byte size, `$1E20`/832, `$1F60`/96, `$1F80`/96, `$1FA0`/160
+    and `$1FC0`/96. They all end at `$1FF0`, so `$1FF0`-`$1FFF` is never written in the race.
+    Track 0 also never writes it, but never uses it either. No `clear_vram` runs on the VS path.
+  - **Asked:**
+    1. Is the patched state consistent with a real seventh VS race? Is anything track-dependent
+       set before frame 931?
+    2. Does the reference show this entry on track 6?
+    3. What do video words `$1FF0`-`$1FFF` hold then, and which screen wrote them last?
+  - **What the port would do with the answer:** if the cartridge really shows stale video
+    memory there, the port adds a rule scoped to the VS race and those 16 words, as a DECISIONS
+    judgement. If the C diverges from the cartridge, the decomp fixes it. Until then the stop
+    stays.
+
 - **AM. A platform hook when mode 1 flags a view** (2026-12-03, asked; the decomp's explanation
   in its message of that day). The port runs NMIs only at the loop's waits, so one NMI takes both
   views (`$00B8` 7; the bench's are 1 or 2) and mode1_view_scrolls writes only the last view's

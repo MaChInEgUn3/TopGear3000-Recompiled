@@ -5695,8 +5695,13 @@ No view declined on any track, with either input set: no `# 3d:` line but "the r
 drawing stops with `FATAL: race: an object's drawing never sent: tile (0x1FF)` (race_screen.c's
 sprite pass), with 3D off as with it on (a headless run, `SDL_VIDEODRIVER=dummy`); in the hidden GPU
 window of `--race-3d-check` the process did not exit after that FATAL (held 30 minutes, then
-killed; the cause not looked into). It is the 2D
-race drawing, untouched by this phase; reported for the next 2D step. (Track 0, every player
+killed). That wait is port_fatal's error box, which waits for a click whenever
+`TG3000_HEADLESS` is unset, as intended for a player. It is the 2D
+race drawing, untouched by this phase. The cause: entry 76 (`E0 B0 EE 35`, 16x16 at tile `$1EE`)
+reaches tile `$1FF`, video words `$1FF0`-`$1FFF`, which no VS upload writes. Every upload near
+there ends at `$1FF0`, and no `clear_vram` runs on the VS path. Asked of the decomp as request AN
+(docs/decomp-requests.md): is the patched state a real seventh VS race, and what do those words
+hold on the cartridge? The stop stays until then. (Track 0, every player
 moving, runs through the race's end to the results screen at frame 24990 with no stop.)
 
 **The width word.** The VS tracks' row tables do hold 192 (the two-lane road picture) on tracks 0
