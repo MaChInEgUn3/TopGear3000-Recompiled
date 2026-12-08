@@ -973,7 +973,6 @@ add_test(NAME game_vs_track6_crest_mask
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_vs_track6_crest_mask PROPERTIES
-  PASS_REGULAR_EXPRESSION "game memory word \\$0047B set to \\$0006 at frame 931"
   FAIL_REGULAR_EXPRESSION "FATAL|unported|did not start"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

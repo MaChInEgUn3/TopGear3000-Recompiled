@@ -304,7 +304,9 @@ void port_fatal(const char* what) {
     fprintf(stderr, "FATAL (frame %lu): %s\n", g_frame_count, what);
     const char* dir = port_report_dir();
     port_report_stop(g_frame_count, what);
-    if (getenv("TG3000_HEADLESS") == NULL) {
+    /* The error box waits for a click: shown to a player, not in a test run (--frames, or
+       headless), where nobody is there to close it and a hidden window would hold the suite. */
+    if (getenv("TG3000_HEADLESS") == NULL && g_frame_limit == 0) {
         char text[1600];
         if (dir != NULL) {
             snprintf(text, sizeof text, "%s\n\n(frame %lu) Report saved in:\n%s", what, g_frame_count, dir);

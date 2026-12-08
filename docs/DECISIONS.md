@@ -5727,6 +5727,14 @@ VS race only, and to those 16 words only; any upload there still replaces them.
 - Test: `game_vs_track6_crest_mask` reaches track 6 with `--wram-poke 931 0x444 6` and
   `--wram-poke 931 0x47B 6`, a new test-only option that writes a word of game memory at a
   refresh. The race passes frame 6051 with no stop.
+- **Measured entering the first VS race only.** A later VS race comes from the previous race's
+  results screen (`results_screen_load_rest`: `clear_vram`, then its own uploads). Whether those
+  uploads reach either range is asked (AN-a).
+- **The one-player and split races have the same gap:** their object uploads near the top also
+  end at `$1FF0`, and the split's bottom view's at `$2FF0` (traced on race1.txt and two_race.txt).
+  The mask's tile `$1FF` would stop them too, though no movie has shown it (autopilot_60k
+  included). The rule is not extended there until the decomp measures what those paths leave in
+  the two ranges (AN-b): the shop and the menus may write there.
 - This is a judgement on the cartridge's video memory, measured by the decomp, not a record the
   game keeps.
 - On the paths the decomp measured, the last write is the menus' or the title's `clear_vram`.

@@ -12,8 +12,11 @@ other stop (a measuring build). The race stays black until the decomp verifies i
 - When the DSP-4 hides a big roadside object behind a crest, its mask reaches a corner of video
   memory that the VS race never fills. Seen on the seventh VS race (track 6), possible on any
   track.
-- On the cartridge that corner holds zeros (measured by the decomp, request AN), so it is now
-  drawn transparent, in the VS race only.
+- On the cartridge that corner holds zeros (measured by the decomp on the way into the first VS
+  race, request AN; the way in through the results screen between VS races is asked), so it is
+  now drawn transparent, in the VS race only.
+- A test run (`--frames`) no longer opens the error box, which waited for a click in a hidden
+  window and held the test suite.
 
 **Experimental: a 3D race (off by default)**
 - Video > **3D race (experimental)**, or `[video] race_3d=on` in `tg3000.ini`, or `--race-3d on`:
