@@ -1,9 +1,11 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-08, decomp pinned at 3aa06dc, jp-11; the measurements below at a974313 and again
-at d6bd7e4, jp-5; the four release tests pass again at jp-11):** jp-6..jp-11 brought the decomp's
+**Status (2026-12-08, decomp pinned at e4305d2, jp-12; the measurements below at a974313 and again
+at d6bd7e4, jp-5; the release tests pass again at jp-12):** jp-6..jp-12 brought the decomp's
 own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
-status reads "verified": 852 JP and 907 EU at jp-11 (jp-11: src/shop.c's shop_item_text copies
+status reads "verified": 879 JP and 907 EU at jp-12 (jp-12: JP shop movies and checks only, no C
+change; newly verified on JP include the shop's buy lists and item screen, vs_road_rows and its
+four views, vs_road_project, vs_screen_frame, race_grid_setup and track_setup_load); 852 JP at jp-11 (jp-11: src/shop.c's shop_item_text copies
 the shop texts from bank $8F on the JP cartridge, $89 otherwise as before, so the JP shop's item
 text, picture and slide-in rows are now verified; USA and EU paths unchanged); 847 JP at jp-10 (jp-10: release movies only; EU no longer reaches one rare path of mode1_view2_sprites, its C unchanged); at jp-9: jp-9 changed no C, only the decomp's own JP movies and
 checks, and verified JP mode1_frame_head / mode1_frame_rest again), `tg3000_rom_us` mapping a code address
