@@ -228,14 +228,20 @@ typedef struct {
 } race_3d_card;
 enum { RACE_3D_OWNER_NONE, RACE_3D_OWNER_OBJECT, RACE_3D_OWNER_CAR };
 /* One view of the race (the one-player race: one, the whole picture; the split race, phase 3: two,
-   the top and the bottom halves), in its own game camera's space: its pinhole's centre line
-   `horizon` (169; the split's top view 57, its bottom 169), the same focal length and centre
-   column. A view the facts cannot give (in_3d false, `why`) is shown as the 2D picture has it. */
+   the top and the bottom halves; the VS race, phase 4: four, a pair on each half), in its own game
+   camera's space: its pinhole's centre line `horizon` (169; the split's and the VS race's top views
+   57, their bottom ones 169) and centre column `cx` (RACE_3D_CX; the VS race's left views 60, its
+   right ones 196), the same focal length. A view the facts cannot give (in_3d false, `why`) is shown
+   as the 2D picture has it. */
 typedef struct {
     bool in_3d;
     const char* why;                    /* in_3d false: why ("" otherwise) */
     float horizon;                      /* the line of the camera's own height (RACE_3D_HORIZON, or 57) */
+    float cx;                           /* the column of the camera's own centre (RACE_3D_CX, 60 or 196) */
+    int x0, x1;                         /* the view's picture columns [x0, x1) (0-256; VS 0-120, 136-256) */
     int y0, y1;                         /* the view's picture rows [y0, y1) (its scroll tables' rows) */
+    uint8_t road;                       /* the road picture its road 1 is drawn from (race_3d_facts.run[road]):
+                                           0, or 1 for the VS race's right views (BG2's own road) */
     int rows;
     race_3d_row row[RACE_3D_ROWS];      /* nearest first */
     int cards;
@@ -247,9 +253,11 @@ typedef struct {
     int near_n;
     float near_z[SCREEN_HEIGHT], near_l2[SCREEN_HEIGHT], near_r2[SCREEN_HEIGHT];
 } race_3d_view;
-#define RACE_3D_VIEWS 2
+#define RACE_3D_VIEWS 4
 typedef struct {
-    int views;                          /* 1, or 2 (the split race: [0] the top, [1] the bottom) */
+    int views;                          /* 1, 2 (the split race: [0] the top, [1] the bottom) or 4 (the
+                                           VS race: players 1, 2, 3, 4: top left, top right, bottom
+                                           left, bottom right) */
     race_3d_view view[RACE_3D_VIEWS];
     int runs[2][2];                     /* [road][kind] */
     race_3d_run run[2][2][RACE_3D_RUNS];

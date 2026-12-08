@@ -124,7 +124,15 @@
   `$406C`, player 2's record `$02B3` and words), the split views read from a copy of bank `$7E`
   taken at the entry of the NMI that took that view (`race_3d_snap`, `PORT_UNSAVED`; used only while
   the view's live rows still match it); a view the facts cannot give is drawn flat from the
-  background and objects layers. The camera: `[video]
+  background and objects layers. Phase 4: the VS race's four views (`k_r3_vs`: players 1-4, rows
+  at `$34EC` + `$00`/`$40`/`$80`/`$C0`, tables `$3AEC`/`$406C`/`$3DEC`/`$436C`, records
+  `$0200`/`$02B3`/`$0262`/`$0315`, pinholes at columns 60/196 and lines 57/169, the left views BG1's
+  road picture, the right ones BG2's; no road 2), read from one copy of bank `$7E` taken at the
+  entry of the NMI that takes the frame for all four (`$83:9777`); the owners by
+  `race_3d_owners_vs` (vs_sprites' walk), a pair's sprite table split between its two views by the
+  column (`race_3d_vs_left`: the DSP-4's own clip); each view has its own columns, centre column and
+  road picture (`race_3d_view.x0`/`x1`/`cx`/`road`), and gpu_race3d.c draws each in its own scissored
+  quarter. The camera: `[video]
   race_3d_camera` (chase, low, high, game), the Video menu's "3D camera"; past half the farthest
   row the road fades toward the horizon's colour (not for the game's own camera);
   checked at start-up by a drawn-and-read-back probe; anything it does not draw (classic renderer,
@@ -220,17 +228,20 @@ CLI modes:
   `--gpu-road off` (developers) keeps the larger road on the CPU on the GPU renderer;
   `--gpu-road-check K` (tests) draws every race picture's road at K both ways in a hidden window on
   the GPU renderer and counts the pixels that differ (no GPU renderer: exit 77, skipped).
-- `--race-3d on|off` (setting, experimental, off; `[video] race_3d`): the one-player race and the
-  split race (each half its own scene) as 3D scenes on the GPU renderer (gpu_race3d.c); `--race-3d-check N` (tests) draws the race pictures in
+- `--race-3d on|off` (setting, experimental, off; `[video] race_3d`): the one-player race, the
+  split race (each half its own scene) and the VS race (each of its four views its own scene) as 3D
+  scenes on the GPU renderer (gpu_race3d.c); `--race-3d-check N` (tests) draws the race pictures in
   3D in a hidden window on the GPU renderer (3D on unless `--race-3d off`), counts those drawn in 3D
   and those shown in 2D (with the reasons; the split race's pictures with both views in 3D and its
-  views shown in 2D), a pass line at N and a total at the end (no GPU
+  views shown in 2D; the VS race's with all four views in 3D and its views shown in 2D), a pass
+  line at N and a total at the end (no GPU
   renderer: exit 77); `--race-3d-shots FIRST EVERY DIR` (developers, with the check) saves the 3D
   pictures as BMPs; `--race-3d-camera chase|low|high|game` (setting, `[video] race_3d_camera`;
   the Video menu's "3D camera") picks the 3D camera: `game` is the game's own (the scene then lies
   over the 2D picture: a self-check), the others behind and above it (chase the default);
   `--race-3d-cards F` (tests, with the check) prints frame F's card count and the pairs of a car's
-  or object's own cards that overlap at different depths; `--settings-check FILE` (tests) writes
+  or object's own cards that overlap at different depths (the VS race: each view's cards and
+  owners too); `--settings-check FILE` (tests) writes
   the settings from the command line to FILE as `tg3000.ini` holds them, reads them back and prints
   the 3D ones (no cartridge or window needed).
 - `--frames N`: quit after N frames (tests); with no ROM it exits 77 (ctest: skipped).

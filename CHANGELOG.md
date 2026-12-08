@@ -10,9 +10,8 @@
   roadside objects and the scenery stand in the scene as flat cards cut from the game's own
   pictures; the sky and the HUD are the game's own. The game itself is untouched: the same race,
   the same timing, the same sound (a test checks the game's memory is the same with 3D on and off).
-- Needs the GPU renderer (Vulkan or Direct3D 12). The VS race, the Japanese and European
-  cartridges and the classic renderer show the original picture; a tester's debug report says why
-  (`# 3d:` lines).
+- Needs the GPU renderer (Vulkan or Direct3D 12). The Japanese and European cartridges and the
+  classic renderer show the original picture; a tester's debug report says why (`# 3d:` lines).
 - Phase 2: each car and each roadside object is its own whole card at its own distance, taken
   from the game's own tables of the cars and the track's objects (a car behind another stays
   behind it from any camera). The camera is yours to choose: Video > **3D camera** (or
@@ -30,6 +29,10 @@
   chase-camera pictures (the game's marker for "no second road here", cut by the screen's side,
   was taken as a strip of road). The race's messages ("7TH", "RECHARGE!") were checked: they are
   the game's HUD text and are drawn flat over the picture like the rest of the HUD.
+- Phase 4: the VS race (VS MODE, 2 to 4 players) in 3D too, each of its four views its own 3D
+  scene from that player's own road rows, cars and roadside objects (the game keeps them for each
+  of the four players), with the same camera choice. Right after a quick save is loaded, a view
+  can show the original picture for a moment, until the game draws it again.
 - The cards are still flat pictures (docs/DECISIONS.md, "3D mode (experimental)" and "3D mode,
   phase 2", have what is exact and what is approximated).
 

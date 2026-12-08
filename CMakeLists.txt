@@ -963,6 +963,75 @@ set_tests_properties(game_race_3d_split_state_test game_race_3d_split_reset_test
   SKIP_RETURN_CODE 77
   RUN_SERIAL TRUE
 )
+# 3D phase 4 (docs/DECISIONS.md, "3D mode, phase 4"): the VS race (tests/movies/vs_four_players.txt:
+# four players, its race from frame 1016; vs_two_players.txt: two players, the other two views the
+# computer's), each of the four views its own 3D scene from its own rows, tables and sprite stream:
+# 300 race pictures with all four views in 3D (and frame 1700's four views with their owners); the
+# game's memory the same with 3D on and off; a save state loaded and a reset replay exactly.
+foreach(_vs four two)
+  add_test(NAME game_race_3d_vs_${_vs}_check
+    COMMAND tg3000 --movie tests/movies/vs_${_vs}_players.txt --fast --frames 1710 --race-3d-check 300
+            --race-3d-cards 1700
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_race_3d_vs_${_vs}_check PROPERTIES
+    PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*VS race: 300 pictures with all four views in 3D, 0 views shown in 2D.*race 3d cards at frame 1700: [^\n]*; 4 view\\(s\\) in 3D of 4, [1-9][0-9]* owners\n.*player 1's view in 3D: [1-9][0-9]* cards[^\n]*, [1-9][0-9]* owners\n.*player 2's view in 3D: [1-9][0-9]* cards[^\n]*, [1-9][0-9]* owners\n.*player 3's view in 3D: [1-9][0-9]* cards[^\n]*, [1-9][0-9]* owners\n.*player 4's view in 3D: [1-9][0-9]* cards[^\n]*, [1-9][0-9]* owners"
+    FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+    SKIP_RETURN_CODE 77
+    RUN_SERIAL TRUE
+  )
+endforeach()
+add_test(NAME game_race_3d_vs_memory_clean
+  COMMAND ${CMAKE_COMMAND} -E rm -f "${_r3m}/race3d_vs_wram_on.bin" "${_r3m}/race3d_vs_wram_off.bin"
+)
+set_tests_properties(game_race_3d_vs_memory_clean PROPERTIES FIXTURES_SETUP race3d_vs_clean)
+foreach(_r3 on off)
+  add_test(NAME game_race_3d_vs_memory_${_r3}
+    COMMAND tg3000 --movie tests/movies/vs_four_players.txt --fast --frames 1800 --race-3d-check 300
+            --race-3d ${_r3} --wram-out 1700 "${_r3m}/race3d_vs_wram_${_r3}.bin"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(game_race_3d_vs_memory_${_r3} PROPERTIES
+    FIXTURES_REQUIRED race3d_vs_clean
+    FIXTURES_SETUP race3d_vs_memory
+    FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+    SKIP_RETURN_CODE 77
+    RUN_SERIAL TRUE
+  )
+endforeach()
+set_tests_properties(game_race_3d_vs_memory_on PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D, [^\n]*VS race: [1-9][0-9]* pictures with all four views in 3D, 0 views shown in 2D")
+add_test(NAME game_race_3d_vs_memory_same
+  COMMAND ${CMAKE_COMMAND} -DA=${_r3m}/race3d_vs_wram_on.bin -DB=${_r3m}/race3d_vs_wram_off.bin
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
+)
+set_tests_properties(game_race_3d_vs_memory_same PROPERTIES
+  FIXTURES_REQUIRED race3d_vs_memory
+  PASS_REGULAR_EXPRESSION "memory: the same"
+  SKIP_REGULAR_EXPRESSION "memory: skipped"
+)
+add_test(NAME game_race_3d_vs_state_test
+  COMMAND tg3000 --movie tests/movies/vs_four_players.txt --fast --frames 1800 --race-3d-check 100000
+          --state-test 1550 1700 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_3d_vs.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+add_test(NAME game_race_3d_vs_reset_test
+  COMMAND tg3000 --movie tests/movies/vs_four_players.txt --fast --frames 1800 --race-3d-check 100000
+          --reset-test 1700 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/reset_test_race_3d_vs.wav"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_vs_state_test PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 1550-1699 .*race 3d check total: [0-9]+ race frames: [1-9][0-9]* in 3D, [^\n]*VS race: [1-9][0-9]* pictures with all four views in 3D")
+set_tests_properties(game_race_3d_vs_reset_test PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS, frames 0-1699 after the reset .*race 3d check total: [0-9]+ race frames: [1-9][0-9]* in 3D, [^\n]*VS race: [1-9][0-9]* pictures with all four views in 3D")
+set_tests_properties(game_race_3d_vs_state_test game_race_3d_vs_reset_test PROPERTIES
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported|state test: FAIL"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
 add_test(NAME game_race_3d_state_test
   COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4700 --race-3d-check 100000
           --state-test 4400 4600 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_3d.wav"

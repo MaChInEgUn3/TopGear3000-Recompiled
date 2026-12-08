@@ -5475,7 +5475,7 @@ screen's side (fixed).**
   on: PASS) and `game_race_3d_split_reset_test` (`--reset-test 7300`: PASS); GPU only (77 elsewhere),
   one at a time.
 
-**3. The VS race: not done in this phase.** Its picture is four views of 120x104 (notes/race/VS.md,
+**3. The VS race: not done in this phase (done in phase 4, below).** Its picture is four views of 120x104 (notes/race/VS.md,
 the split geometry measured on the bench: x 0-119 and 136-255, y 4-107 and 116-219), BG1 the two
 left views (players 1 and 3, records `$0200`, `$0262`) and BG2 the two right ones (players 2 and 4,
 `$02B3`, `$0315`), each with its own road projection (vs.c, its own header words) and bands, drawn
@@ -5492,3 +5492,148 @@ every rival on road 1's rows, and so does the cut); a split view whose rows reac
 most accepted: none seen); the colour road (Infra-Red) in a split view. **Also checked:** Vulkan
 (`SDL_GPU_DRIVER=vulkan`, split_hold.txt to 7410): 755 race pictures, all with both views in 3D,
 frame 7400's 8 cards from the 8 owners of the two views.
+
+## 3D mode, phase 4 (2026-12-08)
+
+**Scope:** the VS race (VS MODE, 2 to 4 players: always four views of 120x104) in 3D, each player's
+view its own 3D scene from that view's own rows and owners, as phase 3 did the split race, if the
+game keeps per-view facts the port can read honestly; a view whose facts are missing or not
+measured is shown in 2D with a `# 3d:` reason. The JP/EU cartridges stay out. **Result: it does,
+and it is built.**
+
+**What the game keeps per view (the decomp's C at the pin `47300f6`, vs.c, read first):**
+- **The rows.** `vs_road_rows` ($82:DF91) runs one copy a player (`vs_road_rows_view0..3`,
+  $85:BF78 / $C316 / $C6C2 / $CA18) with its own record and track tables: player 1 `$0200` and
+  `$3AEC`, player 2 `$02B3` and `$406C`, player 3 `$0262` and `$3DEC`, player 4 `$0315` and
+  `$436C` (curve `+$00`, slope `+$80`, width word `+$100`, colours' address `+$200`, each a ring of
+  32 written twice). `vs_road_project` ($85:A471, DSP-4 command `$0D`, the same road answers as
+  `$01`) runs one pass a player with its record and tables and writes each player's rows in the
+  one-player race's six columns at its own 32 slots: `$34EC` + `$00` (player 1), `+$40` (2),
+  `+$80` (3), `+$C0` (4) (x, projected x, e, line, h, d: `+$000` .. `+$500`), its count at D+`$90`
+  / `$92` / `$94` / `$96`. Its header words: 3 `$FFCB` (the view's top, -53), 5 `$6C` / `$DC` (the
+  camera's line 108 for players 1 and 2, 220 for 3 and 4: the pinhole's centre line 57 and 169, as
+  mode 1's) and 8 `$01C4` / `$013C` (the road picture's centre column 511.5 shows at 512 - 452 =
+  **60** for players 1 and 3, 512 - 316 = **196** for 2 and 4); the focal length is the one-player
+  race's 152 (the same ROM table `$83:ACEC`). The sprite streams' heads say the same: centre x `$3C`
+  / `$C4`, centre y `$39` / `$A9`.
+- **No second road.** The VS race sends no `$07` and no window command: the one-player race's road
+  2 columns (`$356C`, `$35AC`) are players 3 and 4's rows, and the edge words are never written.
+- **Its table words one entry on.** `vs_proj_pass` reads a row's width word at `tab + $102 + k` and
+  its colours' address at `tab + $200 + k + 2` (its D+`$16` already moved on), where
+  `road_rows_project` and mode 1 read `+$100 + k` and `+$200 + k`; and its track index from the
+  record's `+$26` (`vs_road_rows` has just made `+$3E` the same).
+- **The sprites.** `vs_sprites` ($82:BE18 / $C170 / $C489 / $C7BA, one body) streams each view from
+  its own slots and record: players 1 and 2 into the NMI's sprite table one after the other,
+  players 3 and 4 into the split's. Its walk: the player's place in the race order (D+`$28`, from
+  its record's `+$25` against the cars' `$FAB5` at `$1E70`..`$1E6A`), the cars of the first row,
+  then per row its track object (`$7E:8CB3` from the record's `+$26` x 4, round `$019A` x 4; the VS
+  handlers' table `$82:7FFE`: `$DD69` a group of four places, `$DD3B` and `$DCEC` one, `$DA46` none)
+  and its cars (from D+`$28` while their `$FAB6` is the row's); no armed jump, no segment end, no
+  branch road, no minimap. Its own car (`+$44` bit 0 clear, car `0` / `$35` / `$6A` / `$9F`) is
+  sent with heights `$33` and its record's `+2` as both rows' place and its side (so at the view's
+  centre), its colours its `$FAD1`.
+- **The bands** are each player's (`$4CFD` / `$4D49` / `$4D95` / `$4DE1`), merged per pair; the 2D
+  drawing already reads each layer's own bands (BG1 the left player's colours `$21-$24`, BG2 the
+  right player's `$31-$34`).
+- **One picture, all four views.** `vs_race_frame_body` moves every car, builds, projects and
+  streams all four views, then flags the frame once (`$00B8` bit 0); one NMI (`$83:9777`) takes
+  it. **Measured** (a temporary print, removed: vs_four_players.txt, 1,500 race pictures): when
+  the port draws, the live memory against a copy taken at that NMI's entry differs only in the
+  NMI's and the split's own words (`$00B4`-`$00E2`, `$0024`, `$005A`-`$0062`, `$0460`-`$0462`, now
+  and then `$01D4`, `$154A`, `$156A`); the rows never (0 of 1,500). So the rows, the tables, the
+  records and the cars are the picture's (no "next picture" problem as in phases 2 and 3).
+
+**The rule kept (every new input, for the owner's veto):** all of it is read in race_screen.c,
+TG3000's race code, which runs only in a TG3000 VS race (the VS NMI `$83:9777`, the VS pieces
+assets.c recognised); gpu_race3d.c and the shaders still take points, colours and finished
+pictures (no tile, map, palette, layer or VRAM: a view's road picture index says which of the two
+decoded road pictures' runs of colour numbers to use, as phase 1's two roads). New inputs: the
+three other players' rows at `$34EC` + `$40` / `$80` / `$C0` (six columns), their counts `$0192`
+/ `$0194` / `$0196`, the tables `$3DEC` and `$436C` (`+$102`, `+$202`), the records `$0262` and
+`$0315` (`+$25`-`$28`, `+$44`), the race order `$1E6A`-`$1E72`, the cars' `$FAB5`-`$FAB7`, `$FABB`,
+`$FAD1`, the VS handlers' ROM table `$82:7FFE`, and `$00B8` at the VS NMI's entry; the constants
+60 and 196 (header word 8 as the game sends it, fixed in the code as 128 is for one player), 57 /
+169 and -53 (as phase 3's). To flag:
+1. **One copy of bank `$7E` a frame** (64 KB), taken at the entry of the VS NMI that takes the
+   frame, presentation only (allocated, `PORT_UNSAVED`, made only while 3D is asked for, never
+   written back); a view is read from it only while the live memory still holds that view's rows
+   (its six columns of `$40` bytes), else it is 2D ("the view's rows changed since the NMI took it
+   (a state loaded)"). As phase 3's copies.
+2. **The VS walk** (`race_3d_owners_vs`) mirrors `vs_sprites`' order: game logic in port code,
+   presentation only, as phases 2 and 3's walks.
+3. **A pair's sprite table is split by column.** The game keeps no record of where the left view's
+   entries end and the right view's begin; the DSP-4's own clip on each stream (its words 3 and 4:
+   `$0000`-`$0078` and `$0088`-`$0100`; `dsp4_objects_part` drops a part with x + size <= the left
+   word or x > the right one) puts the left view's parts at x <= 120 and the right view's at x >= 121,
+   so an entry's column says whose it is (`race_3d_vs_left`). A right part at x = 256 wraps to -256
+   in the table's 9 bits, off the screen, and is dropped as the 2D pass never shows it. Counted (a
+   temporary print, removed): over vs_four_players.txt's first 1,000 race pictures and
+   vs_menu.txt's first 4,000 (547,628 entries on the screen) no left-column entry came after a
+   right-column one in a table, so the column split is the table's own order. A judgement on the
+   chip's clip, not a record.
+4. **The cut** of each view's entries to its owners is phase 2's (the same costs and checks), with
+   each owner placed by that view's pinhole (centre column 60 / 196): a judgement, as in phase 2.
+   The VS player's car is placed at the view's centre with the game's fixed height `$33`, as the
+   stream sends it.
+5. **The right views' road** is drawn from BG2's road picture (the second of the two pictures GPU
+   phase 3 already decodes; in the one-player race it is road 2's) with the right player's band
+   colours (`$31-$34`, stream 3), as the 2D picture draws them.
+
+**The drawing:** `race_3d_facts` holds up to four views; each view now has its columns (`x0`,
+`x1`: 0-120 or 136-256), its pinhole's centre column (`cx`) and its road picture (`road`); phase 1
+to 3's views are 0-256, 128 and picture 0 (unchanged). race_screen.c's VS pass (`race_vs_half`)
+records each pixel's kind, the background under an object and its priority as `race_view_draw`
+does, the gap (columns 120-135), the frame rows and the divider (rows 108-115) as HUD (black, in
+front). gpu_race3d.c draws each view in its own scissored quarter with its own camera (the chosen
+camera's move on its pinhole: the projection now has the centre column's term) and fade (the
+horizon's colour averaged over the view's own columns), its sky from its own columns and rows of
+the background layer, then the HUD over the whole.
+
+**Fixed on the way:** the cards' colour check (a colour race_obj_colour would stop on: none) did not
+know the VS race's colours `$C1-$FF` (vs_race_reset's rows, `vs_high`): every car card of the VS
+race came out empty (seen in the first self-check: the player's car missing, 83% to 87% of the
+pixels the same). Now it follows race_obj_colour.
+
+**Measured** (`--race-3d-check`, Direct3D 12, RTX 3080): vs_four_players.txt to 2610 (four
+players), 1,594 race pictures, all with the four views in 3D (56,395 cards at their own depth, none
+by their box); vs_two_players.txt (new, two players; the other two views the computer's cars) to
+2800, 1,785, all four views (74,868 cards at their own depth); vs_three_players.txt to 3000, 1,984;
+notes/movies/vs_menu.txt (one player against three computers) to 8000, 4,851; the decomp's
+vs_race.txt to 9000, 3,534, and vs_pause.txt (the pause, its resume and the quit's fade) to 8000,
+1,499; race1.txt to 20700 (its races and the title's VS demo), 9,676 race pictures in 3D, 1,558 of
+them VS with all four views; autopilot_60k.txt to 60000, 8,183 in 3D and none in 2D (52 split, 3
+VS: its other 24 VS demo pictures are not lit or not taken yet, black as in 2D and not counted,
+where phase 3 counted them as "the VS race" in 2D). No view fell back in any run. Vulkan
+(`SDL_GPU_DRIVER=vulkan`, vs_four_players.txt to 1710): 300 pictures, all four views, frame 1700's
+43 cards from 30 owners. **The game camera's self-check** (`--race-3d-camera game` against
+`--shots` of the same refresh, the 3D picture's pixel at each 2x2's centre, each view's own
+120x104): vs_four_players frames 1800-2600 every 200, 90.7% to 94.5% of the pixels the same (97.0%
+to 98.7% within 24 of 255 a channel); vs_two_players frames 1800-2800 every 250, 88.7% to 95.5%
+(95.4% to 99.2%); race1's VS demo frames 19800-20600 every 200, 87.5% to 98.8% (98.7% to 99.8%);
+phase 3's split views were 90.9% to 98.5%. What differs: the road's edges and stripes by a pixel
+(the game's own rounding of the scale against the true perspective), the cards' edges. So each
+view's road lies where the game drew it and the chase camera moves only the point of view.
+
+**Cost:** 1.0 to 2.2 ms a picture on average for the facts and the four scenes (the runs above,
+other programs running), the 64 KB copy at each VS NMI that takes a frame.
+
+**Tests:** `game_race_3d_vs_four_check` and `game_race_3d_vs_two_check` (tests/movies/
+vs_four_players.txt and the new vs_two_players.txt to 1710: the pass line at 300 race pictures,
+all with the four views in 3D; frame 1700's four views each with cards and owners),
+`game_race_3d_vs_memory_on` / `_off` / `_same` (vs_four_players.txt to 1800, `--wram-out 1700`:
+the game's memory the same with 3D on and off), `game_race_3d_vs_state_test` (`--state-test 1550
+1700`) and `game_race_3d_vs_reset_test` (`--reset-test 1700`), both PASS with 3D on (and with 3D
+off, checked first); GPU only (77 elsewhere), one at a time. The check's line gains "VS race: N
+pictures with all four views in 3D, M views shown in 2D in pictures otherwise in 3D" at its end;
+`--race-3d-cards F` prints each VS view's cards and owners too.
+
+**Still approximated (new in phase 4):** the VS views as phases 1 and 2 (flat cards, the 27 rows,
+the fade); each view's sky is its own columns and rows of the 2D picture, stretched at its top and
+bottom; a view right after a state is loaded may be 2D until the game draws it again (not met in
+the state test: the loaded state's rows were the copy's). **Not checked:** a player's session by
+hand (only movies in hidden windows); the cut over whole races (looked at from the chase camera in
+the shots of this phase: two to four cars and the roadside poles where the 2D picture has them);
+the VS race's end (its fade-out after the race, never run in the movies); the pause's PAUSE line
+by eye (it is the HUD's BG3 text); a VS view whose rows reach 32 slots (31 at most accepted: 27 or
+28 seen); the shaking own car's extra sprites (`+$31`, cut to the own car by their place, not
+checked on purpose); the JP/EU cartridges (3D is USA only).
