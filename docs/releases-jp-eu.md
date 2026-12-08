@@ -1,9 +1,13 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-08, decomp pinned at e4305d2, jp-12; the measurements below at a974313 and again
-at d6bd7e4, jp-5; the release tests pass again at jp-12):** jp-6..jp-12 brought the decomp's
+**Status (2026-12-08, decomp pinned at 97e8f3f, jp-13; the measurements below at a974313 and again
+at d6bd7e4, jp-5; the release tests pass again at jp-13):** jp-6..jp-13 brought the decomp's
 own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
-status reads "verified": 879 JP and 907 EU at jp-12 (jp-12: JP shop movies and checks only, no C
+status reads "verified": 884 JP and 907 EU at jp-13 (jp-13: src/ending.c takes the Japanese
+ending's own places on the JP cartridge, its scripts `$FAA5`/`$FB7C`/`$FC80`, its text tiles at
+`$8A:C7D2` and its graphics from `$9E:8000`, which the JP ROM splits so no map can give them;
+map/jp_map.txt regenerated, `$8C:8A95` now mapping to `$89:8000`; USA and EU unchanged; the port
+builds the new map in); 879 JP at jp-12 (jp-12: JP shop movies and checks only, no C
 change; newly verified on JP include the shop's buy lists and item screen, vs_road_rows and its
 four views, vs_road_project, vs_screen_frame, race_grid_setup and track_setup_load); 852 JP at jp-11 (jp-11: src/shop.c's shop_item_text copies
 the shop texts from bank $8F on the JP cartridge, $89 otherwise as before, so the JP shop's item
