@@ -31,6 +31,64 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   ("two-race-2": seven routines and the text functions take the caller's direct page).
 
 ## High
+- **AO. The Japanese race's rows on JP: verified, or what they need** (2026-12-08, asked; decomp
+  at 97e8f3f, jp-13). The port draws the Japanese race only on rows `map/verified_jp.txt` marks
+  `verified`. Every race kind on the Japanese cartridge runs rows that read `failed` there, so the
+  port keeps the Japanese race undrawn (black, noted once) until they do.
+  - **What the port measured** (a measuring switch, not committed: the race HUD font accepted at
+    the Japanese size; DECISIONS "The Japanese race: measured, held for the decomp's JP rows"):
+    - The only fact that stops the Japanese race in the port is the race HUD font `$8F:85F5`: on
+      JP it unpacks to `$9C0` bytes (156 2bpp tiles, `$158`-`$1F3`), on USA and EU `$980` (152).
+      Tiles 0-121 are the USA's bytes; 122-151 differ (what they hold was not read tile by tile;
+      the speed's unit reads km/h, not MPH, and the HUD map is the release's own too); 4 more
+      follow. With the switch, tests/movies/race1_jp.txt (offset 150) draws its race from
+      frame 7840 to the ticker at 15925, `jp/two_race.txt` its split race and `jp/vs_race.txt` its
+      VS race, with no other stop. Tiles `$1F0`-`$1F3` never showed in those movies.
+    - The game's memory with the race drawn and not drawn: the same, byte for byte (race1_jp at
+      12000, two_race at 14000, vs_race at 7000).
+    - race1_jp's pictures against race1.txt's on the USA cartridge, every 50 frames from 7850:
+      the same at 7850; after it, outside the speed's digits and unit (x 32-70, y 200-219), the
+      first difference is at frame 8300: the opponents far ahead stand a few pixels elsewhere
+      (x 85-106, y 172-180), the inputs being the same (race1_jp.txt is race1.txt without one
+      menu Down; the race starts at 7840 on both). From 9900 the player's own car differs too
+      (at 10000: 173 km/h against 39 MPH, the clock the same). jp/two_race.txt against
+      two_race.txt (the same inputs but one menu Down): the same outside the two speed boxes to
+      11200, then from 11300 the opponents ahead differ in both views. The VS race on JP shows
+      "MPH" where the one-player and split races show "km/h" (why was not looked into).
+  - **The rows the races run that read `failed` on JP** (`entry name live fuzz paths status`, as
+    in the file):
+    - one-player: `828428 race_load 0 0 94/99 failed` (it sends the font to word `$5AC0`),
+      `81E8E1 race_cars_frame 18 469 740/924 failed`, `82DDC9 sprite_parts_stream 4000 0 70/70
+      failed`, `82DCF6 object_sprite_kind0 1388 0 33/34 failed`, `82DB91 object_sprite_group 4000
+      0 47/48 failed`, `818487 sprite_bar_put 1407 0 58/65 failed`, `82DFB7 road_rows_build 1224
+      499 549/559 failed`;
+    - split (mode 1), besides the shared ones: `8289C5 mode1_load 0 0 91/96 failed` (it sends the
+      font to `$5AC0`), `828BD5 mode1_first_frame 1 0 13/16 failed`, `8595C7 mode1_hud_draw 613
+      500 488/489 failed`, `858B49 nmi_mode1_full 2771 253 556/557 failed`, `82CCD1
+      mode1_view1_sprites 0 0 90/94 failed`, `82D2D6 mode1_view2_sprites 0 0 512/573 failed`,
+      `83D1B0 mode1_road_project_view1 38 0 392/393 failed`, `83CD5F mode1_road_project_view2
+      158 0 392/393 failed`, `82E50D mode1_road_rows_view2 1167 500 535/553 failed`;
+    - VS: `82C493 vs_sprites_view2 5 0 324/325 failed`, `82DD73 vs_object_group 3445 0 38/39
+      failed`, `81F57E vs_cars_order 192 499 180/180 failed` (`vs_race_load`, `vs_road_rows`,
+      `vs_road_project` are verified).
+    - On EU, where the race is drawn, `race_cars_frame` (`4000 451 740/924`) and `sprite_bar_put`
+      (`3894 0 58/65`) also read `failed`; the port took EU's race before these files existed.
+  - **Asked:**
+    1. For each row above: why it reads `failed` on JP (paths the JP movies never take, or a
+       compared mismatch), and the JP movies or C that would make it `verified`.
+    2. `race_load` and `mode1_load` on JP: are the 5 paths the JP movies miss the cars' graphics
+       by `$01E4` (the USA's holes closed by race_subrat.txt / split_subrat.txt)? Is the font sent
+       whole, `$9C0` bytes, to word `$5AC0` on JP as the C says?
+    3. On the same inputs the opponents ahead stand elsewhere than on the USA cartridge from the
+       race's start (race1_jp frame 8300, two_race 11300), and the player's car from 9900: is that
+       the Japanese game itself (the JP boost pad `x$3000`, race.c, or the opponents' own tables)
+       or C the JP rows do not have yet (`race_cars_frame` reads `18 469 740/924 failed`)?
+  - **What the port would do with the answer:** once the one-player rows read `verified`, take
+    the font at the release's measured size (156 tiles on JP; the VS race does not use that font
+    at all, so its check moves out of the VS path), draw the race, compare it with the USA's
+    and keep the memory tests; then the split and VS races; then lift the 3D decline on JP with
+    the game-camera self-check and the memory on/off/same tests, as phase 5 did for Europe.
+
 - **AN. ANSWERED 2026-12-08 (both ranges), no decomp change needed. The follow-up measured
   $2FF0-$2FFF as zeros too: clear_vram at step 2956, nothing after it through the VS race. The port
   marks both ranges; test game_vs_track6_crest_mask. Earlier text: a real seventh VS race. Tile

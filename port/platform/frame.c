@@ -1002,9 +1002,11 @@ static SDL_Texture* race_3d_picture(void) {
     if (g_release == TG3000_JAPAN) {
         /* 3D phase 5: the Japanese race is not drawn natively (docs/releases-jp-eu.md), so the 3D
            facts have no picture to come from; only its first pictures, before the HUD font is
-           checked, reach here */
+           checked, reach here. Its font's size is measured (156 tiles); the drawing waits on the
+           decomp's JP race rows (request AO). */
         why = "the Japanese cartridge (its race is not drawn natively yet: the race HUD font $8F:85F5 "
-              "is the release's own size, not measured)";
+              "is the release's own size, 156 tiles, held until the decomp's JP race rows are verified, "
+              "request AO)";
     } else if (!race_3d_facts_guarded(&blank, &why)) {
         /* (why set) */
     } else if ((t = gpu_race3d_draw(g_renderer, &g_r3f, race_3d_scale())) == NULL) {

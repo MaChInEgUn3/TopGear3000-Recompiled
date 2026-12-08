@@ -21,6 +21,15 @@ European cartridges and runs them on the decomp's C, through the decomp's maps o
 on the USA's (one player, split and VS measured the same; the game's memory the same with 3D on and
 off); the Japanese cartridge's race stays 2D, since the port does not draw it natively yet
 (docs/DECISIONS.md, "3D mode, phase 5: hardening").
+**The Japanese race (2026-12-08): measured, held for the decomp.** One fact stops the one-player,
+split and VS races on JP: the race HUD font `$8F:85F5`, 156 tiles there (`$9C0` bytes) for the
+USA's 152 (tiles 122-151 its own; the speed's unit reads km/h). With that size taken (a measuring switch,
+not committed) the three races draw on the decomp's JP movies with no other stop, the game's
+memory the same drawn or not, and the one-player race the USA's picture but for the speed and for
+the opponents ahead, whose places differ from the start (about frame 8300) on the same inputs. It stays undrawn because the rows it runs read `failed` in
+the decomp's `map/verified_jp.txt` (`race_load`, `mode1_load`, the sprite and road rows): asked as
+request AO (docs/decomp-requests.md; DECISIONS "The Japanese race: measured, held for the decomp's
+JP rows").
 **Measured on both cartridges (2026-12-04):**
 - **Europe:** power-on, the intro, the title and its demos run (3000 frames), and race1.txt
   (recorded on the USA cartridge) plays to the first race and through it on the same frames as on
@@ -191,6 +200,9 @@ Each is written to stderr once (`release Japan: ...`).
 
 ## Next
 
+- The Japanese race: drawn once the decomp's JP rows it runs read `verified` (request AO); the
+  font's size is measured (156 tiles), and the VS race's path should stop checking a font it
+  does not use.
 - Measure the Japanese cartridge's own screens against the decomp's bench on JP (its pictures
   of the menu background, the intro, the shop, the race HUD, the ticker), keyed by release, and
   draw them; then the European screens beyond race 1 (the other movies).

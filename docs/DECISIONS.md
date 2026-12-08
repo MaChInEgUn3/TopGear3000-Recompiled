@@ -5847,3 +5847,59 @@ self-check; a VS view whose rows reach 32 slots (none seen); the guard's trip br
 `race_3d_facts_guarded` (never run: no European picture tripped it); the shots of the newly enabled cases
 (2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
 looked at, not compared by number.
+
+## The Japanese race: measured, held for the decomp's JP rows (request AO, 2026-12-08)
+
+**The goal:** the Japanese cartridge's race drawn natively, as the USA's and the European's are,
+under the rule that the port relies only on decomp rows `map/verified_jp.txt` marks `verified`
+(decomp 97e8f3f, jp-13).
+
+**Measured, with a measuring switch that is not committed** (race_screen.c's font check taking the
+Japanese size; the same kind of temporary switch phase 5 used):
+- **One fact stops all three Japanese races: the race HUD font `$8F:85F5`.** On JP it unpacks to
+  `$9C0` bytes, 156 2bpp tiles (`$158`-`$1F3`); on USA and EU `$980`, 152. Against the USA's
+  block: tiles 0-121 the same bytes, 122-151 different, 4 more after them (not read tile by tile;
+  on screen the Japanese HUD's speed reads "km/h" where the USA's reads "MPH", and the HUD map is
+  the release's own block too).
+- **With the switch, nothing else stops:** tests/movies/race1_jp.txt (offset 150) draws its race
+  from frame 7840 to the ticker (15925), `jp/two_race.txt` its split race, `jp/vs_race.txt` its VS
+  race. The switch still bounded the HUD's tiles at 152, so tiles `$1F0`-`$1F3` never showed in
+  these movies.
+- **The pictures against the USA cartridge's** (race1_jp against race1.txt, every 50 frames from
+  7850 to 15650, 157 pictures, on the same inputs: race1_jp.txt is race1.txt without one menu
+  Down): frame 7850 the same. Outside the speed's digits and unit (75 pixels, x 43-63, y
+  209-215), the first difference is at frame 8300: the opponents far ahead stand a few pixels
+  elsewhere (x 85-106, y 172-180); from 9900 the player's car too (at 10000 the JP car shows 173
+  km/h, the USA's 39 MPH, the clock the same). So the game's state differs from the race's start
+  on the same inputs; whether that is the Japanese game or C the failed JP rows lack is asked in
+  AO. The split race (jp/two_race.txt against two_race.txt, the same inputs but one menu Down):
+  the same outside the two speed boxes to 11200 (at 11500 82 km/h against 51 MPH: the same
+  speed), the opponents ahead elsewhere from 11300. The VS race on JP reads "MPH" where the
+  others read "km/h" (why was not looked into), its countdown one step behind the USA's at the
+  same frame.
+- **The game's memory with the race drawn (switch) and skipped (as committed):** the same, byte
+  for byte (race1_jp at 12000, two_race at 14000, vs_race at 7000).
+- **The VS race never uses that font:** `race_screen_draw_vs` draws BG3 from the VS race's own
+  tiles; the font is checked only because `race_build` is shared.
+
+**Why it is not drawn yet.** Every Japanese race kind runs rows that read `failed` on JP: the
+one-player race's load `race_load` (`0 0 94/99`, the routine that sends this font to word `$5AC0`),
+and per frame `race_cars_frame`, `sprite_parts_stream`, `object_sprite_kind0`,
+`object_sprite_group`, `sprite_bar_put` and `road_rows_build`; the split race's `mode1_load`
+(`0 0 91/96`, the font's other sender) and eight more mode 1 rows; the VS race's
+`vs_sprites_view2`, `vs_object_group` and `vs_cars_order`. Their columns are in request AO.
+Reading "0 live, 0 fuzz, paths short" as harmless would be guessing why a row failed, so the port
+asks instead. The Japanese race stays undrawn (black, noted once), and the 3D decline on JP stays,
+its reason now naming the measurement and the request.
+
+**When the rows read `verified`:** the font is taken at the release's measured size (156 tiles on
+JP), its check moved out of the VS path, the one-player race drawn and compared with the USA's,
+with the memory test above as a ctest; then the split and VS races; then the 3D decline lifted
+with the game-camera self-check and the memory on/off/same tests, as phase 5 did for Europe.
+
+**Noted for the owner's review:** `race_cars_frame` and `sprite_bar_put` also read `failed` on EU,
+whose race the port draws (it was taken before the per-release files existed).
+
+**The rule kept:** no new game input, no new recognised block in the code. The font's Japanese size
+is a measurement of the cartridge's own block at the place the decomp's map gives
+(`tg3000_rom(0x8F85F5)`), TG3000's HUD font, not a generic rule.
