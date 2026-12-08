@@ -983,6 +983,8 @@ static void race_3d_shot(SDL_Texture* t) {
     }
 }
 
+static bool race_3d_facts_guarded(bool* blank, const char** why);
+
 /* The last picture as a 3D scene, or NULL (then it is shown as today). */
 static SDL_Texture* race_3d_picture(void) {
     const uint64_t t0 = SDL_GetPerformanceCounter();
@@ -990,10 +992,14 @@ static SDL_Texture* race_3d_picture(void) {
     bool blank = false;
     SDL_Texture* t = NULL;
     gpu_race3d_set_camera(settings_current()->race_3d_camera);  /* the Video menu applies it at once */
-    if (g_release != TG3000_USA) {
-        why = "the Japanese and European cartridges (not measured for 3D)";
-    } else if (!race_screen_3d_facts(&g_r3f, g_fb, &blank)) {
-        why = race_screen_3d_declined();
+    if (g_release == TG3000_JAPAN) {
+        /* 3D phase 5: the Japanese race is not drawn natively (docs/releases-jp-eu.md), so the 3D
+           facts have no picture to come from; only its first pictures, before the HUD font is
+           checked, reach here */
+        why = "the Japanese cartridge (its race is not drawn natively yet: the race HUD font $8F:85F5 "
+              "is the release's own size, not measured)";
+    } else if (!race_3d_facts_guarded(&blank, &why)) {
+        /* (why set) */
     } else if ((t = gpu_race3d_draw(g_renderer, &g_r3f, race_3d_scale())) == NULL) {
         why = gpu_race3d_failure();
     } else if (g_r3f.views == 2 && (!g_r3f.view[0].in_3d || !g_r3f.view[1].in_3d)) {
@@ -1319,6 +1325,30 @@ static bool pick_and_draw_guarded(bool before_nmi, const char** out_name) {
     const bool any = pick_and_draw_screen(before_nmi, out_name);
     g_screen_guard_on = false;
     return any;
+}
+
+/* 3D phase 5: the 3D facts of the last race picture (race_screen_3d_facts), false and *why on
+   anything they do not know. On the European cartridge they run under the same guard as the 2D
+   drawing: the facts read the bands and tables the 2D pass of the same picture already read (it
+   would have stopped first), so a stop here is not expected; if one comes, the picture is shown in
+   2D, noted once, and the game goes on. On the USA ROM the guard is never armed. */
+static bool race_3d_facts_guarded(bool* blank, const char** why) {
+    if (g_release == TG3000_USA) {
+        const bool ok = race_screen_3d_facts(&g_r3f, g_fb, blank);
+        *why = ok ? NULL : race_screen_3d_declined();
+        return ok;
+    }
+    g_guard_screen = "the 3D race";
+    if (setjmp(g_screen_guard) != 0) {
+        *blank = false;
+        *why = "a fact measured on the USA cartridge missed on this release (noted on stderr)";
+        return false;
+    }
+    g_screen_guard_on = true;
+    const bool ok = race_screen_3d_facts(&g_r3f, g_fb, blank);
+    g_screen_guard_on = false;
+    *why = ok ? NULL : race_screen_3d_declined();
+    return ok;
 }
 
 static bool pick_and_draw_screen(bool before_nmi, const char** out_name) {

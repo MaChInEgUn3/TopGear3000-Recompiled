@@ -1032,6 +1032,95 @@ set_tests_properties(game_race_3d_vs_state_test game_race_3d_vs_reset_test PROPE
   SKIP_RETURN_CODE 77
   RUN_SERIAL TRUE
 )
+# 3D phase 5 (docs/DECISIONS.md, "3D mode, phase 5: hardening"): the European cartridge in 3D, where
+# the player has it (input/TG3000_EU.sfc; 77 without it, or without a GPU renderer). The one-player
+# race (race1.txt, its race drawn from frame 7890), the split race (eu/two_race.txt, from 10823) and
+# the VS race (vs_two_players.txt, from 1616): 300 race pictures each with every view in 3D, and the
+# game's memory the same with 3D on and off. The Japanese cartridge stays in 2D, with its reason.
+set(_r3eu_m "extern/tg3000-decomp/tools/bench/movies")
+set(_r3eu_one_args --movie ${_r3eu_m}/race1.txt --movie-offset 150)
+set(_r3eu_split_args --movie ${_r3eu_m}/eu/two_race.txt --movie-offset 150)
+set(_r3eu_vs_args --movie tests/movies/vs_two_players.txt)
+add_test(NAME game_race_3d_eu_check
+  COMMAND tg3000 input/TG3000_EU.sfc ${_r3eu_one_args} --fast --frames 8300 --race-3d-check 300
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_eu_check PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D")
+add_test(NAME game_race_3d_eu_split_check
+  COMMAND tg3000 input/TG3000_EU.sfc ${_r3eu_split_args} --fast --frames 11200 --race-3d-check 300
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_eu_split_check PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*split race: 300 pictures with both views in 3D, 0 views shown in 2D")
+add_test(NAME game_race_3d_eu_vs_check
+  COMMAND tg3000 input/TG3000_EU.sfc ${_r3eu_vs_args} --fast --frames 2000 --race-3d-check 300 --race-3d-cards 1990
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_eu_vs_check PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check: 300 race frames: 300 in 3D, 0 shown in 2D, [^\n]*VS race: 300 pictures with all four views in 3D, 0 views shown in 2D.*race 3d cards at frame 1990: [^\n]*; 4 view\\(s\\) in 3D of 4, [1-9][0-9]* owners")
+add_test(NAME game_race_3d_jp_declined
+  COMMAND tg3000 input/TG3000_JP.sfc --movie tests/movies/race1_jp.txt --movie-offset 150 --fast --frames 7900
+          --race-3d-check 100000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_3d_jp_declined PROPERTIES
+  PASS_REGULAR_EXPRESSION "race 3d check: frame 7840, the race shown in 2D: the Japanese cartridge \\(its race is not drawn natively yet")
+set_tests_properties(game_race_3d_eu_check game_race_3d_eu_split_check game_race_3d_eu_vs_check game_race_3d_jp_declined
+  PROPERTIES
+  FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+  LABELS "release_jp_eu"
+)
+foreach(_eu one split vs)
+  if(_eu STREQUAL "one")
+    set(_eu_frames 9100)
+    set(_eu_at 9000)
+    set(_eu_pass "race 3d check total: [0-9]+ race frames: [1-9][0-9]* in 3D, 0 shown in 2D")
+  elseif(_eu STREQUAL "split")
+    set(_eu_frames 11300)
+    set(_eu_at 11200)
+    set(_eu_pass "race 3d check total: [0-9]+ race frames: [1-9][0-9]* in 3D, 0 shown in 2D, [^\n]*split race: [1-9][0-9]* pictures with both views in 3D, 0 views shown in 2D")
+  else()
+    set(_eu_frames 2100)
+    set(_eu_at 2000)
+    set(_eu_pass "race 3d check total: [0-9]+ race frames: [1-9][0-9]* in 3D, 0 shown in 2D, [^\n]*VS race: [1-9][0-9]* pictures with all four views in 3D, 0 views shown in 2D")
+  endif()
+  add_test(NAME game_race_3d_eu_${_eu}_memory_clean
+    COMMAND ${CMAKE_COMMAND} -E rm -f "${_r3m}/race3d_eu_${_eu}_wram_on.bin" "${_r3m}/race3d_eu_${_eu}_wram_off.bin"
+  )
+  set_tests_properties(game_race_3d_eu_${_eu}_memory_clean PROPERTIES
+    FIXTURES_SETUP race3d_eu_${_eu}_clean LABELS "release_jp_eu")
+  foreach(_r3 on off)
+    add_test(NAME game_race_3d_eu_${_eu}_memory_${_r3}
+      COMMAND tg3000 input/TG3000_EU.sfc ${_r3eu_${_eu}_args} --fast --frames ${_eu_frames} --race-3d-check 300
+              --race-3d ${_r3} --wram-out ${_eu_at} "${_r3m}/race3d_eu_${_eu}_wram_${_r3}.bin"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    set_tests_properties(game_race_3d_eu_${_eu}_memory_${_r3} PROPERTIES
+      FIXTURES_REQUIRED race3d_eu_${_eu}_clean
+      FIXTURES_SETUP race3d_eu_${_eu}_memory
+      FAIL_REGULAR_EXPRESSION "did not start|FATAL|unported"
+      ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+      SKIP_RETURN_CODE 77
+      RUN_SERIAL TRUE
+      LABELS "release_jp_eu"
+    )
+  endforeach()
+  set_tests_properties(game_race_3d_eu_${_eu}_memory_on PROPERTIES PASS_REGULAR_EXPRESSION "${_eu_pass}")
+  add_test(NAME game_race_3d_eu_${_eu}_memory_same
+    COMMAND ${CMAKE_COMMAND} -DA=${_r3m}/race3d_eu_${_eu}_wram_on.bin -DB=${_r3m}/race3d_eu_${_eu}_wram_off.bin
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
+  )
+  set_tests_properties(game_race_3d_eu_${_eu}_memory_same PROPERTIES
+    FIXTURES_REQUIRED race3d_eu_${_eu}_memory
+    PASS_REGULAR_EXPRESSION "memory: the same"
+    SKIP_REGULAR_EXPRESSION "memory: skipped"
+    LABELS "release_jp_eu"
+  )
+endforeach()
 add_test(NAME game_race_3d_state_test
   COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 4700 --race-3d-check 100000
           --state-test 4400 4600 --sound-wav "${CMAKE_CURRENT_BINARY_DIR}/state_test_race_3d.wav"

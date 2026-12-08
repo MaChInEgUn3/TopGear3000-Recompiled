@@ -13,6 +13,10 @@ outside every range by the nearest range below it in its bank (a JP mode 1 handl
 without it; USA unchanged) and password_entry's wrong-password message read through the release's
 map. The port accepts the Japanese and the
 European cartridges and runs them on the decomp's C, through the decomp's maps of those ROMs.
+**The 3D race (experimental, 2026-12-08):** on the European cartridge the race is drawn in 3D as
+on the USA's (one player, split and VS measured the same; the game's memory the same with 3D on and
+off); the Japanese cartridge's race stays 2D, since the port does not draw it natively yet
+(docs/DECISIONS.md, "3D mode, phase 5: hardening").
 **Measured on both cartridges (2026-12-04):**
 - **Europe:** power-on, the intro, the title and its demos run (3000 frames), and race1.txt
   (recorded on the USA cartridge) plays to the first race and through it on the same frames as on
