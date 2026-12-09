@@ -1001,12 +1001,9 @@ static SDL_Texture* race_3d_picture(void) {
     bool blank = false;
     SDL_Texture* t = NULL;
     gpu_race3d_set_camera(settings_current()->race_3d_camera);  /* the Video menu applies it at once */
-    if (g_release == TG3000_JAPAN) {
-        /* The Japanese race is drawn natively in 2D (DECISIONS "The Japanese race drawn"); its 3D
-           waits on the game-camera self-check and the memory on/off/same tests, as phase 5 did
-           for the European cartridge. */
-        why = "the Japanese cartridge (not measured for 3D yet: its race is drawn in 2D)";
-    } else if (!race_3d_facts_guarded(&blank, &why)) {
+    /* All three cartridges (the Japanese since 2026-12-09, DECISIONS "The Japanese race in 3D"):
+       off the USA one, the facts run under the screen guard (race_3d_facts_guarded). */
+    if (!race_3d_facts_guarded(&blank, &why)) {
         /* (why set) */
     } else if ((t = gpu_race3d_draw(g_renderer, &g_r3f, race_3d_scale())) == NULL) {
         why = gpu_race3d_failure();

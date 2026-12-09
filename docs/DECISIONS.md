@@ -5855,7 +5855,8 @@ moving 85.7% to 95.5% (94.8% to 99.6%).
 `game_race_3d_eu_split_check` (eu/two_race.txt to 11200: 300 with both views in 3D),
 `game_race_3d_eu_vs_check` (since 2026-12-08 eu/vs_two_players.txt to 2100, its two players checked
 at frame 611: 300 with all four views in 3D, frame 2090's four views with owners), `game_race_3d_eu_{one,split,vs}_memory_on` / `_off` / `_same`
-(`--wram-out` 9000, 11200, 2000: the 131,072 bytes the same), and `game_race_3d_jp_declined`
+(`--wram-out` 9000, 11200, 2000: the 131,072 bytes the same), and `game_race_3d_jp_declined` (replaced
+on 2026-12-09 by the Japanese 3D tests, "The Japanese race in 3D")
 (race1_jp.txt to 7900: frame 7840's line gives the Japanese reason). The VS sweep's eight tracks are
 not tests (their memory files are local, as the 47 track races' are).
 
@@ -5879,6 +5880,51 @@ self-check; a VS view whose rows reach 32 slots (none seen); the guard's trip br
 `race_3d_facts_guarded` (never run: no European picture tripped it); the shots of the newly enabled cases
 (2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
 looked at, not compared by number.
+
+## The Japanese race in 3D (2026-12-09)
+
+The Japanese race has been drawn natively in 2D since "The Japanese race drawn". Its 3D was
+declined until it was measured the way phase 5 measured the European cartridge's. It is now
+measured, and the decline is gone from `race_3d_picture()`.
+
+As on the European cartridge, the 3D facts run under the screen guard (`race_3d_facts_guarded`).
+The guard is armed on every release but the USA's. If a fact measured on the USA cartridge
+misses, that picture is shown in 2D with its reason, and the game goes on. No miss was seen.
+
+**What was measured** (the decline lifted for the measurement only):
+
+| Run | Race pictures | In 3D | Shown in 2D |
+| --- | --- | --- | --- |
+| race1_jp.txt (one player), to 8300 | 410 | 410 | 0 |
+| jp/two_race.txt (split, from 10823), to 16000 | 5,177 | 5,177, both views | 0 |
+| jp/vs_race.txt (VS, from 5556), to 9000 | 3,444 | 3,444, all four views | 0 |
+| jp/autopilot_60k.txt, to 60000 (the title's demos too) | 7,860 | 7,860 (26 split) | 0 |
+
+- **The game's memory, 3D on and off** (`--wram-out`): the one-player race at 9000, the split
+  race at 12000 and the VS race at 7000. All 131,072 bytes are the same in each.
+- **The game camera's self-check** (`--race-3d-camera game`): the method is phase 1's. The 3D
+  picture (512x448, the pixel at each 2x2's centre) is compared with the 2D one of the same
+  frame (`--shots`); the comparison script was a local one, out/.
+
+| Race | Frames | Pixels the same | Within 24 of 255 a channel |
+| --- | --- | --- | --- |
+| Split | 12000 to 15000 every 1000 | 91.9% to 97.1% | 97.6% to 99.0% |
+| VS | 6000 to 8500 every 500 | 92.3% to 96.3% | 98.0% to 98.7% |
+| Autopilot, the car driving | 10000 to 14500 every 1500 | 93.8% to 99.2% | 97.6% to 99.5% |
+
+  The USA's one-player race gave 92.6% to 98.1%. The race1_jp.txt one-player race gave 96.5% to
+  97.2%, but its car stands at 0 km/h there, so the autopilot rows stand for a driving one.
+
+**Tests** (label `release_jp_eu`; GPU only, 77 without the cartridge or a GPU renderer;
+`game_race_3d_jp_declined` is gone):
+
+- `game_race_3d_jp_check`, `_split_check` and `_vs_check`: 300 race pictures each, every view in
+  3D. The VS check also asks for frame 5890's four views with owners.
+- `game_race_3d_jp_{one,split,vs}_memory_on` / `_off` / `_same`: the memory written at 9000,
+  11200 and 5900, the same with 3D on and off.
+- The European memory tests and these share one loop in CMakeLists.txt. All 3D checks there now
+  also fail on "missed on this release".
+- Measured: the release label, 40 of 40.
 
 ## The European VS movies (2026-12-08)
 
@@ -5951,7 +5997,8 @@ game_release_JP_vs_drawn. Each takes a mid-race picture ("drawn race") and fails
 not drawn" note.
 
 **3D on JP:** still declined, now with the reason "not measured for 3D yet". It waits on the
-game-camera self-check and the memory on/off/same tests, as phase 5 did for Europe.
+game-camera self-check and the memory on/off/same tests, as phase 5 did for Europe. (Measured and
+on since 2026-12-09: "The Japanese race in 3D".)
 
 ## The Japanese race: measured, held for the decomp's JP rows (request AO, 2026-12-08)
 

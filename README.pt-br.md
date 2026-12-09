@@ -112,8 +112,8 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
   suave, o ajudante de bônus secretos, os filtros de imagem, os estados salvos rápidos guardados
   depois que o jogo fecha, o cofre de senhas, os recordes por pista, as unidades de velocidade para os dois jogadores
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
-* A próxima fase da corrida 3D (cinco já estão aqui, experimentais): o cartucho japonês (a corrida
-  dele já é desenhada em 2D, falta medir o 3D), uma câmera que inclina com o carro
+* A próxima fase da corrida 3D (cinco já estão aqui, experimentais, nos três cartuchos): uma
+  câmera que inclina com o carro
 * Saves
 * Versões prontas para baixar, para Linux e Windows x86-64
 
@@ -350,9 +350,8 @@ a pista e os carros daquele jogador:
 O jogo em si não muda: a mesma corrida, o mesmo ritmo, o mesmo som e os mesmos controles; só a
 imagem é diferente (um teste confere que a memória do jogo fica igual, byte por byte, com o 3D
 ligado e desligado). Precisa do **renderizador GPU** (Vulkan ou Direct3D 12). O que ele ainda não
-desenha aparece com a imagem original: o cartucho japonês (a corrida dele é desenhada em 2D, o
-3D ainda não foi medido), o renderizador clássico. O cartucho europeu também é desenhado em 3D (as corridas dele
-medidas iguais às do americano).
+desenha aparece com a imagem original: o renderizador clássico, por exemplo. Os cartuchos europeu
+e japonês também são desenhados em 3D (as corridas deles medidas iguais às do americano).
 Logo depois de carregar um estado salvo na corrida dividida ou na corrida VS, uma tela pode mostrar
 a imagem original por um instante, até o jogo desenhá-la de novo. As mensagens
 da corrida ("7TH", "RECHARGE!") são texto do HUD do jogo e ficam planas sobre a imagem, como o resto

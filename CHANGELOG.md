@@ -9,7 +9,9 @@ Japanese cartridge instead of staying black.
 - The decomp confirmed its Japanese race code matches the cartridge everywhere it is compared
   (request AO).
 - The game's memory is the same with the race drawn and undrawn.
-- 3D on that cartridge is still off; its message says it is not measured yet.
+- **And in 3D too** (since 2026-12-09): with "3D race (experimental)" on, the Japanese
+  one-player, split and VS races are drawn in 3D like the other cartridges'. Measured: every race
+  picture in 3D across 60,000 frames, the game's memory the same with 3D on and off.
 
 **European cartridge: the 2-, 3- and 4-player VS races tested.** The test movies recorded on the
 USA cartridge were one menu press short on the European one, so they always raced 1 PLAYER and

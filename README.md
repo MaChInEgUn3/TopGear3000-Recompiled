@@ -110,8 +110,8 @@ The items below are **goals, not promises** — none of them are implemented yet
   the secret-bonus helper, the picture filters, quick save states kept after the game quits, the password
   vault, track records, speed units for both players and separate music and effects volumes, all
   optional, with the original experience the default)
-* The 3D race's next phase (five are in, experimental): the Japanese cartridge (its race is not
-  drawn natively yet), a camera that leans with the car
+* The 3D race's next phase (five are in, experimental, on all three cartridges): a camera that
+  leans with the car
 * Saves
 * Prebuilt releases for Linux and Windows x86-64
 
@@ -347,8 +347,8 @@ each of the four views, is its own 3D scene, from that player's own road and car
 The game itself does not change: the same race, timing, sound and controls; only the picture is
 different (a test checks the game's memory is byte for byte the same with 3D on and off). It needs
 the **GPU renderer** (Vulkan or Direct3D 12). Everything it cannot draw yet shows the original
-picture: the Japanese cartridge (its race is drawn in 2D, not measured for 3D yet), the classic renderer. The
-European cartridge is drawn in 3D too (its races measured the same as the USA's). Right after a quick save is
+picture: the classic renderer, for one. The European and Japanese cartridges are drawn in 3D too
+(their races measured the same as the USA's). Right after a quick save is
 loaded in the split race or the VS race, a view can show the original picture for a moment, until
 the game draws it again. The race's messages ("7TH", "RECHARGE!") are the game's HUD text and
 stay flat on the picture like the rest of the HUD. With `--debug-report` the report says when and
