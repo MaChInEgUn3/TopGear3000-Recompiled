@@ -1,9 +1,12 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-08, decomp pinned at 0ac4d92, jp-15; the measurements below at a974313 and again
-at d6bd7e4, jp-5; the release tests pass again at jp-15, 23/23):** jp-6..jp-15 brought the decomp's
+**Status (2026-12-09, decomp pinned at 13c602f, jp-16; the measurements below at a974313 and again
+at d6bd7e4, jp-5; the release tests pass again at jp-16, 26/26):** jp-6..jp-16 brought the decomp's
 own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
-status reads "verified": 889 JP and 908 EU at jp-15 (jp-15: its bench only, tools/bench, no src
+status reads "verified": 900 JP and 908 EU at jp-16 (jp-16: its bench and scripts only, no src or
+map change; the JP title's mode 1 demo measured, jp/title_mode1.txt: the six track_event rows,
+car_object_stop and four mode 1 rows newly verified on JP; JP still open: nmi_mode1_full's fuzz
+and mode1_first_frame on lag frames); 889 JP and 908 EU at jp-15 (jp-15: its bench only, tools/bench, no src
 change; +password_entry_check JP, +oam_high_table EU); 888 JP and 907 EU at jp-14 (jp-14: JP test
 movies only, no C change); 884
 JP at jp-13 (jp-13: src/ending.c takes the Japanese
