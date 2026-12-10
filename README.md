@@ -328,7 +328,8 @@ Command-line options:
 
 **Off by default, and not in the v0.1.0-beta download (build from source, or wait for the next release).** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
 on`) draws the race as a real 3D scene instead of the SNES's flat road picture, seen from behind
-and well above the car (higher than the game's own camera, looking down on the road). The
+and a little above the car (behind and above the game's own camera, looking slightly down on the
+road; since 2026-12-10 closer than before, so the car is bigger). The
 one-player race, the split race (1 PLAYER SPLIT and the two-player race) and the VS race (VS MODE,
 1 to 4 players: always four views) are drawn this way; in the split race each half, and in the VS race
 each of the four views, is its own 3D scene, from that player's own road and cars:

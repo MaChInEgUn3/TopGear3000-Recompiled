@@ -5881,6 +5881,42 @@ self-check; a VS view whose rows reach 32 slots (none seen); the guard's trip br
 (2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
 looked at, not compared by number.
 
+## 3D: the car's size and the far distance (2026-12-10)
+
+**The owner's report:** in 3D the car is too small, the picture "flicks" now and then, and the
+draw distance looks wrong.
+
+**What was measured** (shop_lvl5, frames 3000, 4000 and 5000, the 3D picture against the 2D one
+of the same frame):
+
+- **The car.** The player's car card stands about 55 units ahead of the game's camera, so every
+  unit the chase camera moves back shrinks it quickly.
+  - The old chase camera (200 back, 100 up, 10.5 degrees down) drew it at about 0.45 of its 2D
+    size.
+  - A sweep of the camera from 200 to 45 back (pictures in out/, local) changed it little from 200
+    to 110 back, and a lot below that.
+- **The far distance.** The road ends at the game's 27th row. Past it, the 2D picture's grass rows
+  are stretched up to the horizon. The higher the camera, the more of that flat band shows.
+- **The flick.** Every 3D picture of 400 race frames in a row (3000-3399) was compared with its
+  neighbours. None stood out from both neighbours. Not reproduced yet; the owner is asked where
+  it shows (track, mode).
+
+**Decision: the chase camera much closer and lower, not the player's card scaled.**
+
+- **Chase:** 60 back, 25 up, 3 degrees down. The car is about 0.67 of its 2D size, and less of the
+  stretched band shows. The road's curves and hills are still seen in perspective.
+- **Low chase:** 40 back, 16 up, 2 down; the car about 0.75.
+- **High and the game's own camera:** unchanged.
+- Scaling the player's card alone would make it stop matching the opponents beside it. Making the
+  2D size exact would need the camera at about the game's own place, where the picture is the 2D
+  one again.
+
+**Checked:**
+
+- Every 3D race picture of the one-player, split and VS runs still in 3D.
+- The game camera, the facts and the memory tests untouched.
+- No test is pinned to the chase camera's picture.
+
 ## The Japanese race in 3D (2026-12-09)
 
 The Japanese race has been drawn natively in 2D since "The Japanese race drawn". Its 3D was

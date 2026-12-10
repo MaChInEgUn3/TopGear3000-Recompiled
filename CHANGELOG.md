@@ -13,6 +13,12 @@ Japanese cartridge instead of staying black.
   one-player, split and VS races are drawn in 3D like the other cartridges'. Measured: every race
   picture in 3D across 60,000 frames, the game's memory the same with 3D on and off.
 
+**3D race: the camera closer, the car bigger.** The default 3D camera (Chase) now sits much closer
+behind the car: the car is drawn about half again as big as before (about two thirds of its size
+in the original picture, against under half), and less of the empty, stretched ground shows
+between the end of the road and the horizon. Low chase is closer still. High and Original view
+are unchanged.
+
 **European cartridge: the 2-, 3- and 4-player VS races tested.** The test movies recorded on the
 USA cartridge were one menu press short on the European one, so they always raced 1 PLAYER and
 the 3- and 4-player ones never reached the race. The European cartridge now has its own three

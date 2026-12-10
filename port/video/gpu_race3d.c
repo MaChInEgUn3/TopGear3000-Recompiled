@@ -42,21 +42,23 @@ typedef struct {
 #define R3_LAYER_H RACE_3D_LAYER_ROWS
 #define R3_NEAR 4.0f
 #define R3_FAR 40000.0f
-/* The cameras: the game's camera (51 units above the road, about 30 behind the car) moved back and
-   up and turned down. Chase (the default): 200 back, 100 up, 10.5 degrees down, so the road is seen
-   from above, its curves and hills in perspective, the car near the bottom of the screen at about
-   0.45 of its size in the game's picture, the horizon about 28 lines higher. (A first try, 110
-   back and 31 up and level, kept the car where the game has it: its pictures looked like the
-   game's own.) Low chase: closer and lower, the car bigger. High: far above, the road's bends seen
-   from the air. The game's own: no move (the self-check). The road is continued behind the
-   camera far enough for each. */
+/* The cameras: the game's camera (51 units above the road) moved back and up and turned down.
+   The player's car stands close to the game's camera (its card about 55 units ahead), so each unit
+   back shrinks it quickly. Chase (the default, since 2026-12-10): 60 back, 25 up, 3 degrees down,
+   the car about 0.67 of its size in the game's picture (shop_lvl5 frames 3000-5000), the road's
+   curves and hills still in perspective, and less of the stretched grass rows between the road's
+   27th row and the horizon showing. (Until 2026-12-10: 200 back, 100 up, 10.5 down, the car about
+   0.45: the owner found it too small and the far distance too empty; a sweep of 200 to 45 back is
+   in DECISIONS "3D: the car's size and the far distance".) Low chase: closer still, the car about
+   0.75. High: far above, the road's bends seen from the air. The game's own: no move (the
+   self-check). The road is continued behind the camera far enough for each. */
 typedef struct {
     float back, up, pitch;  /* world units; degrees down */
 } r3_camera;
 static const r3_camera k_cameras[RACE3D_CAMERAS] = {
-    [RACE3D_CAMERA_CHASE] = {200.0f, 100.0f, 10.5f},
+    [RACE3D_CAMERA_CHASE] = {60.0f, 25.0f, 3.0f},
     [RACE3D_CAMERA_GAME] = {0.0f, 0.0f, 0.0f},
-    [RACE3D_CAMERA_LOW] = {110.0f, 40.0f, 5.0f},
+    [RACE3D_CAMERA_LOW] = {40.0f, 16.0f, 2.0f},
     [RACE3D_CAMERA_HIGH] = {420.0f, 330.0f, 24.0f},
 };
 const char* const gpu_race3d_camera_names[RACE3D_CAMERAS] = {"chase", "game", "low", "high"};
