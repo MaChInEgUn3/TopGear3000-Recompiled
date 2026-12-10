@@ -1,9 +1,14 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-09, decomp pinned at 13c602f, jp-16; the measurements below at a974313 and again
-at d6bd7e4, jp-5; the release tests pass again at jp-16, 26/26):** jp-6..jp-16 brought the decomp's
+**Status (2026-12-10, decomp pinned at 0b38e2f, jp-23; the measurements below at a974313 and again
+at d6bd7e4, jp-5; the release tests pass again at jp-23, 40/40):** jp-6..jp-23 brought the decomp's
 own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
-status reads "verified": 900 JP and 908 EU at jp-16 (jp-16: its bench and scripts only, no src or
+status reads "verified": 910 JP and 922 EU at jp-23 (jp-17 the only C change since jp-16:
+src/race_frame.c's view-scroll words written as the original's `sta $1536,x` through bank $83,
+dropped past $2000 where the original reaches no work RAM; src/race.c's cars_order_link written
+from order entry 20 down to 1, as the original; the port's VS tests 7/7 with their pictures
+unchanged. jp-18..jp-23: the decomp's bench, fuzz and EU movies only); 900 JP and 908 EU at jp-16
+(jp-16: its bench and scripts only, no src or
 map change; the JP title's mode 1 demo measured, jp/title_mode1.txt: the six track_event rows,
 car_object_stop and four mode 1 rows newly verified on JP; JP still open: nmi_mode1_full's fuzz
 and mode1_first_frame on lag frames); 889 JP and 908 EU at jp-15 (jp-15: its bench only, tools/bench, no src
