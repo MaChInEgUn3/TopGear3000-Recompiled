@@ -5889,10 +5889,11 @@ draw distance looks wrong.
 **What was measured** (shop_lvl5, frames 3000, 4000 and 5000, the 3D picture against the 2D one
 of the same frame):
 
-- **The car.** The player's car card stands about 55 units ahead of the game's camera, so every
-  unit the chase camera moves back shrinks it quickly.
-  - The old chase camera (200 back, 100 up, 10.5 degrees down) drew it at about 0.45 of its 2D
-    size.
+- **The car.** The player's car stands close to the game's camera, so every unit the chase camera
+  moves back shrinks it quickly. Its width was measured as the widest run of its purple body's
+  columns in the lower half of the picture, 3D against 2D at the same frame.
+  - The old chase camera (200 back, 100 up, 10.5 degrees down) drew it at 0.47 to 0.48 of its 2D
+    width.
   - A sweep of the camera from 200 to 45 back (pictures in out/, local) changed it little from 200
     to 110 back, and a lot below that.
 - **The far distance.** The road ends at the game's 27th row. Past it, the 2D picture's grass rows
@@ -5903,10 +5904,10 @@ of the same frame):
 
 **Decision: the chase camera much closer and lower, not the player's card scaled.**
 
-- **Chase:** 60 back, 25 up, 3 degrees down. The car is about 0.67 of its 2D size, and less of the
-  stretched band shows. The road's curves and hills are still seen in perspective.
-- **Low chase:** 40 back, 16 up, 2 down; the car about 0.75.
-- **High and the game's own camera:** unchanged.
+- **Chase:** 60 back, 25 up, 3 degrees down. The car is 0.74 to 0.77 of its 2D width, and less of
+  the stretched band shows. The road's curves and hills are still seen in perspective.
+- **Low chase:** 40 back, 16 up, 2 down; the car 0.81 to 0.83.
+- **High and the game's own camera:** unchanged (High: the car 0.24 to 0.27).
 - Scaling the player's card alone would make it stop matching the opponents beside it. Making the
   2D size exact would need the camera at about the game's own place, where the picture is the 2D
   one again.

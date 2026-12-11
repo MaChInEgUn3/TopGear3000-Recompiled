@@ -14,8 +14,8 @@ Japanese cartridge instead of staying black.
   picture in 3D across 60,000 frames, the game's memory the same with 3D on and off.
 
 **3D race: the camera closer, the car bigger.** The default 3D camera (Chase) now sits much closer
-behind the car: the car is drawn about half again as big as before (about two thirds of its size
-in the original picture, against under half), and less of the empty, stretched ground shows
+behind the car: the car is drawn about 1.6 times as wide as before (about three quarters of its
+width in the original picture, against under half), and less of the empty, stretched ground shows
 between the end of the road and the horizon. Low chase is closer still. High and Original view
 are unchanged.
 

@@ -43,14 +43,13 @@ typedef struct {
 #define R3_NEAR 4.0f
 #define R3_FAR 40000.0f
 /* The cameras: the game's camera (51 units above the road) moved back and up and turned down.
-   The player's car stands close to the game's camera (its card about 55 units ahead), so each unit
-   back shrinks it quickly. Chase (the default, since 2026-12-10): 60 back, 25 up, 3 degrees down,
-   the car about 0.67 of its size in the game's picture (shop_lvl5 frames 3000-5000), the road's
+   The player's car stands close to the game's camera, so each unit back shrinks it quickly. Chase (the default, since 2026-12-10): 60 back, 25 up, 3 degrees down,
+   the car about 0.75 of its width in the game's picture (measured, shop_lvl5 frames 3000-5000), the road's
    curves and hills still in perspective, and less of the stretched grass rows between the road's
    27th row and the horizon showing. (Until 2026-12-10: 200 back, 100 up, 10.5 down, the car about
-   0.45: the owner found it too small and the far distance too empty; a sweep of 200 to 45 back is
+   0.47: the owner found it too small and the far distance too empty; a sweep of 200 to 45 back is
    in DECISIONS "3D: the car's size and the far distance".) Low chase: closer still, the car about
-   0.75. High: far above, the road's bends seen from the air. The game's own: no move (the
+   0.82. High (about 0.25): far above, the road's bends seen from the air. The game's own: no move (the
    self-check). The road is continued behind the camera far enough for each. */
 typedef struct {
     float back, up, pitch;  /* world units; degrees down */
