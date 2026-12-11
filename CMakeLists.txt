@@ -977,6 +977,25 @@ set_tests_properties(game_vs_track6_crest_mask PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# Two VS races in a row (docs/DECISIONS.md, "Two VS races in a row"; decomp request AN-a): the first
+# race, its league table, and the next VS race reached through it, drawn mid-race at 36000. Once on
+# the races the game picks, once with the first one the seventh (index 6, track 6, as above) and the
+# second the one the game picks after it.
+add_test(NAME game_vs_two_races
+  COMMAND tg3000 --movie tests/movies/vs_two_races.txt --fast --frames 36010 --shot 36000 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+add_test(NAME game_vs_two_races_after_track6
+  COMMAND tg3000 --movie tests/movies/vs_two_races.txt --fast --frames 36010
+          --wram-poke 931 0x444 6 --wram-poke 931 0x47B 6 --shot 36000 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_vs_two_races game_vs_two_races_after_track6 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 36000 picture hash [0-9a-f]+ brightness [0-9]+ drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|did not start"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIO_DRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # 3D phase 4 (docs/DECISIONS.md, "3D mode, phase 4"): the VS race (tests/movies/vs_four_players.txt:
 # four players, its race from frame 1016; vs_two_players.txt: two players, the other two views the
 # computer's), each of the four views its own 3D scene from its own rows, tables and sprite stream:

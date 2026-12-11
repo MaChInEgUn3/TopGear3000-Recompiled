@@ -5881,6 +5881,37 @@ self-check; a VS view whose rows reach 32 slots (none seen); the guard's trip br
 (2D beside the chase camera: the European one-player race twice, the split race, the VS race) were
 looked at, not compared by number.
 
+## Two VS races in a row (2026-12-11)
+
+The VS mask rule (words $1FF0-$1FFF and $2FF0-$2FFF drawn as zeros where the race never sends
+them; decomp request AN) was measured on the first VS race only. A later race is reached through
+the league table, which might leave those words holding something else. The decomp asked for a
+movie that reaches it (AN-a).
+
+**The movie:** tests/movies/vs_two_races.txt. It is vs_four_players' 4 PLAYERS start with all
+four pads holding X through the first race.
+
+- The league table shows from about frame 29700 and waits for a new press. Every pad lets go at
+  29900, then X is pressed at 30000, 30400, 30800 and 31200.
+- The next VS race is drawn from about frame 30400, and all four pads drive it from 31500.
+
+**Measured in the port** (2D):
+
+- On the races the game picks, both races are drawn to the end, with no stop. The second ends at
+  the league table again by frame 44990.
+- With the first race patched to index 6 (track 6, as `game_vs_track6_crest_mask`), the second race
+  is the game's own pick after it. It is drawn mid-race with no stop.
+- Patching index 6 again during the league table (frame 30050) crashed the port in decompress.c (a
+  read outside the ROM). That is the patch's own mix of an old and a new index, not a game path,
+  so it was dropped.
+
+**Tests:** `game_vs_two_races` and `game_vs_two_races_after_track6`, each drawn mid-race at frame
+36000 with no stop.
+
+**Asked of the decomp (AN-a):** with this movie on its bench, what words $1FF0-$1FFF and
+$2FF0-$2FFF hold once the second race is drawn, and what last wrote them. The rule stays as
+measured until then.
+
 ## 3D: the car's size and the far distance (2026-12-10)
 
 **The owner's report:** in 3D the car is too small, the picture "flicks" now and then, and the
