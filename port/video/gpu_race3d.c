@@ -179,8 +179,9 @@ static void colour_of(uint32_t argb, float out[4]) {
 /* The fade toward the horizon (not the game's: the road's rows end at the 27th, and past them the
    game has no road to show; from a camera above the game's the end would show as an edge). From
    z0 on, the road's and the ground's colours go toward the colour of the 2D picture's horizon line
-   just above the road, at most `most` of the way at the farthest row z1. Off for the game's own
-   camera (the self-check). */
+   just above the road, at most `most` of the way at the farthest row z1 (since 2026-12-10 all the
+   way: at 0.7 a third of the road's colour stayed at its end, a visible cut against the horizon).
+   Off for the game's own camera (the self-check). */
 static struct {
     bool on;
     float z0, z1, most;
@@ -431,7 +432,7 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
         }
         g_fog.z1 = f->row[f->rows - 1].z;
         g_fog.z0 = 0.45f * g_fog.z1;
-        g_fog.most = 0.7f;
+        g_fog.most = 1.0f;
         g_fog.on = g_fog.z1 > g_fog.z0 + 1.0f;
     }
 

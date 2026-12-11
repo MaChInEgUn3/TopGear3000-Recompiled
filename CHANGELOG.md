@@ -16,7 +16,8 @@ Japanese cartridge instead of staying black.
 **3D race: the camera closer, the car bigger.** The default 3D camera (Chase) now sits much closer
 behind the car: the car is drawn about 1.6 times as wide as before (about three quarters of its
 width in the original picture, against under half), and less of the empty, stretched ground shows
-between the end of the road and the horizon. Low chase is closer still. High and Original view
+between the end of the road and the horizon. The far end of the road now fades fully into the
+horizon instead of ending in a visible cut. Low chase is closer still. High and Original view
 are unchanged.
 
 **European cartridge: the 2-, 3- and 4-player VS races tested.** The test movies recorded on the

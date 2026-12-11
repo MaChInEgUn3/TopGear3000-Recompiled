@@ -5918,6 +5918,23 @@ of the same frame):
 - The game camera, the facts and the memory tests untouched.
 - No test is pinned to the chase camera's picture.
 
+**Follow-ups, the same day:**
+
+- **The road's end.** The fade toward the horizon reached only 0.7 of the way at the road's last
+  row, so a third of the road's colour stayed there: a visible cut against the stretched rows above
+  it. It now goes all the way (`g_fog.most` 1.0), and the road dissolves into the horizon's colour.
+  Off for the game's own camera, as before.
+- **The flick, looked for again.** A local test was used: pixels where a picture differs by more
+  than 60 from both neighbours while the neighbours agree within 20.
+  - Pictures 4000-4060 every frame, around the frames where a card is placed by its box (printed
+    by a temporary line, removed), in fast mode and in real time.
+  - Every picture had such pixels, about 900 of 229,376, in the band of the horizon, the trees and
+    the cars.
+  - The 2D picture at the same frames had them too, about 200 of 57,344: the same share, in the
+    same band, at the same frames. So it is the game's own picture, not the 3D. Nothing was
+    changed for it; the owner is asked what the flick looks like and where.
+- **A tree over the split race's minimap:** the 2D picture has it too. It is the game's own.
+
 ## The Japanese race in 3D (2026-12-09)
 
 The Japanese race has been drawn natively in 2D since "The Japanese race drawn". Its 3D was
