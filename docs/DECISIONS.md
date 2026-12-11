@@ -5891,8 +5891,9 @@ movie that reaches it (AN-a).
 **The movie:** tests/movies/vs_two_races.txt. It is vs_four_players' 4 PLAYERS start with all
 four pads holding X through the first race.
 
-- The league table shows from about frame 29700 and waits for a new press. Every pad lets go at
-  29900, then X is pressed at 30000, 30400, 30800 and 31200.
+- The first race ends and the league table shows from about frame 14000 (the decomp's bench: step
+  about 14000 too). It waits for a new press: every pad lets go at 29900, then X is pressed at
+  30000, 30400, 30800 and 31200.
 - The next VS race is drawn from about frame 30400, and all four pads drive it from 31500.
 
 **Measured in the port** (2D):
@@ -5908,9 +5909,11 @@ four pads holding X through the first race.
 **Tests:** `game_vs_two_races` and `game_vs_two_races_after_track6`, each drawn mid-race at frame
 36000 with no stop.
 
-**Asked of the decomp (AN-a):** with this movie on its bench, what words $1FF0-$1FFF and
-$2FF0-$2FFF hold once the second race is drawn, and what last wrote them. The rule stays as
-measured until then.
+**Answered by the decomp (AN-a, 2026-12-11):** with this movie on its bench (inputs +150 steps, a
+minimal multitap added in its scratch copies, the DSP-4 firmware), words $1FF0-$1FFF and
+$2FF0-$2FFF hold $0000 through the second VS race. Their last write is clear_vram ($8A:8DEC, step
+13667) before the league table; no DMA or VMDATA write after it touches either range, through step
+33300. So the port's rule (zeros where the race never sends them) holds for a later VS race too.
 
 ## 3D: the car's size and the far distance (2026-12-10)
 

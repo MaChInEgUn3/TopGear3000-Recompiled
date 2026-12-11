@@ -112,9 +112,14 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
     and keep the memory tests; then the split and VS races; then lift the 3D decline on JP with
     the game-camera self-check and the memory on/off/same tests, as phase 5 did for Europe.
 
-- **AN-a. ASKED 2026-12-11: video words $1FF0-$1FFF and $2FF0-$2FFF at a second VS race.** The
+- **AN-a. ANSWERED 2026-12-11, no change needed: both ranges hold $0000 through the second VS
+  race; the last write is clear_vram ($8A:8DEC, step 13667), and neither the league table nor the
+  VS screens' uploads touch them through step 33300 (the decomp's bench, this movie +150 steps, a
+  minimal multitap in its scratch copies). The port's rule holds. Earlier text: video words
+  $1FF0-$1FFF and $2FF0-$2FFF at a second VS race.** The
   port now has a movie that plays two VS races in a row: tests/movies/vs_two_races.txt (4 PLAYERS,
-  the first race driven by all four pads, the league table left by four X presses at 30000-31200,
+  the first race driven by all four pads, the league table (shown from about 14000) left by four X
+  presses at 30000-31200,
   the next VS race driven from 31500). The port draws the next race from about frame 30400 (the
   bench step about 150 later, as the port's `--movie-offset 150`). Its tests: game_vs_two_races
   (the races the game picks) and game_vs_two_races_after_track6 (the first race patched to index

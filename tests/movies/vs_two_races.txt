@@ -1,6 +1,6 @@
 # Two VS races in a row (docs/DECISIONS.md, "Two VS races in a row"; decomp request AN-a): VS MODE, 4
 # PLAYERS as vs_four_players.txt, all four pads hold X through the first race; at the league table
-# (from about 29700) every pad lets go, then X is pressed four times (30000-31200) to leave it and
+# (shown from about 14000, as on the decomp's bench; it waits there) every pad lets go at 29900, then X is pressed four times (30000-31200) to leave it and
 # start the next VS race, which all four pads drive from 31500 (X held).
 # pad3: present
 # pad4: present
