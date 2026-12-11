@@ -5965,6 +5965,26 @@ of the same frame):
     same band, at the same frames. So it is the game's own picture, not the 3D. Nothing was
     changed for it; the owner is asked what the flick looks like and where.
 - **A tree over the split race's minimap:** the 2D picture has it too. It is the game's own.
+- **More road past the 27th row: scoped, not done** (read of the decomp's `road_rows_build`,
+  `$82:DFAD`, src/road.c at `c63d9e0`).
+  - A row's curve (`$3AEC`) and slope (`$3B6C`) come from bank `$85` lists by the row's number.
+    The list is named by entry `(row x 4 >> 8) x 10 + D+$98`, and the curve is a pure lookup.
+  - The rest carries state:
+    - the slope is stored relative to `$1E1E`, the height kept by every fourth row;
+    - an armed jump (`D+$22`, `$1EE0`) moves the row number past a stretch;
+    - the track wraps at `$019A`;
+    - a segment pointer (`D+$9C` + `D+$A2`) moves on with the rows, and sets their edges and
+      events.
+  - So a copy of the next rows would need that state carried along, read-only. That is a phase,
+    not a fix.
+  - The game places cars and roadside objects only within its 27 rows, so road drawn past them
+    would be bare, and the cards would appear in the middle of the visible road at the old
+    boundary. With the camera now close and the road's end fully faded, it is not started.
+
+## Asked of the owner (2026-12-11)
+
+- What the flick looks like (the whole picture, or one card) and where it shows (one-player,
+  split or VS; a track).
 
 ## The Japanese race in 3D (2026-12-09)
 
