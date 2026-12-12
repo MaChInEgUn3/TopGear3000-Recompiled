@@ -204,6 +204,8 @@ const char* race_screen_gpu_declined(void);
                                                    HUD, background, then the cards' own pictures */
 typedef struct {
     float x, y, z;          /* road 1's centre here (x = -$34EC, y = -$36EC, z = 152 x 32768 / h) */
+    float on_x;             /* road 1's centre where the strip going on from here starts: x, or past a road
+                               edge (a fork's or a merge's, road_edge_send) the other road's line */
     float x2;               /* road 2's centre (-$356C) */
     float l2, r2;           /* road 2's span around its centre (r2 < l2: nothing of it here) */
     uint8_t kind;           /* the road picture's half for the strip ending here: 0 lines 0-191, 1 192-383 */
@@ -288,9 +290,10 @@ bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank);
 const char* race_screen_3d_declined(void);
 /* The road past the game's rows, checked against the game: a few steps later it builds the same rows
    itself. `rows` compared since the start, `unlike` of them different in any word, `cut` views whose
-   road could not be continued all the way. */
+   road could not be continued all the way; `no_stream` views whose sprites matched no noted stream
+   (race_tap.h: expected only just after a state load). */
 typedef struct {
-    unsigned long rows, unlike, cut;
+    unsigned long rows, unlike, cut, no_stream;
 } race_3d_ahead_check;
 race_3d_ahead_check race_screen_3d_ahead_check(void);
 

@@ -2256,6 +2256,8 @@ static bool race_3d_cards_owned(race_3d_view* f, const uint8_t* oam, uint8_t* hu
    scale, so its own depth; whole, also where the 2D picture had no room for it on a line, a crest
    cut it or the screen's side did (the 3D scene has its own hills and sides). ---- */
 
+static race_3d_ahead_check g_r3_ahead PORT_UNSAVED;
+
 /* An object colour of the view, lit; false for one race_obj_colour would stop on. */
 static bool race_3d_dot_colour(const race_view* rv, uint8_t index, uint32_t* argb) {
     const unsigned ck = (unsigned)(index - 0x71u) * 2u;
@@ -2364,6 +2366,7 @@ static void race_3d_minimap_dots(const race_3d_view* f, const uint8_t* oam, uint
 static bool race_3d_cards_tapped(race_3d_view* f, const uint8_t* oam, uint8_t* hud_px) {
     const race_tap_stream* s = race_tap_find((int)f->cx, (int)f->horizon, oam);
     if (s == NULL) {
+        ++g_r3_ahead.no_stream;
         return false;
     }
     if (!g_r3s->vs) {
@@ -2707,7 +2710,6 @@ typedef struct {
     r3_track_row row[R3_TRACK_ROWS];
 } r3_ahead_kept;
 static r3_ahead_kept g_r3_kept[RACE_3D_VIEWS] PORT_UNSAVED;
-static race_3d_ahead_check g_r3_ahead PORT_UNSAVED;
 
 race_3d_ahead_check race_screen_3d_ahead_check(void) {
     return g_r3_ahead;
@@ -2752,7 +2754,7 @@ typedef struct {
 } r3_sum;
 
 /* A road edge sent after row j (road_edge_send, dsp4_road_edge): how much the place and the turn move. */
-static void r3_edge(int j, double* a, double* b) {
+static void r3_edge(int j, double* a, double* b, double* on) {
     const r3_track_row* T = g_r3_track;
     int e1, e2;
     if ((T[j].flags & 2u) != 0u) {
@@ -2765,6 +2767,17 @@ static void r3_edge(int j, double* a, double* b) {
     }
     *a = e1 + e2;
     *b = e2;
+    *on = e1;  /* the strip after the row starts this far over (dsp4_road_edge: the row's own end) */
+}
+
+/* Where the strip going on from row j starts, its centre at x (race_3d_row.on_x). */
+static float r3_on_x(float x, int j) {
+    if ((g_r3_track[j].flags & 0x8000u) == 0u) {
+        return x;
+    }
+    double a, b, on;
+    r3_edge(j, &a, &b, &on);
+    return x - (float)on;
 }
 
 static r3_sum r3_sum_step(r3_sum s, int j, bool place) {
@@ -2772,8 +2785,8 @@ static r3_sum r3_sum_step(r3_sum s, int j, bool place) {
     s.d += (double)(int16_t)(place ? T[j + 1].curve : T[j + 1].slope) / 256.0;
     s.v += s.d;
     if (place && (T[j].flags & 0x8000u) != 0u) {
-        double a, b;
-        r3_edge(j, &a, &b);
+        double a, b, on;
+        r3_edge(j, &a, &b, &on);
         const double part = s.d - floor(s.d);
         s.v += a - part;
         s.d += b - part;
@@ -2811,6 +2824,9 @@ static void race_3d_beyond(race_3d_view* f, int view, uint16_t x0, bool colour_r
     /* (no road edges in the VS race: its rows' flags are 0) */
     r3_sum x = r3_sum_fit((uint16_t)(0x34ECu + S->ro), n, true);
     r3_sum e = r3_sum_fit((uint16_t)(0x36ECu + S->ro), n, false);
+    for (int j = 0; j < n; ++j) {
+        f->row[j].on_x = r3_on_x(f->row[j].x, j);
+    }
     const float d = (float)m16((uint16_t)(0x39ECu + S->ro + 2 * (n - 1) + 2));
     const int v = S->vs ? 1 : 0;  /* (its width and colours are read one row on) */
     for (int j = n; j < RACE_3D_ROAD_ROWS && j + 3 < g_r3_track_n; ++j) {
@@ -2823,6 +2839,7 @@ static void race_3d_beyond(race_3d_view* f, int view, uint16_t x0, bool colour_r
         race_3d_row* r = &f->beyond[f->beyond_n++];
         memset(r, 0, sizeof *r);
         r->x = -(float)(x.v - 0.5);
+        r->on_x = r3_on_x(r->x, j);
         r->y = -(float)(e.v - 0.5);
         r->z = RACE_3D_FOCAL + d + 128.0f * (float)(j - n + 1);
         r->kind = add != 0u ? 1u : 0u;
@@ -2861,6 +2878,8 @@ typedef struct {
     bool car;
     uint8_t kind, look;     /* an object: its kind and its entry's bits that change its picture; a car:
                                look its colours */
+    uint8_t order;          /* an object: which of its entry's headers (a bonus ball, then its shadow; a
+                               group's four): not its height, which a floating one changes */
     uint8_t at;             /* which of its entry's places (0 p, 1 -p, 2 -p - $80, 3 p + $80) */
     bool second;
     int16_t height;
@@ -2881,8 +2900,10 @@ static void race_3d_far_note(const race_tap_stream* s) {
         g_r3_far_race = g_hd_rp->generation;
         g_r3_far_n = 0;
     }
+    int order = 0;
     for (int i = 0; i < s->objects; ++i) {
         const race_tap_object* o = &s->object[i];
+        order = !o->car && i > 0 && !s->object[i - 1].car && s->object[i - 1].entry == o->entry ? order + 1 : 0;
         if (o->h < 256u || o->h > 2400u || o->parts == 0 || o->parts > 8) {
             continue;  /* near: its farther pictures come first on the road */
         }
@@ -2899,20 +2920,23 @@ static void race_3d_far_note(const race_tap_stream* s) {
             q.look = (uint8_t)(m8((uint16_t)(0x8CB5u + o->entry)) & R3_FAR_LOOK);
             const int p = (int16_t)r3_twelve_bits(m8((uint16_t)(0x8CB3u + o->entry)));
             const int places[4] = {p, -p, -p - 0x80, p + 0x80};
-            int a = 0;
-            while (a < 4 && places[a] != o->place) {
-                ++a;
+            int a = 4;
+            for (int k = 0; k < 4; ++k) {
+                if (places[k] == o->place) {
+                    a = a == 4 ? k : 5;
+                }
             }
-            if (a == 4) {
-                continue;
+            if (a > 3) {
+                continue;  /* none of them, or one that two of them give (another entry tells) */
             }
             q.at = (uint8_t)a;
+            q.order = (uint8_t)order;
         }
         int at = 0;
         while (at < g_r3_far_n) {
             const r3_far_picture* t = &g_r3_far[at];
             if (t->car == q.car && t->kind == q.kind && t->look == q.look
-                && (q.car || (t->at == q.at && t->second == q.second && t->height == q.height))) {
+                && t->order == q.order) {
                 break;
             }
             ++at;

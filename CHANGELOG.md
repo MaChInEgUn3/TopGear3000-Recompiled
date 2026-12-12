@@ -17,7 +17,8 @@
   Original view (the game's own camera).
 - The game itself is untouched: the same race, timing and sound (a test checks the game's memory is
   the same with 3D on and off).
-- Known limits: the cards are flat whatever the camera; right after a quick save is loaded a view
+- Known limits: the cards are flat whatever the camera; on the far part of the road an object of a
+  kind not yet seen in the race appears only as you get nearer, the first time; right after a quick save is loaded a view
   can show the original picture for a moment; what is exact and what is approximated is in
   docs/DECISIONS.md, "3D mode (experimental)" and the sections after it.
 

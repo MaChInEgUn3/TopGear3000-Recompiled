@@ -138,18 +138,30 @@ void port_tap_end(void) {
 const race_tap_stream* race_tap_find(int cx, int cy, const uint8_t* oam) {
     for (int back = 0; back < TAP_STREAMS; ++back) {
         const race_tap_stream* s = &g_tap[(g_tap_at + TAP_STREAMS - back) % TAP_STREAMS];
-        if (!s->done || s->overflow || s->cx != cx || s->cy != cy || s->sent == 0) {
+        if (!s->done || s->overflow || s->cx != cx || s->cy != cy) {
             continue;
         }
-        for (int at = 0; at + s->sent <= 128; ++at) {
+        if (s->sent == 0) {  /* nothing on the road (a VS demo's start): no sprite shown either */
+            int shown = 0;
+            for (int i = 0; i < 128; ++i) {
+                shown += oam[i * 4 + 1] < 224u;
+            }
+            if (shown == 0) {
+                return s;
+            }
+            continue;
+        }
+        /* (with the table full the game drops the last part's second entry, its crest mask given) */
+        for (int at = 0; at + s->sent <= 128 + 1; ++at) {
+            const int n = at + s->sent > 128 ? 128 - at : s->sent;
             int i = 0;
-            for (; i < s->sent; ++i) {
+            for (; i < n; ++i) {
                 const uint8_t* e = &oam[(at + i) * 4];
                 if ((e[0] | (e[1] << 8)) != s->out[i][0] || (e[2] | (e[3] << 8)) != s->out[i][1]) {
                     break;
                 }
             }
-            if (i == s->sent) {
+            if (i == n) {
                 return s;
             }
         }

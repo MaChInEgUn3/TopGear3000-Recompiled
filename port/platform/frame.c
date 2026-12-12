@@ -849,8 +849,8 @@ static void race_3d_check_line(const char* what) {
            g_r3c.cards[RACE_3D_CARD_OWN], g_r3c.cards[RACE_3D_CARD_OWN_BOX], g_r3c.cards[RACE_3D_CARD_BOX],
            g_r3c.split_3d, g_r3c.views_2d - g_r3c.vs_views_2d, g_r3c.vs_3d, g_r3c.vs_views_2d);
     const race_3d_ahead_check a = race_screen_3d_ahead_check();
-    printf("race 3d road ahead%s: %lu rows compared with the game's own, %lu unlike, %lu views cut short\n", what,
-           a.rows, a.unlike, a.cut);
+    printf("race 3d road ahead%s: %lu rows compared with the game's own, %lu unlike, %lu views cut short; %lu views "
+           "without their sprite stream\n", what, a.rows, a.unlike, a.cut, a.no_stream);
     fflush(stdout);
 }
 

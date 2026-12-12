@@ -851,7 +851,7 @@ set_tests_properties(game_race_3d_memory_clean PROPERTIES FIXTURES_SETUP race3d_
 # (DECISIONS "3D: the flick found and the road further": every card from the race's own sprite
 # stream, and the road past the game's rows the same as the game builds a moment later)
 set(_r3_own "[^\n]*cards: [1-9][0-9]* at their own depth, 0 own but by their box, 0 cut by their box")
-set(_r3_ahead "[1-9][0-9]* rows compared with the game's own, 0 unlike, 0 views cut short")
+set(_r3_ahead "[1-9][0-9]* rows compared with the game's own, 0 unlike, 0 views cut short; 0 views without their sprite stream")
 foreach(_r3 on off)
   add_test(NAME game_race_3d_memory_${_r3}
     COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --race-3d-check 300 --race-3d ${_r3}
@@ -1222,7 +1222,7 @@ foreach(_rel eu jp)
     endforeach()
     # (race1_jp.txt's car stands still: no row to compare there)
     set_tests_properties(${_t}_on PROPERTIES PASS_REGULAR_EXPRESSION
-      "${_eu_pass}.*race 3d road ahead total: [0-9]+ rows compared with the game's own, 0 unlike, 0 views cut short")
+      "${_eu_pass}.*race 3d road ahead total: [0-9]+ rows compared with the game's own, 0 unlike, 0 views cut short; 0 views without their sprite stream")
     add_test(NAME ${_t}_same
       COMMAND ${CMAKE_COMMAND} -DA=${_w}_on.bin -DB=${_w}_off.bin
               -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"

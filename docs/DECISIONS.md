@@ -5939,6 +5939,10 @@ compared step by step.
 - **The console's own limits were copied.** The 2D picture drops a part when its line is already
   full, and cuts parts at a crest and at the screen's sides. In the 3D scene that showed as a tree's
   thin slice at the side, or as bare hilltops.
+- **A band of grass across the road where two roads merge.** At a road edge (`road_edge_send`, flag
+  `$8001` / `$8002`) road 1 goes over to the other road's line from one row to the next. The 3D joined
+  the two places with one strip, so for that strip there was no road in front of the car. Seen in the
+  split race of race1_demos.txt (41336); one player has them on track 17 (race_track17.txt).
 - **A bite in a coloured lane** (reported by the owner from a picture). Below the first road row the
   lane's edge was taken from the 2D picture's window, also where the window was cut by the screen's
   side, and the cameras behind see past that side (shop_lvl5 frame 6200).
@@ -5958,33 +5962,70 @@ compared step by step.
   track event. Nothing is written and none of the game's functions is called.
   - Their places go on with the projection's own sums (each row the curve joins the turn, and the turn
     the place). The fractions the memory does not keep come from a straight line through the game's
-    27 or 28 rows.
+    27 or 28 rows. Checked by giving it only the first 20 rows and comparing the last one: 0.02 to
+    0.12 world units off on average, 1.0 at worst (about 46,000 views, four races).
   - **The check:** the game builds the same rows itself when it gets there. Every --race-3d-check run
     compares them word for word and prints how many (`race 3d road ahead`). On all three cartridges,
-    one player, split and VS: more than 70,000 rows compared, the farthest shown among them, none
+    one player, split and VS: more than 100,000 rows compared, the farthest shown among them, none
     unlike.
 - **The objects and cars on those rows** come from the track's table (`$8CB3`) and the cars'
   records. Their pictures are the farthest the game has drawn of the same kind and colours in this
-  race, kept as pictures (the game loads others into the same place of its sprite memory). An
-  object of a kind not seen yet this race is missing until it is seen. These pictures also stand in
+  race, kept as pictures (the game loads others into the same place of its sprite memory). One
+  picture a kind, its colours and its place in the entry (a bonus ball, its shadow): not its height,
+  which a floating object changes, or the ball would be kept at each height and drawn at all of them.
+  An object of a kind not seen yet this race is missing until it is seen. These pictures also stand in
   for the farthest objects the game leaves out when its sprite table is full.
 - **The far colours:** from 1400 units on, a row's colours go toward the mean of the 8 rows around it. The
   grass's stripes repeat every 8 rows, so the mean does not change as they move. No fade toward the
   horizon any more. (The flat green above some crests, shop_lvl5 3320, is the game's own background
   picture; the 2D shows it too.)
 - **The sky's bottom** stands on the highest ground the camera sees (the game's camera: as before).
+- **Forks and merges:** the strip after a road edge starts on the other road's line (as
+  `dsp4_road_edge` moves the row's end), and where they merge road 2 starts on that same row.
+  - The last visible row worked out from the rows before the edge: mostly within 1 unit, 16 at worst
+    (3,000 views), but for two steps of race1_demos.txt. In those two the game's own rows are broken
+    for one step as the roads merge, and the road is gone from the 2D picture too: the original's own
+    blink, kept.
 - **The lane's edge** where the screen cut it: the first row's own edge, or the row's under the car.
 - **The game's own camera** (Original view) shows none of the added rows or their objects.
 
 **Measured:**
 
 - Each object followed by its place on the track, step by step, through whole races: gone for one
-  step in 10 of 96,257 cases (one player), 17 of 49,235 (split), 13 of 219,116 (VS), 70 of 128,647
-  (autopilot_60k.txt). No depth out of order. The few left were not each looked at.
-- The game camera's self-check on shop_lvl5, 2600 to 7820 every 180: 94.9% to 98.9% of the pixels the
-  same, 98.0% to 99.6% within 24 (measured with the new cards, before the road was made longer).
-- A real window (768x672, GPU renderer, real time), read back at every refresh: 3,125 race pictures,
-  all in 3D, none black or in 2D between them, none missed. Six one-refresh brightness changes; the two stretches looked at
+  step in 0 of 104,235 cases (one player), 0 of 54,015 (split), 0 of 256,417 (VS) and 79 of 136,854
+  (autopilot_60k.txt).
+  - Those 79 were six pictures that fell back to the old way: with its sprite table exactly full the
+    game drops the last entry, and the notes did not match. They match now. Every --race-3d-check run
+    counts such views (`views without their sprite stream`).
+- Objects appearing nearer than the road's end: 22 in one race of shop_lvl5, 23 in the split, 25 and
+  20 in the two VS views driven, 96 in autopilot_60k.txt (its six fallback pictures among them). They
+  are of a few kinds, seen for the first time in that race.
+- Pixels that show for one step only (they differ by more than 60 from both neighbouring steps, which
+  agree within 20), a step on average, the 2D picture doubled in size beside the 3D:
+
+  | Frames | 2D | 3D before | 3D now |
+  | --- | --- | --- | --- |
+  | shop_lvl5 3000-3500 | 1,533 | 1,286 | 1,454 |
+  | shop_lvl5 4000-4500 | 1,061 | 879 | 984 |
+  | VS 4400-4800 | 1,205 | 856 | 994 |
+
+  This counts the stripes and the trees going by, so it does not find the flick: it did not see the
+  split's black ground either. The 3D stays under the 2D; it has gone up, with more objects drawn
+  and drawn whole.
+- The game camera's self-check, with all of it in:
+
+  | Race | Pictures | Pixels the same | Within 24 |
+  | --- | --- | --- | --- |
+  | One player (shop_lvl5) | 30 | 94.9% to 98.9% | 98.0% to 99.6% |
+  | Split (split_hold) | 16 | 93.4% to 97.5% | 97.3% to 99.1% |
+  | VS (vs_four_players) | 17 | 91.6% to 94.7% | 97.6% to 98.5% |
+  | A track with forks (race_track17) | 26 | 92.4% to 97.8% | 95.5% to 99.6% |
+
+- A real window (768x672, GPU renderer, real time) read back at every refresh, the split race to frame
+  9800: 3,145 pictures in 3D in a row, no refresh missed, no half of the picture that gets lighter or
+  darker for one step, no jump in the black pixels.
+- The same for one player, before the last changes (forks, the far colours' 8 rows): 3,125 race
+  pictures, all in 3D, none black or in 2D between them, none missed. Six one-refresh brightness changes; the two stretches looked at
   were the game's own blinking "RECHARGE!", with only that and the clock changing inside a step.
 - The facts and the scene: 1.0 to 2.5 ms a picture.
 

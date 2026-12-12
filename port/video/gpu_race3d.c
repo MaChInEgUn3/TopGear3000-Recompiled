@@ -208,6 +208,7 @@ static const float k_no_uv[4][2] = {{-1.0f, 0.0f}, {-1.0f, 0.0f}, {-1.0f, 0.0f},
 /* A point of the road's centre line (either road) at one end of a strip. */
 typedef struct {
     float x, y, z, x2, l2, r2;
+    float on_x;  /* x for the strip going on from here (race_3d_row.on_x) */
 } r3_end;
 
 /* How far the ground must reach sideways at depth z (camera space) to fill the screen from the
@@ -239,12 +240,14 @@ static void road_strip(const r3_end* a, const r3_end* b, const race_3d_run* run,
     }
 }
 
+#define R3_ROAD2_LIFT 0.75f
+
 /* One strip of road 2 over its span at each end, a little above road 1. */
 static void road2_strip(const r3_end* a, const r3_end* b, const race_3d_run* run, int runs, float colour[4][4]) {
     if (a->r2 < a->l2 || b->r2 < b->l2) {
         return;
     }
-    const float lift = 0.75f;
+    const float lift = R3_ROAD2_LIFT;
     for (int i = 0; i < runs; ++i) {
         /* the outermost runs go on past the picture's sides (the picture wraps; its sides are grass) */
         const float u0 = i == 0 ? -1.0e5f : run[i].u0, u1 = i == runs - 1 ? 1.0e5f : run[i].u1;
@@ -267,7 +270,7 @@ static void road2_strip(const r3_end* a, const r3_end* b, const race_3d_run* run
 }
 
 static r3_end end_of_row(const race_3d_row* r) {
-    r3_end e = {r->x, r->y, r->z, r->x2, r->l2, r->r2};
+    r3_end e = {r->x, r->y, r->z, r->x2, r->l2, r->r2, r->on_x};
     return e;
 }
 
@@ -327,7 +330,8 @@ static r3_end end_before(const race_3d_view* f, float z) {
     const float dz = r1->z - r0->z;
     const float t = dz > 1.0f ? (z - r0->z) / dz : 0.0f;
     r3_end e = {r0->x + (r1->x - r0->x) * t, r0->y + (r1->y - r0->y) * t, z, r0->x2 + (r1->x2 - r0->x2) * t,
-                r0->l2, r0->r2};
+                r0->l2, r0->r2, 0.0f};
+    e.on_x = e.x;
     return e;
 }
 
@@ -495,11 +499,22 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
         /* road 1 from the view's road picture (the VS race's right views: picture 1) */
-        road_strip(&ends[s], &ends[s + 1], all->run[f->road][r->kind], all->runs[f->road][r->kind], colours[s + 1][0]);
+        r3_end from = ends[s];
+        from.x = from.on_x;
+        road_strip(&from, &ends[s + 1], all->run[f->road][r->kind], all->runs[f->road][r->kind], colours[s + 1][0]);
     }
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
-        road2_strip(&ends[s], &ends[s + 1], all->run[1][r->kind], all->runs[1][r->kind], colours[s + 1][1]);
+        r3_end from = ends[s];
+        if (from.on_x != from.x && from.r2 < from.l2) {
+            /* a merge: road 1 goes over to the joining road's line here, and the road driven on goes
+               on as road 2, from this row on (without this, one strip of neither: a band of grass
+               across the road, race1_demos.txt 41336) */
+            from.l2 = ends[s + 1].l2;
+            from.r2 = ends[s + 1].r2;
+            from.y -= R3_ROAD2_LIFT;  /* from road 1's own height: no hairline between the two */
+        }
+        road2_strip(&from, &ends[s + 1], all->run[1][r->kind], all->runs[1][r->kind], colours[s + 1][1]);
     }
     /* the cards, upright at their depth, a hair in front of the road they stand on */
     static const float white[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -850,7 +865,7 @@ static bool probe(void) {
     fv->rows = 2;
     for (int j = 0; j < 2; ++j) {
         race_3d_row* r = &fv->row[j];
-        r->x = 0.0f;
+        r->x = r->on_x = 0.0f;
         r->y = -51.0f;
         r->z = 300.0f + 2000.0f * (float)j;
         r->l2 = 1.0f;
