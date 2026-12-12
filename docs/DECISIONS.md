@@ -6028,6 +6028,7 @@ compared step by step.
   pictures, all in 3D, none black or in 2D between them, none missed. Six one-refresh brightness changes; the two stretches looked at
   were the game's own blinking "RECHARGE!", with only that and the clock changing inside a step.
 - The facts and the scene: 1.0 to 2.5 ms a picture.
+- The whole suite at d38dfd3: Windows 314 of 314; Linux 314, none failed (the GPU tests skip there).
 
 ## 3D: the car's size and the far distance (2026-12-10)
 
