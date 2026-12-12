@@ -328,7 +328,7 @@ Opções de linha de comando:
 
 ## Corrida 3D (experimental)
 
-**Desligada por padrão, e não vem no download da v0.1.0-beta (compile do código, ou espere a próxima versão).** Video > **3D race (experimental)** (ou `[video] race_3d=on`, ou
+**Desligada por padrão; vem no download desde a v0.2.0-beta.** Video > **3D race (experimental)** (ou `[video] race_3d=on`, ou
 `--race-3d on`) desenha a corrida como uma cena 3D de verdade, no lugar da imagem plana da pista
 do SNES, vista de trás e um pouco acima do carro (atrás e acima da câmera do próprio jogo,
 olhando a pista um pouco de cima; desde 2026-12-10 mais perto que antes, então o carro fica
@@ -338,8 +338,9 @@ corrida dividida cada metade, e na corrida VS cada uma das quatro telas, é uma 
 a pista e os carros daquele jogador:
 
 * **A pista** é montada a cada quadro com as linhas da pista que o próprio jogo calcula para a
-  imagem dele (onde a pista está, a que altura e a que distância, 27 linhas à frente): as faixas,
-  as bordas e as listras nas cores do jogo, a segunda pista (bifurcações, faixas coloridas, a linha
+  imagem dele (onde a pista está, a que altura e a que distância, 27 linhas à frente), e mais 32
+  linhas depois delas, calculadas com os mesmos dados da pista (instantes depois o próprio jogo
+  calcula essas linhas, e um teste confere que são iguais): as faixas, as bordas e as listras nas cores do jogo, a segunda pista (bifurcações, faixas coloridas, a linha
   de chegada) e o chão até os lados.
 * **Os carros, os objetos da beira da pista e o cenário** ficam em pé na cena como cartões planos
   feitos com os próprios desenhos do jogo (os mesmos que o port já desenha a partir do seu
@@ -361,9 +362,10 @@ do HUD. Com `--debug-report`, o relatório diz quando e por quê (linhas `# 3d:`
 **A câmera** é você quem escolhe: Video > **3D camera** (ou `[video] race_3d_camera=`, ou
 `--race-3d-camera`): **Chase** (atrás e acima do carro, o padrão), **Low chase** (mais perto e mais
 baixa), **High** (bem alta, as curvas da pista vistas do alto) ou **Original view** (`game`: a
-câmera do próprio jogo; aí a imagem 3D fica por cima da original). Ao longe, a pista e o chão
-somem aos poucos na cor do horizonte: o jogo só calcula a pista 27 linhas à frente, e depois delas
-não tem pista para mostrar.
+câmera do próprio jogo; aí a imagem 3D fica por cima da original, e a pista acaba onde a do jogo
+acaba). Nas outras, a pista, com os objetos da beira e os carros, vai até mais ou menos o dobro da
+distância da imagem do jogo. Ao longe, as listras da pista e da grama se misturam na cor média
+delas, para não ficarem tremendo.
 
 Os cartões ainda são desenhos planos (um carro visto de uma câmera mais alta mostra o mesmo lado
 que o jogo desenha). Como funciona, o que é exato e o que é aproximado, e por que não é um

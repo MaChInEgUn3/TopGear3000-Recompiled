@@ -848,6 +848,9 @@ static void race_3d_check_line(const char* what) {
            what, g_r3c.checked, g_r3c.in_3d, g_r3c.in_2d, g_r3c.in_3d != 0u ? g_r3c.ms / (double)g_r3c.in_3d : 0.0,
            g_r3c.cards[RACE_3D_CARD_OWN], g_r3c.cards[RACE_3D_CARD_OWN_BOX], g_r3c.cards[RACE_3D_CARD_BOX],
            g_r3c.split_3d, g_r3c.views_2d - g_r3c.vs_views_2d, g_r3c.vs_3d, g_r3c.vs_views_2d);
+    const race_3d_ahead_check a = race_screen_3d_ahead_check();
+    printf("race 3d road ahead%s: %lu rows compared with the game's own, %lu unlike, %lu views cut short\n", what,
+           a.rows, a.unlike, a.cut);
     fflush(stdout);
 }
 
@@ -880,13 +883,13 @@ static void race_3d_cards_line(void) {
         owners += f->owners;
         for (int i = 0; i < f->cards; ++i) {
             const race_3d_card* a = &f->card[i];
-            if (a->from != RACE_3D_CARD_OWN) {
+            if (a->from != RACE_3D_CARD_OWN || a->ahead) {
                 continue;
             }
             ++own;
             for (int j = i + 1; j < f->cards; ++j) {
                 const race_3d_card* b = &f->card[j];
-                if (b->from == RACE_3D_CARD_OWN && a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1
+                if (b->from == RACE_3D_CARD_OWN && !b->ahead && a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1
                     && (a->z - b->z > 1.0f || b->z - a->z > 1.0f)) {
                     ++pairs;
                     car_pairs += a->owner == RACE_3D_OWNER_CAR && b->owner == RACE_3D_OWNER_CAR;

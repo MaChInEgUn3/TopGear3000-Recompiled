@@ -195,10 +195,11 @@ const char* race_screen_gpu_declined(void);
 #define RACE_3D_CX 128.0f      /* the road picture's centre column 511.5 shows at 128 - x h / 32768 */
 #define RACE_3D_HORIZON 169.0f /* a row's first line is 169 + e h / 32768 (measured: the band list) */
 #define RACE_3D_ROWS 32        /* the rows ahead: 27 or 28 in every race measured */
+#define RACE_3D_ROAD_ROWS 60   /* the rows with those continued past the game's (race_3d_view.beyond) */
 #define RACE_3D_RUNS 48        /* runs of one colour number across the road picture's line */
-#define RACE_3D_CARDS 128      /* sprite groups (at most one a sprite-table entry) */
+#define RACE_3D_CARDS 384      /* sprite groups (at most one a sprite-table entry) */
 #define RACE_3D_ATLAS_ROW (3 * SCREEN_HEIGHT)   /* the cards' own pictures start on this texture row */
-#define RACE_3D_ATLAS_ROWS (2 * SCREEN_HEIGHT)
+#define RACE_3D_ATLAS_ROWS (5 * SCREEN_HEIGHT)
 #define RACE_3D_LAYER_ROWS (RACE_3D_ATLAS_ROW + RACE_3D_ATLAS_ROWS)  /* the layers' texture: objects,
                                                    HUD, background, then the cards' own pictures */
 typedef struct {
@@ -224,6 +225,8 @@ typedef struct {
     int16_t x0, y0, x1, y1; /* its box in the 256x224 picture, [x0, x1) x [y0, y1) */
     int16_t u, v;           /* its picture's top left texel in the layers' texture */
     float z;                /* its depth (camera space) */
+    bool ahead;             /* past the game's rows: its place in wx0 .. wy1 (camera space), not x0 .. y1 */
+    float wx0, wy0, wx1, wy1;  /* its left and top, right and bottom */
     uint8_t from;           /* RACE_3D_CARD_* */
     uint8_t owner;          /* RACE_3D_OWNER_*: whose sprites (RACE_3D_CARD_BOX: none) */
 } race_3d_card;
@@ -246,6 +249,10 @@ typedef struct {
                                            their own road) */
     int rows;
     race_3d_row row[RACE_3D_ROWS];      /* nearest first */
+    int beyond_n;                       /* the road past the game's last row, from the same track data:
+                                           RACE_3D_ROAD_ROWS - rows of them, or fewer (then a reason
+                                           is counted: race_screen_3d_ahead_check) */
+    race_3d_row beyond[RACE_3D_ROAD_ROWS];
     int cards;
     race_3d_card card[RACE_3D_CARDS];
     int owners;                         /* cars and roadside objects the tables placed on the rows */
@@ -279,5 +286,12 @@ void race_screen_3d_record(bool on);
    picture (forced blank, nothing drawn yet): no 3D and no reason to report. */
 bool race_screen_3d_facts(race_3d_facts* f, const uint32_t* fb, bool* blank);
 const char* race_screen_3d_declined(void);
+/* The road past the game's rows, checked against the game: a few steps later it builds the same rows
+   itself. `rows` compared since the start, `unlike` of them different in any word, `cut` views whose
+   road could not be continued all the way. */
+typedef struct {
+    unsigned long rows, unlike, cut;
+} race_3d_ahead_check;
+race_3d_ahead_check race_screen_3d_ahead_check(void);
 
 #endif

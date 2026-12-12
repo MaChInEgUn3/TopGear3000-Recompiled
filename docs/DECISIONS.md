@@ -5915,6 +5915,79 @@ $2FF0-$2FFF hold $0000 through the second VS race. Their last write is clear_vra
 13667) before the league table; no DMA or VMDATA write after it touches either range, through step
 33300. So the port's rule (zeros where the race never sends them) holds for a later VS race too.
 
+## 3D: the flick found and the road further (2026-12-12)
+
+This replaces what "3D: the car's size and the far distance" below says about the flick ("the game's
+own") and about the road past the 27th row ("not started"). Both were wrong or are done.
+
+**Why the flick was not found before.** The earlier test compared each picture with the ones right
+before and after it. A race step is shown for two refreshes or more, so a picture's neighbour is its
+own repeat, and something missing for one step never stood out. This time the 3D's facts (the sky's
+line, the far colour, each card's depth and whose it is) were written out for whole races and
+compared step by step.
+
+**What was wrong, all of it the 3D's own:**
+
+- **The far ground's colour.** It faded toward the colour of the 2D picture's line just above the
+  road. That line is a mountain, a tree or the sky from one step to the next. In the split race's
+  bottom view, with a hill up to the top of the view, it is the black divider: half the ground went
+  black for one step (split_hold.txt frames 9443 and 9715). In one shop_lvl5 race the colour jumped
+  by a tenth or more 45 times.
+- **Whose sprite is whose.** Each sprite was given to a car or an object by where it stood on the
+  screen. Neighbouring posts took each other's for a step: in one shop_lvl5 race an object followed
+  had no sprite at all in 385 steps, between two where it had.
+- **The console's own limits were copied.** The 2D picture drops a part when its line is already
+  full, and cuts parts at a crest and at the screen's sides. In the 3D scene that showed as a tree's
+  thin slice at the side, or as bare hilltops.
+- **A bite in a coloured lane** (reported by the owner from a picture). Below the first road row the
+  lane's edge was taken from the 2D picture's window, also where the window was cut by the screen's
+  side, and the cameras behind see past that side (shop_lvl5 frame 6200).
+
+**What it is now:**
+
+- **The sprites noted as the game sends them** (port/screens/race_tap.c). The decomp's race.c,
+  mode1.c and vs.c are compiled with five of its sprite list functions' names turned into ours;
+  each notes what it is given (the object's scale and place, each part's place and tile word) and
+  calls the decomp's own. The submodule is untouched, the game's memory is not written, and the
+  notes are outside the saved state. The 3D picture uses the stream whose entries are the ones in the
+  sprite table shown. Parts the 2D picture leaves out are drawn. Just after a state load, until the
+  next stream, the old way is used.
+- **The road past the game's rows** (race_screen.c, "The road past the game's rows"): the rows 28 to
+  59, from the same track data the game's builders read (`$82:DFAD`, `$82:E503`, `$85:BF78`), with
+  their state carried on in plain variables: the kept height, the armed jump, the segment, the last
+  track event. Nothing is written and none of the game's functions is called.
+  - Their places go on with the projection's own sums (each row the curve joins the turn, and the turn
+    the place). The fractions the memory does not keep come from a straight line through the game's
+    27 or 28 rows.
+  - **The check:** the game builds the same rows itself when it gets there. Every --race-3d-check run
+    compares them word for word and prints how many (`race 3d road ahead`). On all three cartridges,
+    one player, split and VS: more than 70,000 rows compared, the farthest shown among them, none
+    unlike.
+- **The objects and cars on those rows** come from the track's table (`$8CB3`) and the cars'
+  records. Their pictures are the farthest the game has drawn of the same kind and colours in this
+  race, kept as pictures (the game loads others into the same place of its sprite memory). An
+  object of a kind not seen yet this race is missing until it is seen. These pictures also stand in
+  for the farthest objects the game leaves out when its sprite table is full.
+- **The far colours:** from 1400 units on, a row's colours go toward the mean of the 8 rows around it. The
+  grass's stripes repeat every 8 rows, so the mean does not change as they move. No fade toward the
+  horizon any more. (The flat green above some crests, shop_lvl5 3320, is the game's own background
+  picture; the 2D shows it too.)
+- **The sky's bottom** stands on the highest ground the camera sees (the game's camera: as before).
+- **The lane's edge** where the screen cut it: the first row's own edge, or the row's under the car.
+- **The game's own camera** (Original view) shows none of the added rows or their objects.
+
+**Measured:**
+
+- Each object followed by its place on the track, step by step, through whole races: gone for one
+  step in 10 of 96,257 cases (one player), 17 of 49,235 (split), 13 of 219,116 (VS), 70 of 128,647
+  (autopilot_60k.txt). No depth out of order. The few left were not each looked at.
+- The game camera's self-check on shop_lvl5, 2600 to 7820 every 180: 94.9% to 98.9% of the pixels the
+  same, 98.0% to 99.6% within 24 (measured with the new cards, before the road was made longer).
+- A real window (768x672, GPU renderer, real time), read back at every refresh: 3,125 race pictures,
+  all in 3D, none black or in 2D between them, none missed. Six one-refresh brightness changes; the two stretches looked at
+  were the game's own blinking "RECHARGE!", with only that and the clock changing inside a step.
+- The facts and the scene: 1.0 to 2.5 ms a picture.
+
 ## 3D: the car's size and the far distance (2026-12-10)
 
 **The owner's report:** in 3D the car is too small, the picture "flicks" now and then, and the

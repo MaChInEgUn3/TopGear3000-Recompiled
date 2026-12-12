@@ -326,7 +326,7 @@ Command-line options:
 
 ## 3D race (experimental)
 
-**Off by default, and not in the v0.1.0-beta download (build from source, or wait for the next release).** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
+**Off by default; in the downloads since v0.2.0-beta.** Video > **3D race (experimental)** (or `[video] race_3d=on`, or `--race-3d
 on`) draws the race as a real 3D scene instead of the SNES's flat road picture, seen from behind
 and a little above the car (behind and above the game's own camera, looking slightly down on the
 road; since 2026-12-10 closer than before, so the car is bigger). The
@@ -335,9 +335,10 @@ one-player race, the split race (1 PLAYER SPLIT and the two-player race) and the
 each of the four views, is its own 3D scene, from that player's own road and cars:
 
 * **The road** is built every frame from the road's rows the game itself computes for its own
-  picture (where the road is, how high and how far, 27 rows ahead): its lanes, edges and stripes
-  in the game's colours, the second road (forks, coloured lanes, the finish line), and the ground
-  out to the sides.
+  picture (where the road is, how high and how far, 27 rows ahead), and 32 more rows past them
+  worked out from the same track data (a few moments later the game computes those rows itself, and
+  a test checks they are the same): its lanes, edges and stripes in the game's colours, the second
+  road (forks, coloured lanes, the finish line), and the ground out to the sides.
 * **The cars, the roadside objects and the scenery** stand in the scene as flat cards made from the
   game's own pictures (the ones the port already draws from your cartridge). Each car and each
   roadside object is its own card, whole, at its own distance, taken from the game's own tables
@@ -358,9 +359,10 @@ why (`# 3d:` lines).
 **The camera** is yours to choose: Video > **3D camera** (or `[video] race_3d_camera=`, or
 `--race-3d-camera`): **Chase** (behind and above the car, the default), **Low chase** (closer and
 lower), **High** (far above, the road's bends seen from the air) or **Original view** (`game`:
-the game's own camera; the 3D picture then lies over the original one). Far away the road and the
-ground fade toward the horizon: the game computes the road only 27 rows ahead, and past them it has
-no road to show.
+the game's own camera; the 3D picture then lies over the original one, and the road ends where the
+game's does). With the others the road, with its roadside objects and cars, goes on about twice as
+far as in the game's own picture. Far away the stripes of the road and the grass blend into their
+mean colour, so they do not shimmer.
 
 The cards are still flat pictures (a car seen from a higher camera shows the same side the game
 draws). How it works, what is exact and what is approximated, and why it is not an emulator:

@@ -37,7 +37,7 @@ typedef struct {
     float colour[4];
 } r3_vertex;
 
-#define R3_MAX_VERTICES 65536
+#define R3_MAX_VERTICES 196608
 #define R3_LAYER_W SCREEN_WIDTH
 #define R3_LAYER_H RACE_3D_LAYER_ROWS
 #define R3_NEAR 4.0f
@@ -176,18 +176,6 @@ static void colour_of(uint32_t argb, float out[4]) {
     out[3] = 1.0f;
 }
 
-/* The fade toward the horizon (not the game's: the road's rows end at the 27th, and past them the
-   game has no road to show; from a camera above the game's the end would show as an edge). From
-   z0 on, the road's and the ground's colours go toward the colour of the 2D picture's horizon line
-   just above the road, at most `most` of the way at the farthest row z1 (since 2026-12-10 all the
-   way: at 0.7 a third of the road's colour stayed at its end, a visible cut against the horizon).
-   Off for the game's own camera (the self-check). */
-static struct {
-    bool on;
-    float z0, z1, most;
-    float colour[3];
-} g_fog;
-
 static void put(const float p[3], float u, float v, const float c[4]) {
     if (g_nv >= R3_MAX_VERTICES) {
         g_full = true;
@@ -198,13 +186,6 @@ static void put(const float p[3], float u, float v, const float c[4]) {
     o->uv[0] = u;
     o->uv[1] = v;
     memcpy(o->colour, c, sizeof o->colour);
-    if (g_fog.on && u < 0.0f && p[2] > g_fog.z0) {
-        float t = (p[2] - g_fog.z0) / (g_fog.z1 - g_fog.z0);
-        t = (t > 1.0f ? 1.0f : t) * g_fog.most;
-        for (int i = 0; i < 3; ++i) {
-            o->colour[i] = c[i] + (g_fog.colour[i] - c[i]) * t;
-        }
-    }
 }
 
 /* A quad a b c d (in order round it) as two triangles; uv per corner (u < 0: the colour alone). */
@@ -238,7 +219,7 @@ static float ground_reach(float z) {
 }
 
 /* One strip of road 1 from end a (near) to b (far): its runs, the outermost reaching the sides. */
-static void road_strip(const r3_end* a, const r3_end* b, const race_3d_run* run, int runs, const uint32_t colour[4]) {
+static void road_strip(const r3_end* a, const r3_end* b, const race_3d_run* run, int runs, float colour[4][4]) {
     for (int i = 0; i < runs; ++i) {
         float a0 = run[i].u0, a1 = run[i].u1, b0 = run[i].u0, b1 = run[i].u1;
         if (i == 0) {
@@ -251,8 +232,7 @@ static void road_strip(const r3_end* a, const r3_end* b, const race_3d_run* run,
             a1 = ra > a1 ? ra : a1;
             b1 = rb > b1 ? rb : b1;
         }
-        float c[4];
-        colour_of(colour[run[i].n - 1u], c);
+        const float* c = colour[run[i].n - 1u];
         const float p0[3] = {a->x + a0, a->y, a->z}, p1[3] = {a->x + a1, a->y, a->z};
         const float p2[3] = {b->x + b1, b->y, b->z}, p3[3] = {b->x + b0, b->y, b->z};
         quad(p0, p1, p2, p3, k_no_uv, c);
@@ -260,7 +240,7 @@ static void road_strip(const r3_end* a, const r3_end* b, const race_3d_run* run,
 }
 
 /* One strip of road 2 over its span at each end, a little above road 1. */
-static void road2_strip(const r3_end* a, const r3_end* b, const race_3d_run* run, int runs, const uint32_t colour[4]) {
+static void road2_strip(const r3_end* a, const r3_end* b, const race_3d_run* run, int runs, float colour[4][4]) {
     if (a->r2 < a->l2 || b->r2 < b->l2) {
         return;
     }
@@ -279,8 +259,7 @@ static void road2_strip(const r3_end* a, const r3_end* b, const race_3d_run* run
         if (b0 > b1) {
             b0 = b1 = (b0 + b1) * 0.5f;
         }
-        float c[4];
-        colour_of(colour[run[i].n - 1u], c);
+        const float* c = colour[run[i].n - 1u];
         const float p0[3] = {a->x2 + a0, a->y + lift, a->z}, p1[3] = {a->x2 + a1, a->y + lift, a->z};
         const float p2[3] = {b->x2 + b1, b->y + lift, b->z}, p3[3] = {b->x2 + b0, b->y + lift, b->z};
         quad(p0, p1, p2, p3, k_no_uv, c);
@@ -290,6 +269,55 @@ static void road2_strip(const r3_end* a, const r3_end* b, const race_3d_run* run
 static r3_end end_of_row(const race_3d_row* r) {
     r3_end e = {r->x, r->y, r->z, r->x2, r->l2, r->r2};
     return e;
+}
+
+/* The rows' colours, far ones evened out. The game's road and grass change colour every few rows; far
+   away those rows are less than a line each, and the picture would show now one, now another of them
+   (it shimmers, also in the 2D picture). From R3_EVEN_FROM on, a row's colour goes toward the mean
+   of the R3_EVEN_ROWS rows around it, as a distant texture is drawn: 8, the number after which the
+   stripes repeat, so the mean stays the same as the rows move under the car. (Until
+   2026-12-12 the far road faded toward the colour of the 2D picture's line above it: that line is
+   the split's black divider, a mountain or a tree from one picture to the next, and the whole far
+   ground flashed with it.) Not for the game's own camera (the self-check). */
+#define R3_EVEN_FROM 1400.0f
+#define R3_EVEN_TO 4200.0f
+#define R3_EVEN_ROWS 8
+static void even_colours(const race_3d_row* const* row, int n, float out[][2][4][4]) {
+    static float plain[RACE_3D_ROAD_ROWS + 2 + SCREEN_HEIGHT][2][4][4];
+    for (int i = 0; i < n; ++i) {
+        for (int road = 0; road < 2; ++road) {
+            for (int c = 0; c < 4; ++c) {
+                colour_of(row[i]->colour[road][c], plain[i][road][c]);
+            }
+        }
+    }
+    memcpy(out, plain, (size_t)n * sizeof plain[0]);
+    if (g.camera == RACE3D_CAMERA_GAME) {
+        return;
+    }
+    for (int i = 0; i < n; ++i) {
+        float t = (row[i]->z - R3_EVEN_FROM) / (R3_EVEN_TO - R3_EVEN_FROM);
+        if (t <= 0.0f) {
+            continue;
+        }
+        t = t > 1.0f ? 1.0f : t;
+        int first = i - R3_EVEN_ROWS / 2;  /* (at the road's far end: its last 8) */
+        first = first > n - R3_EVEN_ROWS ? n - R3_EVEN_ROWS : first;
+        first = first < 0 ? 0 : first;
+        const int count = n - first < R3_EVEN_ROWS ? n - first : R3_EVEN_ROWS;
+        for (int road = 0; road < 2; ++road) {
+            for (int c = 0; c < 4; ++c) {
+                for (int p = 0; p < 3; ++p) {
+                    float sum = 0.0f;
+                    for (int k = first; k < first + count; ++k) {
+                        sum += plain[k][road][c][p];
+                    }
+                    const float own = plain[i][road][c][p];
+                    out[i][road][c][p] = own + (sum / (float)count - own) * t;
+                }
+            }
+        }
+    }
 }
 
 /* Row 0 and row 1's line continued to depth z (road 2's span set by the caller). */
@@ -400,11 +428,29 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     if (!screen_line(camera, fp, &bottom)) {
         bottom = (float)f->first_line;
     }
-    /* on a whole line, as the game's (its line is 169 + the floor of e h / 32768): from the game's
-       own camera the sky then lies exactly where the 2D picture has it */
-    bottom = floorf(bottom + 0.001f);
-    const float top = bottom - (float)(f->first_line - f->y0);
-    const float lo = (float)f->first_line, hi = (float)f->y0;
+    const bool own_camera = g.camera == RACE3D_CAMERA_GAME;
+    if (own_camera) {
+        /* on a whole line, as the game's (its line is 169 + the floor of e h / 32768): from the game's
+           own camera the sky then lies exactly where the 2D picture has it */
+        bottom = floorf(bottom + 0.001f);
+    } else {
+        /* from the others it stands on the highest ground they see, the road past the game's rows
+           with it, so no gap opens between them (a hill nearer than it covers it) */
+        bottom = (float)f->y1;
+        for (int j = 0; j < f->rows + f->beyond_n; ++j) {
+            const race_3d_row* r = j < f->rows ? &f->row[j] : &f->beyond[j - f->rows];
+            const float p[3] = {r->x, r->y, r->z};
+            float line;
+            if (screen_line(camera, p, &line) && line < bottom) {
+                bottom = line;
+            }
+        }
+    }
+    /* (the background's last line holds a sliver of the 2D picture's farthest road row: left out
+       where the sky does not lie on the 2D picture's own lines; it showed as a thin line there) */
+    const int last = own_camera || f->first_line - f->y0 < 4 ? f->first_line : f->first_line - 1;
+    const float top = bottom - (float)(last - f->y0);
+    const float lo = (float)last, hi = (float)f->y0;
     if (top > 0.0f) {
         screen_quad(X0, 0.0f, X1, top, X0, B + hi + 0.25f, X1, B + hi + 0.75f);
     }
@@ -414,31 +460,10 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
     }
     *scene = g_nv;
 
-    /* the fade toward the horizon: the horizon line's average colour, from half the farthest row's
-       depth (not for the game's own camera) */
-    g_fog.on = g.camera != RACE3D_CAMERA_GAME && f->first_line > f->y0 && f->first_line <= SCREEN_HEIGHT;
-    if (g_fog.on) {
-        const uint32_t* line = &all->layers[(size_t)(2 * SCREEN_HEIGHT + f->first_line - 1) * SCREEN_WIDTH];
-        float sum[3] = {0.0f, 0.0f, 0.0f};
-        for (int x = f->x0; x < f->x1; ++x) {  /* the view's own columns */
-            float c[4];
-            colour_of(line[x], c);
-            for (int i = 0; i < 3; ++i) {
-                sum[i] += c[i];
-            }
-        }
-        for (int i = 0; i < 3; ++i) {
-            g_fog.colour[i] = sum[i] / (float)(f->x1 - f->x0);
-        }
-        g_fog.z1 = f->row[f->rows - 1].z;
-        g_fog.z0 = 0.45f * g_fog.z1;
-        g_fog.most = 1.0f;
-        g_fog.on = g_fog.z1 > g_fog.z0 + 1.0f;
-    }
-
     /* the road: behind the camera, to the camera's row (d 0), then row to row */
-    static r3_end ends[RACE_3D_ROWS + 2 + SCREEN_HEIGHT];
-    static const race_3d_row* colours_of[RACE_3D_ROWS + 2 + SCREEN_HEIGHT];
+    static r3_end ends[RACE_3D_ROAD_ROWS + 2 + SCREEN_HEIGHT];
+    static const race_3d_row* colours_of[RACE_3D_ROAD_ROWS + 2 + SCREEN_HEIGHT];
+    static float colours[RACE_3D_ROAD_ROWS + 2 + SCREEN_HEIGHT][2][4][4];
     int ne = 0;
     const float l2_cam = f->near_n > 0 ? f->near_l2[0] : 1.0f, r2_cam = f->near_n > 0 ? f->near_r2[0] : 0.0f;
     ends[ne] = end_before(f, behind_depth());
@@ -462,29 +487,38 @@ static void build_view(const race_3d_facts* all, const race_3d_view* f, const r3
         ends[ne] = end_of_row(&f->row[j]);
         colours_of[ne++] = &f->row[j];
     }
+    for (int j = 0; j < f->beyond_n && !own_camera; ++j) {  /* past the game's rows */
+        ends[ne] = end_of_row(&f->beyond[j]);
+        colours_of[ne++] = &f->beyond[j];
+    }
+    even_colours(colours_of, ne, colours);
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
         /* road 1 from the view's road picture (the VS race's right views: picture 1) */
-        road_strip(&ends[s], &ends[s + 1], all->run[f->road][r->kind], all->runs[f->road][r->kind], r->colour[0]);
+        road_strip(&ends[s], &ends[s + 1], all->run[f->road][r->kind], all->runs[f->road][r->kind], colours[s + 1][0]);
     }
     for (int s = 0; s + 1 < ne; ++s) {
         const race_3d_row* r = colours_of[s + 1];
-        road2_strip(&ends[s], &ends[s + 1], all->run[1][r->kind], all->runs[1][r->kind], r->colour[1]);
+        road2_strip(&ends[s], &ends[s + 1], all->run[1][r->kind], all->runs[1][r->kind], colours[s + 1][1]);
     }
     /* the cards, upright at their depth, a hair in front of the road they stand on */
     static const float white[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     for (int i = 0; i < f->cards; ++i) {
         const race_3d_card* c = &f->card[i];
         const float z = c->z, s = z / RACE_3D_FOCAL, zc = z - 0.5f;
-        const float X0 = ((float)c->x0 - f->cx) * s, X1 = ((float)c->x1 - f->cx) * s;
-        const float Yt = (f->horizon - (float)c->y0) * s, Yb = (f->horizon - (float)c->y1) * s;
+        if (c->ahead && own_camera) {
+            continue;
+        }
+        const float X0 = c->ahead ? c->wx0 : ((float)c->x0 - f->cx) * s;
+        const float X1 = c->ahead ? c->wx1 : ((float)c->x1 - f->cx) * s;
+        const float Yt = c->ahead ? c->wy0 : (f->horizon - (float)c->y0) * s;
+        const float Yb = c->ahead ? c->wy1 : (f->horizon - (float)c->y1) * s;
         const float a[3] = {X0, Yt, zc}, b[3] = {X1, Yt, zc}, cc[3] = {X1, Yb, zc}, d[3] = {X0, Yb, zc};
         const float u0 = (float)c->u / R3_LAYER_W, u1 = (float)(c->u + c->x1 - c->x0) / R3_LAYER_W;
         const float v0 = (float)c->v / R3_LAYER_H, v1 = (float)(c->v + c->y1 - c->y0) / R3_LAYER_H;
         const float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
         quad(a, b, cc, d, uv, white);
     }
-    g_fog.on = false;
 }
 
 /* The vertices of the whole picture: per view its flat part and its scene (r3_ranges), then the

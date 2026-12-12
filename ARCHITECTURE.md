@@ -117,7 +117,13 @@
   segment from `$023E`, the cars by `$1E6A` and their pre-move copies `$FAC1`/`$FAD5`, depths from
   `$38EC` or the ROM table `$83:ACEC`), the sprite table's entries cut into one run an owner by
   where each stands (`race_3d_cards_owned`), each owner's sprites drawn alone into an atlas; phase
-  1's screen groups (`race_3d_cards_by_box`) are the fallback. Phase 3: the facts are a list of
+  1's screen groups (`race_3d_cards_by_box`) are the fallback. Since 2026-12-12 that cut is itself the
+  fallback (just after a state load): `port/screens/race_tap.c` (in tg3000_logic) notes each object's
+  scale and parts as the game sends them, through five renamed sprite list calls in the decomp's
+  race.c, mode1.c and vs.c (CMakeLists.txt), and `race_3d_cards_tapped` makes the cards from that;
+  `race_3d_beyond` / `r3_track_rows` carry the road on from the game's 27 rows to 60 from the track's
+  data, read only and checked against the rows the game builds later, and `race_3d_far_cards` stands
+  the track's objects and the cars on them. Phase 3: the facts are a list of
   views (`race_3d_view`: one, or the split race's two, each with its own pinhole centre line, rows,
   cards and near lines; gpu_race3d.c draws each in its own scissored half with its own camera, then
   the HUD over both); a view's sources are an `r3_src` (the bottom view's rows at `$352C`, tables at

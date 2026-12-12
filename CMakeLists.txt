@@ -25,7 +25,17 @@ if(NOT TG3000_DECOMP_SOURCES)
     "extern/tg3000-decomp/src is empty. Run: git submodule update --init")
 endif()
 
-add_library(tg3000_logic STATIC ${TG3000_DECOMP_SOURCES})
+# port/screens/race_tap.c notes the race's sprites as the game sends them (3D mode): the three files
+# that send them call its port_tap_ functions, which call the decomp's own (the submodule is untouched).
+add_library(tg3000_logic STATIC ${TG3000_DECOMP_SOURCES} port/screens/race_tap.c)
+set_source_files_properties(port/screens/race_tap.c PROPERTIES
+  INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/port/platform")
+set_source_files_properties(
+  "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/race.c"
+  "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/mode1.c"
+  "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/vs.c"
+  PROPERTIES COMPILE_DEFINITIONS
+  "dsp4_objects_begin=port_tap_begin;dsp4_objects_scenery=port_tap_scenery;dsp4_objects_car=port_tap_car;dsp4_objects_part=port_tap_part;dsp4_objects_end=port_tap_end")
 target_include_directories(tg3000_logic PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src"
 )
@@ -838,6 +848,10 @@ add_test(NAME game_race_3d_memory_clean
   COMMAND ${CMAKE_COMMAND} -E rm -f "${_r3m}/race3d_wram_on.bin" "${_r3m}/race3d_wram_off.bin"
 )
 set_tests_properties(game_race_3d_memory_clean PROPERTIES FIXTURES_SETUP race3d_clean)
+# (DECISIONS "3D: the flick found and the road further": every card from the race's own sprite
+# stream, and the road past the game's rows the same as the game builds a moment later)
+set(_r3_own "[^\n]*cards: [1-9][0-9]* at their own depth, 0 own but by their box, 0 cut by their box")
+set(_r3_ahead "[1-9][0-9]* rows compared with the game's own, 0 unlike, 0 views cut short")
 foreach(_r3 on off)
   add_test(NAME game_race_3d_memory_${_r3}
     COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 9100 --race-3d-check 300 --race-3d ${_r3}
@@ -854,7 +868,7 @@ foreach(_r3 on off)
   )
 endforeach()
 set_tests_properties(game_race_3d_memory_on PROPERTIES
-  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D")
+  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D, ${_r3_own}.*race 3d road ahead total: ${_r3_ahead}")
 add_test(NAME game_race_3d_memory_same
   COMMAND ${CMAKE_COMMAND} -DA=${_r3m}/race3d_wram_on.bin -DB=${_r3m}/race3d_wram_off.bin
           -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
@@ -933,7 +947,7 @@ foreach(_r3 on off)
   )
 endforeach()
 set_tests_properties(game_race_3d_split_memory_on PROPERTIES
-  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D, [^\n]*split race: [1-9][0-9]* pictures with both views in 3D, 0 views shown in 2D")
+  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D, [^\n]*split race: [1-9][0-9]* pictures with both views in 3D, 0 views shown in 2D.*race 3d road ahead total: ${_r3_ahead}")
 add_test(NAME game_race_3d_split_memory_same
   COMMAND ${CMAKE_COMMAND} -DA=${_r3m}/race3d_split_wram_on.bin -DB=${_r3m}/race3d_split_wram_off.bin
           -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
@@ -1035,7 +1049,7 @@ foreach(_r3 on off)
   )
 endforeach()
 set_tests_properties(game_race_3d_vs_memory_on PROPERTIES
-  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D, [^\n]*VS race: [1-9][0-9]* pictures with all four views in 3D, 0 views shown in 2D")
+  PASS_REGULAR_EXPRESSION "race 3d check total: [0-9]+ race frames: [0-9]+ in 3D, 0 shown in 2D, [^\n]*VS race: [1-9][0-9]* pictures with all four views in 3D, 0 views shown in 2D.*race 3d road ahead total: ${_r3_ahead}")
 add_test(NAME game_race_3d_vs_memory_same
   COMMAND ${CMAKE_COMMAND} -DA=${_r3m}/race3d_vs_wram_on.bin -DB=${_r3m}/race3d_vs_wram_off.bin
           -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
@@ -1206,7 +1220,9 @@ foreach(_rel eu jp)
         LABELS "release_jp_eu"
       )
     endforeach()
-    set_tests_properties(${_t}_on PROPERTIES PASS_REGULAR_EXPRESSION "${_eu_pass}")
+    # (race1_jp.txt's car stands still: no row to compare there)
+    set_tests_properties(${_t}_on PROPERTIES PASS_REGULAR_EXPRESSION
+      "${_eu_pass}.*race 3d road ahead total: [0-9]+ rows compared with the game's own, 0 unlike, 0 views cut short")
     add_test(NAME ${_t}_same
       COMMAND ${CMAKE_COMMAND} -DA=${_w}_on.bin -DB=${_w}_off.bin
               -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/compare_memory.cmake"
