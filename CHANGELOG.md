@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.2-beta (2026-12-13)
 
 **Fixed**
 - **Two players: the game closed when player 2 opened any item in the shop.**
@@ -18,6 +18,8 @@
 
 Thanks to the reader who pointed to ByFTR's Portuguese hack of the game, whose on-screen top 5 and
 percentages gave the idea; no code, text or art of it is used.
+
+Quick save states from older versions do not load in this version (the game's own passwords do).
 
 ## v0.2.1-beta (2026-12-12)
 
