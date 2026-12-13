@@ -6426,3 +6426,5 @@ item picture or static (not measured)"), a guard left from when only the lists h
   items owned, the top five and percentages on: no stop.
 - **The glare** covers the rival's view only, whichever player uses the item, and now keeps to the
   picture, off the game's black border.
+- **The suites at c023379:** Windows 326 of 326 run and passed;
+  Linux 325 tests, 278 passed, 47 skipped (3D and GPU: no GPU renderer there), 0 failed.
