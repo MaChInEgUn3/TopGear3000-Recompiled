@@ -783,6 +783,31 @@ set_tests_properties(game_whiteout_mod_off PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The split race with every item (request AP, decomp efb5c13): both players own Jump, Attractor, Warp
+# and White out (no marker word is then sent in the load) and use each one; then player 1's view with
+# the Attractor's light and gauge (its charge of $96).
+set(_split_items_args --movie tests/movies/split_items.txt --movie-offset 150 --fast --whiteout-mod
+  --wram-poke 10600 0x398 0x0101 --wram-poke 10600 0x39A 0x0101 --wram-poke 10600 0x3C7 0x0101 --wram-poke 10600 0x3C9 0x0101)
+add_test(NAME game_split_every_item
+  COMMAND tg3000 ${_split_items_args} --frames 12800
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_split_every_item PROPERTIES
+  PASS_REGULAR_EXPRESSION "white out mod: player 1, 0 cars dazzled, 3 charges left at frame 12476.*white out mod: player 2, 0 cars dazzled, 3 charges left at frame 12616"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_split_attractor
+  COMMAND tg3000 ${_split_items_args} --frames 11901 --shot 11900 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_split_attractor PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 11900 picture hash 8c387994dbad6926 .*drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The password vault (docs/DECISIONS.md, "The password vault"): a tester's session (local
 # shop_2ae0.txt) wins MERAK's three races on the hard level; the game then shows the password for
 # ZOSMAR's first track (HAAHE, $0444 = 3), the one --password-trace prints (the picture of port

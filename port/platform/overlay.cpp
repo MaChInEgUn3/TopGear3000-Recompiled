@@ -4367,10 +4367,15 @@ static void draw_glare() {
     for (int p = 0; p < views; ++p) {
         const float glare = whiteout_mod_glare(p);
         if (glare > 0.0f) {
-            const float h = game.h / (float)views;
+            /* the race's own picture: rows 5-219, the split's views 5-107 and 117-219, columns
+               1-254 (the rest is the game's black border) */
+            const float row = game.h / 224.0f;
+            const float col = game.w / 256.0f;
+            const float top = (views == 2 && p == 1) ? 117.0f : 5.0f;
+            const float end = (views == 2 && p == 0) ? 108.0f : 220.0f;
             ImGui::GetBackgroundDrawList()->AddRectFilled(
-                ImVec2(game.x / fx, (game.y + h * (float)p) / fy),
-                ImVec2((game.x + game.w) / fx, (game.y + h * (float)(p + 1)) / fy),
+                ImVec2((game.x + col) / fx, (game.y + row * top) / fy),
+                ImVec2((game.x + game.w - col) / fx, (game.y + row * end) / fy),
                 ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, glare * 0.97f)));
         }
     }

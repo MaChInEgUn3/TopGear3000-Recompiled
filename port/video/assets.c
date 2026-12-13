@@ -2124,7 +2124,22 @@ static bool race_note_upload(uint32_t src, uint32_t size) {
    clear marker byte $0398-$039B (a set marker's cell is stepped over: it keeps the load's word),
    then the badge's 4 words from $83:A4FC when $03A7 is set (hud_markers_at, decomp). Read here
    from game memory; the words that follow are checked against it (race_word_run_done). */
+static void race2_word_run_done(size_t n, const uint16_t* w);
+
 void assets_note_hud_run(uint8_t run, uint16_t vram_word) {
+    if (run == HUD_RUN_MARKERS && vram_word == 0x7E17u && race_vec() == 2 && g_race.mode == 2
+        && g_race.has_hud_map && g_race.maps_sent == 4 && !g_race.has_markers) {
+        /* Mode 1's last note: both players with every item (White out, a mod, makes the fourth)
+           and no badge have no word to send, so no run of words ends here. */
+        bool none = g_ram[0x03A7u] == 0u && g_ram[0x03D6u] == 0u;
+        for (unsigned k = 0; k < 4u; ++k) {
+            none = none && g_ram[0x0398u + k] != 0u && g_ram[0x03C7u + k] != 0u;
+        }
+        if (none) {
+            race2_word_run_done(0, NULL);
+        }
+        return;
+    }
     if (run != HUD_RUN_MARKERS || !assets_race_vector() || !g_race.has_hud_map || g_race.has_markers) {
         return;
     }

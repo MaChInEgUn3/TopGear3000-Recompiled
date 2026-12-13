@@ -1,6 +1,6 @@
 # The Japanese and European releases (started, experimental)
 
-**Status (2026-12-11, decomp pinned at c63d9e0, jp-26; the measurements below at a974313 and again
+**Status (2026-12-11, decomp pinned at c63d9e0, jp-26, and since 2026-12-13 at efb5c13 (request AP, the split panel only: the same 915 JP and 924 EU rows); the measurements below at a974313 and again
 at d6bd7e4, jp-5; the release tests pass again at jp-26, 40/40):** jp-6..jp-26 brought the decomp's
 own per-release checks (map/verified_jp.txt and map/verified_eu.txt, gated only on rows whose
 status reads "verified": 915 JP and 924 EU at jp-26 (jp-26: EU movies and jobs only; jp-25: bench and a JP movie only, 922 EU; 912 JP at jp-24, bench only; 910 JP at jp-23; jp-17 the only C change since jp-16:

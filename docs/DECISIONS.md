@@ -6414,4 +6414,15 @@ item picture or static (not measured)"), a guard left from when only the lists h
   random: no stop; the memory of eight of them shows both players buying, from nine different lists between them.
 
 **Split screen, the items:** choosing Jump, Attractor or Warp in the split race stopped the program too
-(decomp request AP: four never-run branches of mode 1's panel).
+(decomp request AP: never-run branches of mode 1's panel). Fixed in decomp `efb5c13`, pinned here.
+
+- **A second stop, the port's own:** with all four items in both players' hands (White out makes the fourth,
+  so only with the mod) the load sends no marker word at all, and `assets.c` waited for a run of words.
+  Mode 1's last marker note now settles that case.
+- **Checked** (`tests/movies/split_items.txt`, the items put in memory): each player chooses and uses
+  each of the five items, on the three releases, with no stop. In 3D, 1,977 pictures, all with both
+  views in 3D, 621 road rows compared, 0 unlike.
+- **Both players at random:** 24 races of 9,000 refreshes (18 two-player, 6 of 1 PLAYER SPLIT) with random
+  items owned, the top five and percentages on: no stop.
+- **The glare** covers the rival's view only, whichever player uses the item, and now keeps to the
+  picture, off the game's black border.

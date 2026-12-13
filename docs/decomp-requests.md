@@ -31,7 +31,7 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   ("two-race-2": seven routines and the text functions take the caller's direct page).
 
 ## High
-- **AP. OPEN (2026-12-13). Mode 1's HUD stops a real game when an item other than the boost is
+- **AP. DONE in decomp `efb5c13` (2026-12-13), pinned and checked in the port. Mode 1's HUD stops a real game when an item other than the boost is
   chosen.** `mode1_hud_player_draw` (`src/race_frame.c`, pinned `c63d9e0`) calls `tg3000_unported`
   in four places that ordinary play reaches in 1 PLAYER SPLIT and 2 PLAYERS:
   - **Lights 2-5** (`$85:9771`, `$85:99EB`: `$014C` / `$014E` 1-4): any player who owns Jump,
