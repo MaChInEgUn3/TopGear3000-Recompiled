@@ -96,6 +96,7 @@ void settings_defaults(port_settings* s) {
     s->bonus_b_mod = false;
     s->whiteout_mod = false;
     s->race_top5 = false;
+    s->race_map5 = false;
     s->race_percent = false;
     s->picture_filter = PICTURE_SHARP;
     s->crt_curvature = false;
@@ -192,6 +193,8 @@ static bool write_file(const char* path, const port_settings* s) {
             "whiteout_mod=%s\n"
             "; true: in a race with the whole screen, the first five cars' names on the picture\n"
             "race_top5=%s\n"
+            "; true: in a race, the first five cars on the map: the leader yellow, the others white\n"
+            "race_map5=%s\n"
             "; true: in a race, the fuel and the car's protection as percentages on the picture\n"
             "race_percent=%s\n"
             "; how the picture is shown with the menu running: sharp (the original), smooth,\n"
@@ -239,7 +242,8 @@ static bool write_file(const char* path, const port_settings* s) {
             SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
             s->bonus_helper ? "true" : "false", s->bonus_b_mod ? "true" : "false",
-            s->whiteout_mod ? "true" : "false", s->race_top5 ? "true" : "false", s->race_percent ? "true" : "false",
+            s->whiteout_mod ? "true" : "false", s->race_top5 ? "true" : "false",
+            s->race_map5 ? "true" : "false", s->race_percent ? "true" : "false",
             present_filter_names[s->picture_filter],
             s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->internal_scale,
             speed_units_names[s->speed_units], s->rom_path, s->race_3d ? "on" : "off",
@@ -395,6 +399,8 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->whiteout_mod);
     } else if (strcmp(key, "race_top5") == 0) {
         ok = parse_bool(value, &s->race_top5);
+    } else if (strcmp(key, "race_map5") == 0) {
+        ok = parse_bool(value, &s->race_map5);
     } else if (strcmp(key, "race_percent") == 0) {
         ok = parse_bool(value, &s->race_percent);
     } else if (strcmp(key, "rom") == 0) {

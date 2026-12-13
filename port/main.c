@@ -152,7 +152,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-poke F ADDR VALUE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] [--sound-device-check] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--bonus-b-mod] [--whiteout-mod] [--race-info-trace] [--race-top5] [--race-percent] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
+            "[--bonus-trace] [--bonus-b-mod] [--whiteout-mod] [--race-info-trace] [--race-top5] [--race-map5] [--race-percent] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
             "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera chase|low|high|game] [--race-3d-cards F] [--settings-check FILE] "
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
@@ -219,6 +219,7 @@ int main(int argc, char* argv[]) {
     bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
     bool whiteout_mod_opt = false;    /* --whiteout-mod */
     bool race_top5_opt = false;       /* --race-top5 */
+    bool race_map5_opt = false;       /* --race-map5 */
     bool race_percent_opt = false;    /* --race-percent */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
@@ -455,6 +456,8 @@ int main(int argc, char* argv[]) {
             port_set_race_info_trace(true);  /* tests: the top five, fuel and protection (race_info.h) */
         } else if (strcmp(argv[i], "--race-top5") == 0) {
             race_top5_opt = true;
+        } else if (strcmp(argv[i], "--race-map5") == 0) {
+            race_map5_opt = true;
         } else if (strcmp(argv[i], "--race-percent") == 0) {
             race_percent_opt = true;
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
@@ -676,6 +679,7 @@ int main(int argc, char* argv[]) {
     }
     whiteout_mod_set(cfg->whiteout_mod);
     cfg->race_top5 = cfg->race_top5 || race_top5_opt;
+    cfg->race_map5 = cfg->race_map5 || race_map5_opt;
     cfg->race_percent = cfg->race_percent || race_percent_opt;
     port_set_race_refreshes(cfg->race_refreshes);
     /* the split race's QoL: the file's split_smooth, or --split-smooth over it (the debug report's

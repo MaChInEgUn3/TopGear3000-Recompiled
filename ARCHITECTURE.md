@@ -83,7 +83,8 @@
   cars ahead to the sides (`$FADB`) and gives `overlay.cpp` a glare to draw; `cheats.c` opens the
   shop's list 10 for it; a saved module), `race_info.c` + `.h` (read only: the top five, fuel and
   protection, written as words of the race panel's BG3 map by `race_info_hud`, which
-  `race_screen.c` calls; `[game] race_top5`, `race_percent`),
+  `race_screen.c` calls; `[game] race_top5`, `race_percent`; `race_info_map`
+  gives `race_bg3_pixel` the first five cars' marks on the map, `race_map5`),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the

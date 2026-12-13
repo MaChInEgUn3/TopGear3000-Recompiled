@@ -1433,6 +1433,12 @@ void menu_race() {
         g.edit.race_top5 = !g.edit.race_top5;
         changed("race_top5=%s", g.edit.race_top5 ? "true" : "false");
     }
+    if (drop_item("Top 5 on the map", nullptr, MARK_CHECK, g.edit.race_map5, true,
+                  "The first five cars on the race's map: the leader yellow, the others white. The players' "
+                  "stay as the game draws them, in their cars' colours.")) {
+        g.edit.race_map5 = !g.edit.race_map5;
+        changed("race_map5=%s", g.edit.race_map5 ? "true" : "false");
+    }
     if (drop_item("Fuel and protection in %", nullptr, MARK_CHECK, g.edit.race_percent, true,
                   "The fuel left beside its bar and the car's protection under its outline, as percentages.")) {
         g.edit.race_percent = !g.edit.race_percent;
@@ -3737,6 +3743,7 @@ extern "C" void overlay_sync(void) {
         now->whiteout_mod = g.edit.whiteout_mod;
         whiteout_mod_set(now->whiteout_mod);  /* a race: at once; the shop: at the next visit */
         now->race_top5 = g.edit.race_top5;
+        now->race_map5 = g.edit.race_map5;
         now->race_percent = g.edit.race_percent;
         now->picture_filter = g.edit.picture_filter;
         now->crt_curvature = g.edit.crt_curvature;

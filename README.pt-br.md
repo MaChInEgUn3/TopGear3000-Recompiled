@@ -159,6 +159,7 @@ bonus_helper=true
 bonus_b_mod=false
 whiteout_mod=false
 race_top5=false
+race_map5=false
 race_percent=false
 picture_filter=sharp
 crt_curvature=false
@@ -244,8 +245,10 @@ controller4=auto
   (`false` por padrão): o White out, o item que o original deixou inacabado, à venda (180.000) depois
   do Infra-red, ou na hora com o cheat que libera a loja; os carros logo à frente vão para os lados, e
   a tela de um segundo jogador fica branca por um momento (docs/DECISIONS.md, "White out, a mod"),
-  `race_top5` escreve os nomes dos cinco primeiros na corrida de um jogador e `race_percent` mostra a
-  gasolina e a proteção do carro em porcentagem (os dois `false` por padrão), `picture_filter` é como a imagem aparece: `sharp` (a original),
+  `race_top5` escreve os nomes dos cinco primeiros na corrida de um jogador, `race_map5` marca os
+  cinco primeiros no mapa da corrida (o líder em amarelo, os outros em branco; um ou dois jogadores) e
+  `race_percent` mostra a
+  gasolina e a proteção do carro em porcentagem (os três `false` por padrão), `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
   brilho leve); só muda a apresentação. `crt_curvature` (`true` ou `false`) curva o vidro do filtro
   CRT como um tubo (renderizador GPU). `renderer` (o mesmo que `--renderer`, vale na próxima vez

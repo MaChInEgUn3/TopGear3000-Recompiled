@@ -77,6 +77,7 @@ typedef struct {
     bool mute_unfocused; /* [sound] mute_unfocused: silent while the window is not in front */
     bool whiteout_mod;   /* [game] whiteout_mod: a MOD, not the original game: the unfinished item White out, sold and working (whiteout_mod.h) */
     bool race_top5;      /* [game] race_top5: the first five cars' names on the race's picture (race_info.h) */
+    bool race_map5;      /* [game] race_map5: the first five cars on the race's map (race_info.h) */
     bool race_percent;   /* [game] race_percent: fuel and protection as percentages there */
     bool cheat_shop_unlock; /* [cheats] shop_unlock, as --cheat-shop-unlock: every shop list and item any championship offers, at its price (cheats.h) */
     SDL_Scancode keys[SETTINGS_BUTTONS];     /* [keys], by settings_buttons' order (player 1) */

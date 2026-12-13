@@ -592,10 +592,21 @@ typedef struct {
     const uint8_t* minimap2;   /* NULL: the one-player race */
     const uint8_t* tile15c;
     const uint8_t* tile15d;    /* NULL: the font's */
+    const uint8_t* cars[2];    /* each view's cars on its map (race_info_map), or NULL */
 } race_bg3_src;
 #define RACE_MINIMAP2_FIRST_TILE 0x126u
 
 static int race_bg3_pixel(const uint16_t* map, const race_bg3_src* s, int x, int y) {
+    if (x >= RACE_MAP_X && x < RACE_MAP_X + RACE_MAP_SIDE) {
+        const int view = y >= RACE_MAP_Y + RACE_MAP_VIEW2 ? 1 : 0;
+        const int my = y - RACE_MAP_Y - view * RACE_MAP_VIEW2;
+        if (s->cars[view] != NULL && my >= 0 && my < RACE_MAP_SIDE) {
+            const uint8_t c = s->cars[view][my * RACE_MAP_SIDE + (x - RACE_MAP_X)];
+            if (c != 0u) {
+                return c;
+            }
+        }
+    }
     uint16_t w = map[(y >> 3) * 32 + (x >> 3)];
     unsigned tile = w & 0x3FFu;
     int px = (w & 0x4000u) ? 7 - (x & 7) : (x & 7);
@@ -968,7 +979,17 @@ static void race_obj_line(const race_pieces* rp, const race_view* v, int y,
             unsigned w0 = ((t & 0x100u) ? v->obj_second : 0x0000u) + (t & 0xFFu) * 16u + (unsigned)(ry & 7);
             unsigned w1 = w0 + 8u;
             if (!rp->obj_have[w0] || !rp->obj_have[w1]) {
-                race_stop("an object's drawing never sent: tile", t);
+                /* Left out, not a stop: the game itself asks for such tiles. When the view's player is
+                   ahead of every car of the lap, its car loop ($82:CEFD, $82:D4EB) reads past the race
+                   order's end ($1E92) and may draw a car that is not there for a picture (DECISIONS "The
+                   ghost car"). The console shows what an earlier screen left in video memory there. */
+                static unsigned said PORT_UNSAVED;
+                if (said < 8u) {
+                    ++said;
+                    printf("race: an object's drawing never sent, left out: tile $%03X (frame %lu)\n", t, port_frame_number());
+                    fflush(stdout);
+                }
+                continue;
             }
             const uint8_t* g = rp->obj_gfx;
             int bit = 7 - (rx & 7);
@@ -1115,7 +1136,8 @@ void race_screen_draw(uint32_t* fb) {
     if (palette_source_of(0) != PAL_SRC_SINGLE_COLOR) {
         race_stop("colour 0 not set by the NMI", 0);
     }
-    race_bg3_src bg3 = {minimap, NULL, tile15c, NULL};
+    uint8_t cars[RACE_MAP_SIDE * RACE_MAP_SIDE];
+    race_bg3_src bg3 = {minimap, NULL, tile15c, NULL, {race_info_map(0, rp->oam, cars) ? cars : NULL, NULL}};
     race_view_draw(fb, rp, &view, map, &bg3, back);
     screen_apply_brightness(fb, bright);
     g_hd_views[0] = view;
@@ -3705,7 +3727,10 @@ static void race_screen_draw_m1(uint32_t* fb) {
     } else {
         memcpy(tile15d, &g_font[(RACE_TILE_15C + 1u - RACE_FONT_FIRST_TILE) * 64u], 64u);
     }
-    race_bg3_src bg3 = {minimap, minimap2, tile15c, tile15d};
+    uint8_t cars[2][RACE_MAP_SIDE * RACE_MAP_SIDE];
+    race_bg3_src bg3 = {minimap, minimap2, tile15c, tile15d,
+                        {race_info_map(0, rp->oam, cars[0]) ? cars[0] : NULL,
+                         race_info_map(1, rp->oam2, cars[1]) ? cars[1] : NULL}};
 
     race_view_draw(fb, rp, &top, map, &bg3, convert_color(rd16(0x6A33u)));
     for (int i = 108 * SCREEN_WIDTH; i < 115 * SCREEN_WIDTH; ++i) {

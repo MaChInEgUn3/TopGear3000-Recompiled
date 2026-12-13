@@ -156,6 +156,7 @@ bonus_helper=true
 bonus_b_mod=false
 whiteout_mod=false
 race_top5=false
+race_map5=false
 race_percent=false
 picture_filter=sharp
 crt_curvature=false
@@ -243,8 +244,9 @@ controller4=auto
   unfinished, sold (180,000) after Infra-red, or at once with the shop unlock cheat; the cars just
   ahead pull over, and a second player's view goes white for a moment (docs/DECISIONS.md, "White
   out, a mod"),
-  `race_top5` writes the first five drivers' names on a one-player race and `race_percent` the fuel
-  and the car's protection as percentages (both `false` by default),
+  `race_top5` writes the first five drivers' names on a one-player race, `race_map5` marks the first
+  five cars on the race's map (the leader yellow, the others white; one or two players) and
+  `race_percent` writes the fuel and the car's protection as percentages (all `false` by default),
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
   `crt_curvature` (`true` or `false`) bends the CRT filter's glass like a tube (GPU renderer).

@@ -146,6 +146,12 @@ bool race_info_read(RaceInfo* r) {
     }
     for (int i = 0; i < RACE_TOP; ++i) {
         driver_name(order[i], &r->top[i]);
+        for (int c = 0; c < CARS; ++c) {
+            if (rd8(0xFADDu + (uint32_t)c * CAR_SIZE) == order[i]) {
+                r->car[i] = c;
+                break;
+            }
+        }
     }
     return true;
 }
@@ -206,6 +212,82 @@ void race_info_hud(uint16_t map[32 * 28]) {
             put_text(map, 4 + i, 11, r.top[i].name, r.top[i].player != 0 ? PANEL_YELLOW : PANEL_GREEN);
         }
     }
+}
+
+/* A car's place in the map's table ($7E:4F31, 4 bytes for 16 of the road's segments: the main road's
+   x and y, then the branch road's), as object_sprites_stream ($82:CBD4) and minimap_car ($82:D8C6)
+   find the players': the same words of the car's own record. False when it has none. */
+static bool map_place(int car, int* x, int* y) {
+    const uint32_t rec = (uint32_t)car * CAR_SIZE;
+    const uint16_t length = rd16(0x019Au);
+    const uint16_t lap = rd16(0xFAD3u + rec);
+    uint16_t at = rd16(0xFAB6u + rec);
+    if (length == 0) {
+        return false;
+    }
+    if ((bus_rd16(tg3000_rom(0x82DC68u) + (uint32_t)rd16(0x047Bu)) & 0x8000u) != 0 && lap != 0) {
+        /* a road with two ends: the start before its line, the end after the last */
+        at = (lap & 0x8000u) ? 0 : (uint16_t)(((uint16_t)(length - 1u) >> 2) & 0xFFFCu);
+    } else {
+        if (at >= length) {  /* the line crossed, the lap not counted yet */
+            at = (at & 0x8000u) ? (uint16_t)(at + length) : (uint16_t)(at - length);
+            if (at >= length) {
+                return false;
+            }
+        }
+        at = (uint16_t)((at >> 2) & 0xFFFCu);
+        if ((rd16(0xFADEu + rec) & 0x0022u) == 0x0020u) {  /* as rival_car_sprites ($82:D062) */
+            at = (uint16_t)(at + 2u);
+        }
+    }
+    *x = rd8(0x4F31u + (uint32_t)at) - 2;
+    *y = rd8(0x4F32u + (uint32_t)at) - 2;
+    return true;
+}
+
+/* The game's mark: 5 x 5 with its corners off. */
+static bool mark_has(int x, int y) {
+    return x >= 0 && x < 5 && y >= 0 && y < 5 && !((x == 0 || x == 4) && (y == 0 || y == 4));
+}
+
+bool race_info_map(int view, const uint8_t* oam, uint8_t px[RACE_MAP_SIDE * RACE_MAP_SIDE]) {
+    enum { BLACK = 1, YELLOW = 2, WHITE = 31 };  /* the panel's colours ($8D:8B70) */
+    RaceInfo r;
+    memset(px, 0, RACE_MAP_SIDE * RACE_MAP_SIDE);
+    if (!settings_current()->race_map5 || !race_info_read(&r)) {
+        return false;
+    }
+    for (int i = RACE_TOP - 1; i >= 0; --i) {  /* the leader last, over the others */
+        int x0, y0;
+        if (r.car[i] < r.players || !map_place(r.car[i], &x0, &y0)) {
+            continue;
+        }
+        for (int y = 0; y < 5; ++y) {
+            for (int x = 0; x < 5; ++x) {
+                const int mx = x0 + x, my = y0 + y;
+                if (!mark_has(x, y) || mx < 0 || mx >= RACE_MAP_SIDE || my < 0 || my >= RACE_MAP_SIDE) {
+                    continue;
+                }
+                const bool edge = x == 0 || x == 4 || y == 0 || y == 4;
+                px[my * RACE_MAP_SIDE + mx] = (uint8_t)(edge ? BLACK : i == 0 ? YELLOW : WHITE);
+            }
+        }
+    }
+    for (int p = 0; p < r.players; ++p) {  /* the game's own marks show: nothing over them */
+        const uint8_t* e = &oam[4 * p];
+        if (e[2] != 0xFDu || (e[3] & 1u) != 0) {
+            continue;
+        }
+        const int x0 = e[0] - RACE_MAP_X, y0 = e[1] - RACE_MAP_Y - view * RACE_MAP_VIEW2;
+        for (int y = 0; y < RACE_MAP_SIDE; ++y) {
+            for (int x = 0; x < RACE_MAP_SIDE; ++x) {
+                if (mark_has(x - x0, y - y0)) {
+                    px[y * RACE_MAP_SIDE + x] = 0;
+                }
+            }
+        }
+    }
+    return true;
 }
 
 const uint8_t* race_info_percent_tile(void) {

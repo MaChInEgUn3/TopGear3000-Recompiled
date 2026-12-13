@@ -6400,6 +6400,49 @@ Off by default (`[game] race_top5`, `race_percent`; `--race-top5`, `--race-perce
 - **Checked:** 3D, one player: 3,925 pictures, all in 3D, 0 road rows unlike; split: 1,545 the same; at
   3x, 300 pictures give the 256x224 one back. USA, EU and JP races read without a stop.
 
+## The top five on the map (2026-12-13)
+
+Off by default (`[game] race_map5`, `--race-map5`, the menu's Race > Top 5 on the map).
+`race_info_map` in `port/platform/race_info.c`, read only; one player and the split race.
+
+- **What the game does:** it puts two marks in the sprite table (`minimap_car`), but the map is drawn over
+  the sprites, so a mark shows only where a hole is cut for it (`track_map_dot_put`): player 1's alone in
+  the one-player race, both players' on both maps of the split race.
+- **The marks** are the game's shape (3 x 3 pixels, a black edge, 5 x 5 without its corners) in the panel's
+  colours: yellow for the leader, white for the other four. No car's paint is either, so the players' are
+  always told apart. The leader is drawn over the others; the human players' marks, taken from the view's
+  sprite table, stay the game's over all of them, whatever their place.
+- **Where:** the map's table at `$7E:4F31`, by the car's own `$FAB6`, branch bit (`$FADE` `$22` = `$20`) and,
+  on the two roads with two ends (tracks 17 and 27), its laps `$FAD3`: the rules the game has for the
+  players. The branch bit often stays set after the fork; there the table's two places are equal.
+- **In the panel's layer** (`race_bg3_pixel`), so the 2D picture, the higher resolutions and 3D all show them.
+- **Checked:** on the 47 tracks, at two frames each, no stop, and player 1's place by the same rules is the
+  game's in 93 of 94; the other is one pixel off, as the car enters the next piece. 3D: 3,725 one-player
+  pictures and 677 of the split, all in 3D. At 3x, 300 pictures of each give the 256x224 one back.
+  24 races of random presses with every extra on: no stop. Europe and Japan, one player and split: the
+  same.
+
+## The ghost car (2026-12-13)
+
+**A stop in every release so far**, found by a random race: "an object's drawing never sent: tile (0x127)".
+
+- **The original's own slip.** The race draws the cars from its order list, 20 words at `$1E6A`, then an
+  end word (`$1E92` = `$0424`, whose place reads `$FFFF`). The loop (`$82:CEFD`, the split's `$82:D4EB`)
+  tests the difference's sign (`BMI`), and `$FFFF` less the row is negative: when the player is ahead of
+  every car of the lap it walks past the end, through unrelated words. In the stopped race `$1E9E` held 4,
+  and "car 4"'s place fell on a row of the road: a car that is not there was drawn, in part with a drawing
+  the race never sends. The decomp's C does the same, rightly.
+- **The console** shows what an earlier screen left in video memory for that piece. **The port** now leaves
+  it see-through, as its 3D pictures already did, and says so on its output (eight lines at most)
+  instead of stopping.
+- **Checked:** the race that stopped runs to its end; in 3D, 2,877 pictures, all with both views in 3D.
+  96 random races in all (18 + 36 two-player, 6 + 12 of 1 PLAYER SPLIT, 24 of one player): two of the
+  72 split ones met it (tiles `$127` and `$1F9`), the second confirmed by tracing the car loop: a car
+  read at `$1E96`, in that very picture. After the fix none stops. Test: `game_split_ghost_car`.
+- **The suites with this and the map's top five:** Windows 330 of 330 run and passed; Linux 329 tests, 282
+  passed, 47 skipped (3D and GPU: no GPU renderer there), 0 failed (one test's expected text was mistyped;
+  corrected and run again there).
+
 ## The two-player shop: player 2's items (2026-12-13)
 
 **A fault in every release so far:** player 2 opening any shop item stopped the program ("player 2's

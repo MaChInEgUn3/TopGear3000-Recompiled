@@ -34,6 +34,7 @@ typedef struct {
     int fuel[2];             /* percent, 0 only when the tank is empty for the game */
     int protection[2];       /* percent */
     RaceDriver top[RACE_TOP];
+    int car[RACE_TOP];       /* their cars' numbers in the game's table (0..19; 0 and 1 the players') */
 } RaceInfo;
 
 /* False (and *r cleared) when no championship or two-player race runs (bonus_helper_read). */
@@ -46,6 +47,14 @@ bool race_info_split(void);
    cartridge's own letters and colours (the green of POS and LAP, the yellow of the figures), as the
    settings race_top5 and race_percent ask; so every way of drawing the race shows them. */
 void race_info_hud(uint16_t map[32 * 28]);
+/* The first five cars on a view's map (the setting race_map5): 40 x 40 pixels over its 5 x 5 tiles,
+   each 0 (the game's own picture) or a colour of the panel's. Each car is the game's own mark, 3 x 3
+   pixels with a black edge; the leader's yellow, the others' white. The human players' stay the game's,
+   in their cars' colours, over the others: the first entries of the view's sprite table, `oam`.
+   False: nothing. */
+enum { RACE_MAP_SIDE = 40, RACE_MAP_X = 192, RACE_MAP_Y = 32, RACE_MAP_VIEW2 = 112 };
+bool race_info_map(int view, const uint8_t* oam, uint8_t px[RACE_MAP_SIDE * RACE_MAP_SIDE]);
+
 /* The one sign the panel's letters lack, drawn for this port in their style: its cell's tile number
    and its 64 pixels (0 see-through, 1 the outline, 2 and 3 the figures' two shades). */
 #define RACE_TILE_PERCENT 0x3FEu

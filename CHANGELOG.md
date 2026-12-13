@@ -1,5 +1,16 @@
 # Changelog
 
+## Not released yet
+
+**New, off by default (menu: Race)**
+- **Top 5 on the map** (`race_map5`): the first five cars on the race's map, the leader yellow and the
+  others white, as squares like the game's own. The players' stay in their cars' colours, over the
+  others. One player or split screen.
+
+**Fixed**
+- **Two players: passing the car furthest round the lap could close the game.** The original has the slip
+  behind it too: for an instant it draws a car that is not there.
+
 ## v0.2.2-beta (2026-12-13)
 
 **Fixed**

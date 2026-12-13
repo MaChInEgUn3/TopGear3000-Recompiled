@@ -808,6 +808,44 @@ set_tests_properties(game_picture_split_attractor PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
+# The ghost car (DECISIONS): a drawing the race never sends is left out, not a stop.
+add_test(NAME game_split_ghost_car
+  COMMAND tg3000 --movie tests/movies/split_ghost.txt --movie-offset 150 --fast --frames 13600 --whiteout-mod
+          --wram-poke 10600 0x398 0x0101 --wram-poke 10600 0x39A 0x0000 --wram-poke 10600 0x3C7 0x0001 --wram-poke 10600 0x3C9 0x0101
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_split_ghost_car PROPERTIES
+  PASS_REGULAR_EXPRESSION "race: an object's drawing never sent, left out: tile .127"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The first five cars on the map (race_info_map): one player (the leader, two others and the game's own
+# mark), a road with two ends (track 17, the start), then both views of the split race.
+add_test(NAME game_picture_race_map5
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 5901 --shot 5900 - --race-map5
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_race_map5 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 5900 picture hash cf3d68325ba15f00 brightness 2 drawn race")
+add_test(NAME game_picture_race_map5_two_ends
+  COMMAND tg3000 --wram notes/race/tracks_poke/wram_track17.bin --screen race --fast --frames 2501 --shot 2500 -
+          --movie notes/race/tracks_poke/hold_x.txt --race-map5
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_race_map5_two_ends PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 2500 picture hash abbac0df2ea09c88 brightness 14 drawn race")
+add_test(NAME game_picture_split_map5
+  COMMAND tg3000 ${_split_items_args} --frames 11901 --shot 11900 - --race-map5
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_split_map5 PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 11900 picture hash e5ae60efedeaa73e brightness 2 drawn race")
+set_tests_properties(game_picture_race_map5 game_picture_race_map5_two_ends game_picture_split_map5 PROPERTIES
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
 # The password vault (docs/DECISIONS.md, "The password vault"): a tester's session (local
 # shop_2ae0.txt) wins MERAK's three races on the hard level; the game then shows the password for
 # ZOSMAR's first track (HAAHE, $0444 = 3), the one --password-trace prints (the picture of port
