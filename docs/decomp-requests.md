@@ -31,6 +31,21 @@ read). Updated 2026-11-28 (the race's road: no new request); the port pins the d
   ("two-race-2": seven routines and the text functions take the caller's direct page).
 
 ## High
+- **AP. OPEN (2026-12-13). Mode 1's HUD stops a real game when an item other than the boost is
+  chosen.** `mode1_hud_player_draw` (`src/race_frame.c`, pinned `c63d9e0`) calls `tg3000_unported`
+  in four places that ordinary play reaches in 1 PLAYER SPLIT and 2 PLAYERS:
+  - **Lights 2-5** (`$85:9771`, `$85:99EB`: `$014C` / `$014E` 1-4): any player who owns Jump,
+    Attractor or Warp and presses "next item". Seen in the port (poke `$039B`, frame 7772 of a split
+    race): "the game reached code not converted to C yet".
+  - **The gauge's first form** (`$85:979A`, `$85:9A14`: the count byte `$025C` / `$030F` has bit 7
+    set): the Attractor's charge starts at `$96`. Inferred from the code, not run.
+  - **The bytes, read in the USA ROM:**
+    - all eight lights at `$85:9771`, `$977B`, `$9785`, `$978F`, `$99EB`, `$99F5`, `$99FF`, `$9A09`
+      are `A9 5E 29`, the same as light 1's (`$85:9767`);
+    - `$85:9A14-$9A44` (49 bytes) is `race_hud_draw`'s `$85:89A8-$89D8` byte for byte;
+    - `$85:979A-$97CA` differs from it in its two VRAM words only (`$7D7B`, `$7D97`).
+  - **So the C would be:** no trap in the lights' loop; and in the gauge, `race_hud_draw`'s first
+    form at `p->gaugeAt` and `p->gaugeAt + $1C`.
 - **AO. ANSWERED 2026-12-08. No JP or EU race row fails on a compared mismatch; every live sample
   matches on every movie.**
   - **Why the rows read failed** (some rows have more than one reason):

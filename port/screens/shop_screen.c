@@ -42,7 +42,9 @@
 #define SHOP_BG_A_COUNT 304u
 #define SHOP_BG_B_FIRST 305u
 #define SHOP_BG_B_COUNT 135u
-#define SHOP_BG_NOISE_FIRST 442u
+/* The panel's static, each half's own drawings: the shop's records at $81:8B35 and $8B50 (D+$62:
+   442 and 477; D+$60, where they are sent: $1BA0 and $1DD0). */
+static const uint16_t k_noise_first[2] = {442u, 477u};
 #define SHOP_BG_NOISE_COUNT 16u
 
 #define SHOP_OBJ_FONT_FIRST 0u
@@ -198,10 +200,10 @@ static const uint8_t* bg_tile(const shop_half_pieces* hp, uint16_t tile) {
     if (tile >= SHOP_BG_B_FIRST && tile < SHOP_BG_B_FIRST + SHOP_BG_B_COUNT) {
         return &g_bg_b[(size_t)(tile - SHOP_BG_B_FIRST) * 64u];
     }
-    if (hp->has_noise_tiles && tile >= SHOP_BG_NOISE_FIRST
-        && tile < SHOP_BG_NOISE_FIRST + SHOP_BG_NOISE_COUNT) {
-        int half = (hp == assets_shop_half(1)) ? 1 : 0;
-        return &g_noise[half][(size_t)(tile - SHOP_BG_NOISE_FIRST) * 64u];
+    const int half = (hp == assets_shop_half(1)) ? 1 : 0;
+    const uint16_t noise = k_noise_first[half];
+    if (hp->has_noise_tiles && tile >= noise && tile < noise + SHOP_BG_NOISE_COUNT) {
+        return &g_noise[half][(size_t)(tile - noise) * 64u];
     }
     return NULL;
 }
@@ -252,7 +254,8 @@ static void validate_bg1(const shop_half_pieces* hp) {
         uint16_t e = (uint16_t)(hp->bg1_map[i * 2u] | (hp->bg1_map[i * 2u + 1u] << 8));
         uint16_t tile = e & 0x03FFu;
         unsigned attr = (e >> 10) & 0x3Fu; /* palette, priority, flips */
-        bool noise = tile >= SHOP_BG_NOISE_FIRST && tile < SHOP_BG_NOISE_FIRST + SHOP_BG_NOISE_COUNT;
+        const uint16_t noise_first = k_noise_first[hp == assets_shop_half(1) ? 1 : 0];
+        bool noise = tile >= noise_first && tile < noise_first + SHOP_BG_NOISE_COUNT;
         bool ok = bg_tile(hp, tile) != NULL
                   && (attr == 0x00u || attr == 0x0Au || attr == 0x0Bu || attr == 0x02u
                       || (noise && (attr & 0x0Fu) == 0x04u));
@@ -412,11 +415,6 @@ static void draw_half(uint32_t* fb, int half, int y0, int y1) {
     const shop_half_pieces* hp = assets_shop_half(half);
     if (!hp->bg2_map_sent || !hp->has_bg1_map || !hp->has_oam || !hp->has_colours) {
         shop_fatal("a lit half whose pieces were not all sent", (unsigned)half);
-    }
-    /* Player 2's item pictures and the panel's static were never measured (two_race.txt never
-       opens an item on controller 2; the two halves share the BG drawings' base, $02B8 = $00). */
-    if (half == 1 && (hp->piece_count != 0 || hp->has_noise_tiles)) {
-        shop_fatal("player 2's item picture or static (not measured)", (unsigned)hp->piece_count);
     }
     validate_registers(half);
     validate_bg1(hp);

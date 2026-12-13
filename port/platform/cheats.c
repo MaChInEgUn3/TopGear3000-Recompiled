@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "tg3000.h"
 #include "rom_release.h"
+#include "whiteout_mod.h"
 
 void cheats_apply(bool track_select, bool never_fail) {
     uint16_t want = 0;
@@ -68,6 +69,7 @@ void cheats_add_money(uint32_t credits) {
 
 #define SHOP_LISTS 10u           /* lists 1-10, their counts at $036F-$0378 */
 #define SHOP_COUNTS 0x036Fu
+#define SHOP_WHITEOUT 9u         /* list 10, White out: opened by its mod only (whiteout_mod.h) */
 #define SHOP_SPLIT_RET 0x8C21u   /* split_screen_setup's task return for the shop ($80:8C21) */
 
 /* Saved with a save state (cheats.c is a saved module, savestate_pe.ld / savestate_elf.ld): a
@@ -162,10 +164,12 @@ void cheats_shop_split(unsigned long frame) {
     if (code_us(0x80, rd16(0x1D9A)) != SHOP_SPLIT_RET) {
         return;  /* the championship's or the ticker's split */
     }
-    if (settings_current()->cheat_shop_unlock && !shop_release_ok()) {
+    const bool unlock = settings_current()->cheat_shop_unlock;
+    const bool whiteout = whiteout_mod_on();
+    if ((unlock || whiteout) && !shop_release_ok()) {
         return;
     }
-    if (!settings_current()->cheat_shop_unlock) {
+    if (!unlock && !whiteout) {
         if (g_shop_trace) {
             uint8_t real[SHOP_LISTS];
             for (unsigned i = 0; i < SHOP_LISTS; ++i) {
@@ -176,8 +180,15 @@ void cheats_shop_split(unsigned long frame) {
         }
         return;
     }
-    uint8_t total[SHOP_LISTS];
-    shop_totals(total);
+    uint8_t total[SHOP_LISTS] = {0};
+    if (unlock) {
+        shop_totals(total);
+    }
+    if (whiteout) {
+        /* the shop stops at its first list with nothing in it, so White out shows once the game
+           (or the unlock) has opened the nine before it */
+        total[SHOP_WHITEOUT] = 1;
+    }
     for (unsigned i = 0; i < SHOP_LISTS; ++i) {
         g_shop_real[i] = rd8(SHOP_COUNTS + i);
         g_shop_shown[i] = total[i] > g_shop_real[i] ? total[i] : g_shop_real[i];

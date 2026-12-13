@@ -14,6 +14,8 @@
 #include "bonus_helper.h"
 #include "cheats.h"
 #include "bonus_mod.h"
+#include "race_info.h"
+#include "whiteout_mod.h"
 #include "ending.h"
 #include "frame.h"
 #include "misc.h"
@@ -73,6 +75,8 @@ static unsigned long g_shots_every PORT_UNSAVED = 1;
 static unsigned long g_wram_out_frame PORT_UNSAVED = 0;
 /* --bonus-trace (tests): the secret-bonus helper's end-of-race state and prizes (bonus_helper.c). */
 static bool g_bonus_trace PORT_UNSAVED = false;
+/* --race-info-trace (tests): the top five, fuel and protection (race_info.c). */
+static bool g_race_info_trace PORT_UNSAVED = false;
 /* --pads-trace (tests): a line whenever the game's pad words or its VS players word change. */
 static bool g_pads_trace PORT_UNSAVED = false;
 static const char* g_wram_out_path PORT_UNSAVED = NULL;
@@ -609,6 +613,7 @@ static void poll_events(void) {
     }
     overlay_sync();
     bonus_mod_sync(g_frame_count);  /* bonus B, a mod (off unless asked): the same sync point */
+    whiteout_mod_sync(g_frame_count);  /* White out, a mod (off unless asked): the same */
     port_input_set_blocked(overlay_open());  /* the menu open: the game sees no button */
 }
 
@@ -1182,6 +1187,9 @@ static void pump_events_and_input(void) {
     if (g_bonus_trace) {
         bonus_helper_trace(g_frame_count);
     }
+    if (g_race_info_trace) {
+        race_info_trace(g_frame_count);
+    }
     if (g_pads_trace) {
         pads_trace(g_frame_count);
     }
@@ -1731,6 +1739,10 @@ void port_set_split_smooth(bool on) {
 
 void port_set_pads_trace(bool on) {
     g_pads_trace = on;
+}
+
+void port_set_race_info_trace(bool on) {
+    g_race_info_trace = on;
 }
 
 void port_set_bonus_trace(bool on) {

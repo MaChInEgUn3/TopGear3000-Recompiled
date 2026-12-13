@@ -14,6 +14,7 @@
 #include "convert.h"
 #include "palette.h"
 #include "port.h"
+#include "race_info.h"
 #include "race_tap.h"
 #include "savestate.h"
 #include "tg3000.h"
@@ -604,6 +605,8 @@ static int race_bg3_pixel(const uint16_t* map, const race_bg3_src* s, int x, int
         c = s->tile15c[py * 8 + px];
     } else if (tile == RACE_TILE_15C + 1u && s->tile15d != NULL) {
         c = s->tile15d[py * 8 + px];
+    } else if (tile == RACE_TILE_PERCENT) {
+        c = race_info_percent_tile()[py * 8 + px];
     } else if (tile >= RACE_FONT_FIRST_TILE && tile < RACE_FONT_FIRST_TILE + g_font_tiles) {
         c = g_font[(tile - RACE_FONT_FIRST_TILE) * 64u + (unsigned)(py * 8 + px)];
     } else if (tile >= RACE_MINIMAP_FIRST_TILE && tile < RACE_MINIMAP_FIRST_TILE + RACE_MINIMAP_TILES) {
@@ -1092,6 +1095,7 @@ void race_screen_draw(uint32_t* fb) {
 
     uint16_t map[32 * 28];
     race_hud_words(rp, map);
+    race_info_hud(map);  /* the port's own extras, only as the player asks (race_info.h) */
     uint8_t minimap[RACE_MINIMAP_TILES * 64u];
     convert_tiles_2bpp(rp->minimap, RACE_MINIMAP_TILES, minimap);
     /* BG3 tile $15C: the font's until the first HUD draw, then the 8 words each draw sends. */
@@ -3686,6 +3690,7 @@ static void race_screen_draw_m1(uint32_t* fb) {
 
     uint16_t map[32 * 28];
     race_hud_words_m1(rp, map);
+    race_info_hud(map);
     static uint8_t minimap[RACE_MINIMAP_TILES * 64u], minimap2[RACE_MINIMAP_TILES * 64u];
     convert_tiles_2bpp(rp->minimap, RACE_MINIMAP_TILES, minimap);
     convert_tiles_2bpp(rp->minimap2, RACE_MINIMAP_TILES, minimap2);

@@ -90,6 +90,8 @@ void port_set_race_trace(bool on);
 /* Test only (--pads-trace): a line when the game's pad words ($000C-$001C, held) or its VS players
    word ($03DC) change. */
 void port_set_pads_trace(bool on);
+/* Test only (--race-info-trace): print the top five, fuel and protection as they change (race_info.h). */
+void port_set_race_info_trace(bool on);
 /* Test only (--bonus-trace): print the secret-bonus helper's race ends and prizes (bonus_helper.h). */
 void port_set_bonus_trace(bool on);
 /* Test only: the refresh count of each race step from a recording of the original (one count

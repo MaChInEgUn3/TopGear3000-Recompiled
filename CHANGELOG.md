@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- **Two players: the game closed when player 2 opened any item in the shop.**
+- **Split screen: the game closed when a player chose the Jump, the Attractor or the Warp.**
+
+**New, all off by default (menu: Race)**
+- **Top 5 on the picture** (`race_top5`): the first five drivers' names during a one-player race, in
+  the game's own letters.
+- **Fuel and protection in %** (`race_percent`), for one or two players.
+- **White out, a mod** (`whiteout_mod`): the item the game's makers left unfinished in the cartridge
+  (name, texts, price, icon and four charges, but never sold and without any effect). It is sold
+  (180,000) once the shop has Infra-red, or at once with Extras > Cheats > Unlock the whole shop. Used
+  in a race, the cars just ahead pull over to the sides for a moment, and a second player's view goes
+  white and clears. The effect is this port's own.
+
+Thanks to the reader who pointed to ByFTR's Portuguese hack of the game, whose on-screen top 5 and
+percentages gave the idea; no code, text or art of it is used.
+
 ## v0.2.1-beta (2026-12-12)
 
 **Fixed**

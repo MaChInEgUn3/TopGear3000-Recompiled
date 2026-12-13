@@ -78,6 +78,12 @@
   `[game] bonus_b_mod` or `--bonus-b-mod`; sets bit 1 of a car's bonus word at the refresh's
   sync point, beside `overlay_sync`, when the last lap is counted with a jump or a warp active;
   a saved module),
+  `whiteout_mod.c` + `.h` (White out, a MOD, off by default: `[game] whiteout_mod` or
+  `--whiteout-mod`; the race's unfinished item 4: at the same sync point spends a charge, turns the
+  cars ahead to the sides (`$FADB`) and gives `overlay.cpp` a glare to draw; `cheats.c` opens the
+  shop's list 10 for it; a saved module), `race_info.c` + `.h` (read only: the top five, fuel and
+  protection, written as words of the race panel's BG3 map by `race_info_hud`, which
+  `race_screen.c` calls; `[game] race_top5`, `race_percent`),
   `video_events.c` (named graphics/palette events; `video_note_hud_run`, the HUD's named runs
   since decomp `148a49d`, is taken but not used yet), `ignored.c` (every
   register-style call, empty bodies, one file so review is trivial), `sound_sets.c` (the

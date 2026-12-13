@@ -174,6 +174,8 @@ add_executable(tg3000
   port/platform/input.c
   port/platform/bonus_helper.c
   port/platform/bonus_mod.c
+  port/platform/whiteout_mod.c
+  port/platform/race_info.c
   port/platform/cheats.c
   port/platform/coroutine.c
   port/platform/console.c
@@ -690,6 +692,94 @@ add_test(NAME game_bonus_b_mod_no_jump
 set_tests_properties(game_bonus_b_mod_no_jump PROPERTIES
   PASS_REGULAR_EXPRESSION "bonus: line frame [0-9]+ player 1 jump 0 warp 0.*bonus: paid frame 9037 player 1 place 1 bits 0009 predicted 170000 paid 170000"
   FAIL_REGULAR_EXPRESSION "FATAL|unported|bonus B mod:"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The top five and the percentages (docs/DECISIONS.md, "The top five and the percentages"): the same
+# race as above, read while it runs. The names are the cartridge's, in the POS order.
+add_test(NAME game_race_info
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 8400 --race-info-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_race_info PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 5366 fuel 90 protection 100 top MATTHEW, ASH, SYD, PLAYER1, JIM . p1 in top 4 game place 4.*frame 7994 fuel 82 protection 100 top PLAYER1, MATTHEW, ASH, SYD, ADE . p1 in top 1 game place 1"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# ... and drawn, in the race panel's own letters (race_info_hud).
+add_test(NAME game_picture_race_top5_percent
+  COMMAND tg3000 --movie notes/movies/shop_lvl5.txt --fast --frames 5401 --shot 5400 - --race-top5 --race-percent
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_race_top5_percent PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 5400 picture hash b39367010cf872c9 brightness 2 drawn race"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# Player 2 opens an item in the two-player shop (v0.2.1-beta stopped there): port 9549's bottom half
+# = the bench's frame_09701.png, 0 pixels (docs/DECISIONS.md, "The two-player shop: player 2's items").
+add_test(NAME game_picture_shop_player2_item
+  COMMAND tg3000 --movie tests/movies/two_shop_player2_item.txt --movie-offset 150 --fast --frames 9550 --shot 9549 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_shop_player2_item PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9549 picture hash 3d1a814705cf90d6 brightness 15 drawn shop"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_shop_player2_whiteout
+  COMMAND tg3000 --movie tests/movies/two_shop_player2_whiteout.txt --movie-offset 150 --fast --frames 10451 --shot 10450 - --cheat-shop-unlock --whiteout-mod --wram-poke 8960 0x3BF 0x0315
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_shop_player2_whiteout PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 10450 picture hash d7cfb0b01a4a1f77 brightness 15 drawn shop"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# White out, a mod (docs/DECISIONS.md, "White out, a mod"), on only with --whiteout-mod: the shop's
+# list 10 opened, the item bought (local whiteout_full.txt: shop_buy_infrared.txt, one list further),
+# chosen and used in the next race; then its shop screen before and after the purchase.
+add_test(NAME game_whiteout_mod_buy_and_use
+  COMMAND tg3000 --movie notes/movies/whiteout_full.txt --movie-offset 150 --fast --frames 10600 --whiteout-mod --cheat-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_whiteout_mod_buy_and_use PROPERTIES
+  PASS_REGULAR_EXPRESSION "6 6 6 6 6 1 1 1 1 0 -> 6 6 6 6 6 1 1 1 1 1.*given back frame 9633 lists 6 6 6 6 6 1 1 1 1 0 .*money 02970000 upgrades 00 00 00 01 00.*white out mod: player 1, 19 cars dazzled, 3 charges left at frame 10251"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_shop_whiteout_view
+  COMMAND tg3000 --movie notes/movies/whiteout_full.txt --movie-offset 150 --fast --frames 9001 --shot 9000 - --whiteout-mod
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_shop_whiteout_view PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9000 picture hash cb48e3d29d23ddcc brightness 15 drawn shop"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_picture_shop_whiteout_bought
+  COMMAND tg3000 --movie notes/movies/whiteout_full.txt --movie-offset 150 --fast --frames 9501 --shot 9500 - --whiteout-mod
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_picture_shop_whiteout_bought PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9500 picture hash 6e4247c73c417d91 brightness 15 drawn shop"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# The mod off: the item put in the player's hands by the test is chosen and pressed, and nothing
+# happens, as on the cartridge.
+add_test(NAME game_whiteout_mod_off
+  COMMAND tg3000 --movie notes/movies/whiteout_race.txt --movie-offset 150 --fast --frames 10600 --wram-poke 9500 0x39B 0x0101 --bonus-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_whiteout_mod_off PROPERTIES
+  PASS_REGULAR_EXPRESSION "bonus: race start frame"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|white out mod:"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )

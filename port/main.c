@@ -7,6 +7,7 @@
 #include "mixer.h"
 #include "cheats.h"
 #include "bonus_mod.h"
+#include "whiteout_mod.h"
 #include "console.h"
 #include "crash.h"
 #include "gpu_present.h"
@@ -151,7 +152,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-poke F ADDR VALUE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] [--sound-device-check] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
+            "[--bonus-trace] [--bonus-b-mod] [--whiteout-mod] [--race-info-trace] [--race-top5] [--race-percent] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
             "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera chase|low|high|game] [--race-3d-cards F] [--settings-check FILE] "
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
@@ -216,6 +217,9 @@ int main(int argc, char* argv[]) {
     int race_3d_camera_opt = -1; /* --race-3d-camera NAME; -1: the settings file's */
     const char* settings_check_path = NULL;  /* tests: --settings-check FILE */
     bool bonus_b_mod_opt = false;     /* --bonus-b-mod (tests) */
+    bool whiteout_mod_opt = false;    /* --whiteout-mod */
+    bool race_top5_opt = false;       /* --race-top5 */
+    bool race_percent_opt = false;    /* --race-percent */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
     bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
@@ -445,6 +449,14 @@ int main(int argc, char* argv[]) {
             cheats_set_trace(true);  /* tests: each shop the unlock raises and gives back */
         } else if (strcmp(argv[i], "--pads-trace") == 0) {
             port_set_pads_trace(true);  /* tests: the game's pad words and VS players word */
+        } else if (strcmp(argv[i], "--whiteout-mod") == 0) {
+            whiteout_mod_opt = true;  /* White out, a mod (whiteout_mod.h); in a replay only when asked */
+        } else if (strcmp(argv[i], "--race-info-trace") == 0) {
+            port_set_race_info_trace(true);  /* tests: the top five, fuel and protection (race_info.h) */
+        } else if (strcmp(argv[i], "--race-top5") == 0) {
+            race_top5_opt = true;
+        } else if (strcmp(argv[i], "--race-percent") == 0) {
+            race_percent_opt = true;
         } else if (strcmp(argv[i], "--bonus-trace") == 0) {
             port_set_bonus_trace(true);  /* tests: the secret-bonus helper's prizes (bonus_helper.c) */
         } else if (strcmp(argv[i], "--split-smooth") == 0) {
@@ -659,6 +671,12 @@ int main(int argc, char* argv[]) {
         cfg->bonus_b_mod = true;
     }
     bonus_mod_set(cfg->bonus_b_mod);
+    if (whiteout_mod_opt) {
+        cfg->whiteout_mod = true;
+    }
+    whiteout_mod_set(cfg->whiteout_mod);
+    cfg->race_top5 = cfg->race_top5 || race_top5_opt;
+    cfg->race_percent = cfg->race_percent || race_percent_opt;
     port_set_race_refreshes(cfg->race_refreshes);
     /* the split race's QoL: the file's split_smooth, or --split-smooth over it (the debug report's
        header records the value in effect) */

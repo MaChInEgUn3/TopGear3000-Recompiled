@@ -6342,7 +6342,76 @@ What is missing:
 - **nothing reads bit `$0100` of `$1E9C`**: the decomp's race code tests `$0010`, `$0020`, `$0040` and
   `$0080` only, so using the item does nothing.
 
-**Not checked:** whether a player can choose item 4 in a race, and the Japanese and European ROMs.
+**A player who has it can choose it** (checked the same day, by putting `$039B` in the memory): the race
+shows its light beside the lap, its icon (a black P on white) and its four charges; pressing the
+button does nothing and spends nothing. The Japanese and European ROMs were not checked for it.
 
 **Reuse.** The hack's page states no licence or permission. Its art, texts and code are not used here;
 the port does not load its ROM (1.5 MB; `port/rom.c` takes the original sizes only).
+
+## White out, a mod (2026-12-13)
+
+**A MOD, not in the original game, off by default** (`[game] whiteout_mod`, `--whiteout-mod`, the menu's
+Race > White out mod). `port/platform/whiteout_mod.c`.
+
+**The cartridge's own, only let through:** the shop's list 10 (its screen, texts, price 180,000, the
+purchase into `$039B`), the light, the icon, the choosing and the four charges (`$0252`).
+- **The shop:** `cheats_shop_split` raises list 10's count to 1 for the visit and gives the real one back
+  at the join, as the shop unlock does. The shop's list ends at its first count of 0, so White out
+  shows only when lists 1-9 are open: late on hard, or with the unlock. Not on the Japanese cartridge
+  (its shop is not checked, as for the unlock).
+- **One picture row** was missing from the port's table: `+$5180`, `$40` bytes, sent once it is bought
+  (`$81:BCEA`). The item has no turning picture: the cartridge holds none.
+- **Passwords** carry the byte (`password_pack`'s `$0393-$039C`). Without the mod the item does nothing.
+
+**This port's own, the effect.** The shop's text says it is used against the opponents' infra-red. The
+computer's cars have no sight in the game, so for them it is a design:
+- the cars up to 48 road segments ahead get a sideways speed (`$FADB`) of `$0400` away from the player,
+  stop at the road's edge, and get their own back after 150 refreshes. **Their speed is not touched**;
+- a second human player's view goes white for 40 refreshes and clears over 90 (drawn over the
+  picture by `overlay.cpp`; nothing of the race changes for them);
+- with one player and nobody in reach, or no charge left, the empty boost's sound and no charge spent.
+
+Measured on `whiteout_race.txt` (19 cars, used just after the start, the slowest case): 2.5 s later 17 of
+the 19 stand at the road's edges; with the mod off they are spread from -157 to 169. The six speeds
+compared are the same with the mod on and off. 1.4 s after the end the cars are coming back in.
+
+The button is read from the pad's word and the player's own key (`$03A1`, `$03D0`), not from `$1E9C`,
+which both players share and each race step clears. A replay needs `--whiteout-mod`: the debug report's
+replay options name it.
+
+## The top five and the percentages (2026-12-13)
+
+Off by default (`[game] race_top5`, `race_percent`; `--race-top5`, `--race-percent`).
+`port/platform/race_info.c`, read only.
+
+- **In the game's own panel.** The first version drew them with the menu's letters over the picture; the
+  owner found it ugly and foreign to the game. They are now words of the race panel's BG3 map
+  (`race_info_hud`, called where `race_screen.c` builds the map), in the cartridge's letters
+  (`$8F:85F5`; tiles up to `$1D1` are the same in the three releases) and colours: the green of POS
+  and LAP, the yellow of the figures, yellow for the human player's name. So the 2D picture, the higher
+  resolutions, the filters and the 3D race all show them. The percent sign is the only new drawing.
+- **Order:** the cars' progress as the game compares it for the POS (`race_positions_update`); cars that
+  finished keep the game's places (`$0446`). `$1E6A` is not the race order: it ignores the laps. On
+  `shop_lvl5.txt`, 86 changes: player 1's place is the POS in 81, and in the other 5 the game
+  had not yet updated its own.
+- **Names:** the results screen's (`player_names_put`, then `$8A:9DEE`).
+- **Fuel:** `+$58` of `$28`. **Protection:** what is left of `+$5A`, the damage, of `$FFFF`.
+- **Checked:** 3D, one player: 3,925 pictures, all in 3D, 0 road rows unlike; split: 1,545 the same; at
+  3x, 300 pictures give the 256x224 one back. USA, EU and JP races read without a stop.
+
+## The two-player shop: player 2's items (2026-12-13)
+
+**A fault in every release so far:** player 2 opening any shop item stopped the program ("player 2's
+item picture or static (not measured)"), a guard left from when only the lists had been compared.
+
+- **The one difference between the halves:** the panel's static uses tiles 442 on for player 1 and 477
+  on for player 2 (`D+$62`, from the shop's records at `$81:8B35` and `$81:8B50`).
+- **Compared with the bench** (`two_shop_player2_item.txt`, player 2 opening Engine; every 5th frame,
+  9501 to 10201): player 2's half exact in 116 of 141. The others differ in small boxes while the text
+  types, as player 1's do, and in the opening's phase.
+- **Both players at random:** 24 runs of 5,400 refreshes each, every list open, both pressing buttons at
+  random: no stop; the memory of eight of them shows both players buying, from nine different lists between them.
+
+**Split screen, the items:** choosing Jump, Attractor or Warp in the split race stopped the program too
+(decomp request AP: four never-run branches of mode 1's panel).

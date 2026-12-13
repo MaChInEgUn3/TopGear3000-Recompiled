@@ -43,6 +43,8 @@
 extern "C" {
 #include "bonus_helper.h"
 #include "bonus_mod.h"
+#include "race_info.h"
+#include "whiteout_mod.h"
 #include "cheats.h"
 #include "game_codes.h"
 #include "gpu_present.h"
@@ -1418,6 +1420,23 @@ void menu_race() {
                   "a JUMP or a WARP active (as the nitro's). A replay of a session with it on will not match.")) {
         g.edit.bonus_b_mod = !g.edit.bonus_b_mod;
         changed("bonus_b_mod=%s", g.edit.bonus_b_mod ? "true" : "false");
+    }
+    if (drop_item("White out mod", "unfinished item", MARK_CHECK, g.edit.whiteout_mod, true,
+                  "A MOD: White out, the item the original left unfinished, sold (180,000) after Infra-red, or at once "
+                  "with Extras > Cheats > Unlock the whole shop. Used, the cars just ahead pull over; a second "
+                  "player's view goes white. The effect is this port's own.")) {
+        g.edit.whiteout_mod = !g.edit.whiteout_mod;
+        changed("whiteout_mod=%s", g.edit.whiteout_mod ? "true" : "false");
+    }
+    if (drop_item("Top 5 on the picture", "one player", MARK_CHECK, g.edit.race_top5, true,
+                  "The names of the first five cars, on the race's picture. Not on the split screen.")) {
+        g.edit.race_top5 = !g.edit.race_top5;
+        changed("race_top5=%s", g.edit.race_top5 ? "true" : "false");
+    }
+    if (drop_item("Fuel and protection in %", nullptr, MARK_CHECK, g.edit.race_percent, true,
+                  "The fuel left beside its bar and the car's protection under its outline, as percentages.")) {
+        g.edit.race_percent = !g.edit.race_percent;
+        changed("race_percent=%s", g.edit.race_percent ? "true" : "false");
     }
     if (drop_sub_begin("Speed units", k_units_label[g.edit.speed_units],
                        "In the race, both players' speed in the same units. The game's choice: each player's own "
@@ -3715,6 +3734,10 @@ extern "C" void overlay_sync(void) {
         now->bonus_helper = g.edit.bonus_helper;
         now->bonus_b_mod = g.edit.bonus_b_mod;
         bonus_mod_set(now->bonus_b_mod);  /* at once: the mod watches from the next refresh */
+        now->whiteout_mod = g.edit.whiteout_mod;
+        whiteout_mod_set(now->whiteout_mod);  /* a race: at once; the shop: at the next visit */
+        now->race_top5 = g.edit.race_top5;
+        now->race_percent = g.edit.race_percent;
         now->picture_filter = g.edit.picture_filter;
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
@@ -4325,12 +4348,42 @@ extern "C" void overlay_toast(const char* text) {
     g.toast_ms = SDL_GetTicks();
 }
 
+/* ---- White out's glare over a player's view (whiteout_mod.h): over the picture, under the menu. ---- */
+
+static bool glare_live() {
+    return whiteout_mod_glare(0) > 0.0f || whiteout_mod_glare(1) > 0.0f;
+}
+
+static void draw_glare() {
+    SDL_FRect game{};
+    if (!overlay_game_rect(&game)) {
+        return;
+    }
+    /* the picture's place is in the window's pixels; ImGui draws in its units */
+    const ImVec2 fb = ImGui::GetIO().DisplayFramebufferScale;
+    const float fx = fb.x > 0.0f ? fb.x : 1.0f;
+    const float fy = fb.y > 0.0f ? fb.y : 1.0f;
+    const int views = race_info_split() ? 2 : 1;
+    for (int p = 0; p < views; ++p) {
+        const float glare = whiteout_mod_glare(p);
+        if (glare > 0.0f) {
+            const float h = game.h / (float)views;
+            ImGui::GetBackgroundDrawList()->AddRectFilled(
+                ImVec2(game.x / fx, (game.y + h * (float)p) / fy),
+                ImVec2((game.x + game.w) / fx, (game.y + h * (float)(p + 1)) / fy),
+                ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, glare * 0.97f)));
+        }
+    }
+}
+
 /* ImGui sees the mouse only while the bar is shown or the menu has the input (overlay_event); in
    between, where it last saw the mouse is stale. */
 static bool g_mouse_stale = false;
 
 extern "C" void overlay_frame(void) {
-    if (!g.ready || (!g.bar && !g.engaged && !g.peek && g.dialog == DIALOG_NONE && g_force_menu < 0 && !toast_live())) {
+    const bool glare = g.ready && glare_live();
+    if (!g.ready || (!g.bar && !g.engaged && !g.peek && g.dialog == DIALOG_NONE && g_force_menu < 0 && !toast_live()
+                     && !glare)) {
         g.popup_open = false;
         g_mouse_stale = true;
         return;
@@ -4432,6 +4485,9 @@ extern "C" void overlay_frame(void) {
         g_close_menus = false;
     }
     const float top = g.bar ? bar_height_for(k) : 0.0f;
+    if (glare) {
+        draw_glare();
+    }
     g_force_depth = 0;
     if (!(g.bar || g.peek || g_force_menu >= 0) && g.dialog == DIALOG_NONE
         && ImGui::GetCurrentContext()->OpenPopupStack.Size > 0) {
