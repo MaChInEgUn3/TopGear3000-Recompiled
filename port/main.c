@@ -7,6 +7,7 @@
 #include "mixer.h"
 #include "cheats.h"
 #include "bonus_mod.h"
+#include "console.h"
 #include "crash.h"
 #include "gpu_present.h"
 #include "gpu_race3d.h"
@@ -148,7 +149,7 @@ static void print_usage(const char* prog) {
             "[--movie FILE] [--movie-offset N] [--movie-offset-from FRAME N] [--expect-return] "
             "[--fast] [--shot F PATH] [--shots FIRST LAST EVERY DIR] "
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-poke F ADDR VALUE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
-            "[--sound-events FILE] [--sound-wav FILE] "
+            "[--sound-events FILE] [--sound-wav FILE] [--sound-device-check] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
             "[--bonus-trace] [--bonus-b-mod] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
@@ -158,6 +159,16 @@ static void print_usage(const char* prog) {
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
+}
+
+/* The game cannot open: said in a box too, as a player sees no terminal. */
+static void start_failed(const char* what, bool box) {
+    char msg[512];
+    snprintf(msg, sizeof msg, "%s failed: %s", what, SDL_GetError());
+    fprintf(stderr, "%s\n", msg);
+    if (box && getenv("TG3000_HEADLESS") == NULL) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear 3000", msg, NULL);
+    }
 }
 
 int main(int argc, char* argv[]) {
@@ -213,6 +224,7 @@ int main(int argc, char* argv[]) {
     bool crt_curvature_opt = false;    /* --crt-curvature */
     bool shop_unlock_opt = false;      /* --cheat-shop-unlock: over the settings file's [cheats] shop_unlock */
 
+    console_attach();
     crash_handler_install();  /* a fault prints its frame and place (crash.c) */
 
     for (int i = 1; i < argc; ++i) {
@@ -286,6 +298,8 @@ int main(int argc, char* argv[]) {
             shots_dir = argv[++i];
         } else if (strcmp(argv[i], "--sound-events") == 0 && i + 1 < argc) {
             sound_events_path = argv[++i];
+        } else if (strcmp(argv[i], "--sound-device-check") == 0) {
+            mixer_device_check();
         } else if (strcmp(argv[i], "--sound-wav") == 0 && i + 1 < argc) {
             sound_wav_path = argv[++i];
         } else if (strcmp(argv[i], "--sound-replay") == 0 && i + 1 < argc) {
@@ -690,7 +704,7 @@ int main(int argc, char* argv[]) {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");  /* a developer's capture never plays sound */
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
-        fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
+        start_failed("SDL_Init", !frames_given && !hidden_check);
         rom_free(rom_data);
         if (gpu_road_check != 0) {
             printf("gpu road check: no video here; skipped\n");
@@ -708,7 +722,7 @@ int main(int argc, char* argv[]) {
         SDL_WINDOW_RESIZABLE | (cfg->fullscreen ? SDL_WINDOW_FULLSCREEN : 0)
             | (menu_capture_dir != NULL || hidden_check ? SDL_WINDOW_HIDDEN : 0));  /* a developer's capture: never shown */
     if (window == NULL) {
-        fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
+        start_failed("SDL_CreateWindow", !frames_given && !hidden_check);
         if (hidden_check) {
             printf("%s check: no window here; skipped\n", gpu_road_check != 0 ? "gpu road" : "race 3d");
             SDL_Quit();
@@ -741,7 +755,7 @@ int main(int argc, char* argv[]) {
         renderer = SDL_CreateRenderer(window, no_gpu ? "software" : NULL);
     }
     if (renderer == NULL) {
-        fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
+        start_failed("SDL_CreateRenderer", !frames_given && !hidden_check);
         SDL_DestroyWindow(window);
         SDL_Quit();
         rom_free(rom_data);

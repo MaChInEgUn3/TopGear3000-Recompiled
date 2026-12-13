@@ -176,6 +176,7 @@ add_executable(tg3000
   port/platform/bonus_mod.c
   port/platform/cheats.c
   port/platform/coroutine.c
+  port/platform/console.c
   port/platform/crash.c
   port/platform/game_codes.c
   port/platform/game_names.c
@@ -194,6 +195,7 @@ add_executable(tg3000
   port/platform/overlay.cpp
   port/platform/sound_sets.c
   port/sound/convert_audio.c
+  port/sound/device_feed.c
   port/sound/mixer.c
   port/sound/sequencer.c
   port/video/convert.c
@@ -229,7 +231,9 @@ set_source_files_properties(port/platform/overlay.cpp PROPERTIES
   COMPILE_DEFINITIONS "TG3000_VERSION=\"${TG3000_VERSION}\""
 )
 target_link_libraries(tg3000 PRIVATE tg3000_rom tg3000_logic tg3000_imgui ${TG3000_SDL_TARGET})
-set_target_properties(tg3000 PROPERTIES WIN32_EXECUTABLE OFF)
+# Windows: a window program, so that starting it opens no console window; from a terminal it still
+# writes there (port/platform/console.c).
+set_target_properties(tg3000 PROPERTIES WIN32_EXECUTABLE ON)
 # In-session save states (F5/F9): the saved modules' data placed by a linker script
 # (tools/savestate.cmake; docs/DECISIONS.md, "Save states (in-session)").
 include(tools/savestate.cmake)
@@ -245,6 +249,29 @@ endif()
 
 enable_testing()
 add_test(NAME rom_sha1_selftest COMMAND tg3000 --selftest)
+# Windows: the program file is a window program (subsystem 2; 3 opens a console window with the game).
+if(WIN32)
+  add_test(NAME program_opens_no_console
+    COMMAND "${CMAKE_COMMAND}" "-DEXE=$<TARGET_FILE:tg3000>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_subsystem.cmake"
+  )
+endif()
+# The sound's way to the device, against a made-up device and clock (a clock that drifts, a game
+# held up, a fast run): no gap that stays, no step in what comes out.
+add_executable(tg3000_device_feed_test tests/device_feed_test.c port/sound/device_feed.c)
+target_include_directories(tg3000_device_feed_test PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/sound"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/platform"
+)
+target_compile_options(tg3000_device_feed_test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(tg3000_device_feed_test PRIVATE ${TG3000_SDL_TARGET})
+if(MINGW)
+  target_link_options(tg3000_device_feed_test PRIVATE -static)
+endif()
+if(UNIX)
+  target_link_libraries(tg3000_device_feed_test PRIVATE m)
+endif()
+add_test(NAME sound_device_feed COMMAND tg3000_device_feed_test)
+set_tests_properties(sound_device_feed PROPERTIES PASS_REGULAR_EXPRESSION "PASS: [0-9]+ checks, 0 failed")
 add_test(NAME game_smoke_title_card
   COMMAND tg3000 --screen title_card --frames 300 --expect-return
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

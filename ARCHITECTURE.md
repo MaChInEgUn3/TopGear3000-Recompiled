@@ -89,7 +89,8 @@
   and effects with named state, one step per game message, calls the mixer), `mixer.c` (our
   own voices, interpolation, envelope curves, echo delay line and one fixed output headroom; the
   player's music and effects volumes per voice, the sequencer telling which is which, 1 = untouched; SDL3 audio stream and/or WAV,
-  one game frame at a time from the main thread).
+  one game frame at a time from the main thread), `device_feed.c` (between the mixer and the SDL
+  stream: keeps the device's queue near a cushion, smooths the edges of a gap).
 - `port/video/` — `convert.c` (every format conversion), `assets.c` (named cartridge blocks,
   recognised when the game uploads them; for the race also the track's tile sets and the road's
   block `$98:9FEB`, unpacked at start-up), `palette.c` (the screen's colours as the game sets them),
@@ -282,6 +283,8 @@ CLI modes:
 - `--shots FIRST LAST EVERY DIR` (tests): save every EVERY-th picture of frames FIRST..LAST as
   `DIR/port_NNNNN.bmp`, for comparing with the bench's pictures. A `--movie` file that is absent
   (the port's own test movies under `notes/movies/` are local) exits 77 when `--frames` is given.
+- `--sound-device-check` (developers): the real device at zero volume; prints each time it ran dry
+  and, at exit, the queue's range and the frames dropped (`port/sound/device_feed.c`).
 - `--sound-events FILE` (tests): write the sound player's calls to the mixer (frame, step,
   voice, event, sample, Hz, volumes) and print their fingerprint at exit; `--sound-wav FILE`:
   write the mixer's output as a WAV (git-ignored paths only) and print its peak and clamped

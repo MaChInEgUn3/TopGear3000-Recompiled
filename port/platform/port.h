@@ -116,6 +116,8 @@ void port_report_note(unsigned long frame, const char* what);
 /* The debug report: a line "# 3d: <what> at frame <frame>" (3D mode, experimental: why a race
    picture is shown in 2D, or that 3D draws again; the movie reader skips it). */
 void port_report_3d(unsigned long frame, const char* what);
+/* The sound device ran dry before this frame (device_feed.h): a tester's "the sound popped". */
+void port_report_sound(unsigned long frame);
 /* Player 2, 3 or 4 (`player` 1-3) as the game would read it now (input.c), and whether it is
    plugged in. */
 uint16_t port_input_pad_now(int player, bool* present);

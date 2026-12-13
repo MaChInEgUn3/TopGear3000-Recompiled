@@ -44,6 +44,9 @@ void mixer_set_echo(float delay_s, float feedback, float volume);
 /* Output. The device is opened only when asked (not in headless runs); a WAV file may be written
    at the same time. Each call to mixer_output_frame renders one game frame of audio. */
 void mixer_open_device(void);
+/* Developers (--sound-device-check), before mixer_open_device: the device plays at zero volume and
+   its queue is counted (times it ran dry, frames dropped), printed as it goes and at the end. */
+void mixer_device_check(void);
 void mixer_open_wav(const char* path);
 void mixer_output_frame(void);
 /* A fingerprint of the last frame mixer_output_frame rendered (0 before any; none is rendered

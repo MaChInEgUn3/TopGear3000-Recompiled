@@ -4,7 +4,7 @@
   <a href="https://github.com/MaChInEgUn3/TopGear3000-Recompiled/actions/workflows/build.yml"><img src="https://github.com/MaChInEgUn3/TopGear3000-Recompiled/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-8b5cf6.svg" alt="Platforms: Linux | Windows">
-  <img src="https://img.shields.io/badge/status-pre--alpha-orange.svg" alt="Status: pre-alpha">
+  <img src="https://img.shields.io/badge/status-beta-orange.svg" alt="Status: beta">
 </p>
 
 **English** · [Português (BR)](README.pt-br.md)
@@ -60,7 +60,7 @@ The port running natively (each of these screens is checked pixel for pixel agai
 
 ## Status
 
-The project is currently at **step 4 of 4** (pre-alpha). **No releases exist yet.** The executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the whole game from the decomp's C at the console's frame rate, with native sound (music, effects, the race's engine and echo) and keyboard and gamepad input. The one-player championship can be played: title, menus, passwords, shop, races, results and the championship screens. Some screens are still black (below), and the port may stop with a message where something is not checked yet.
+The project is currently at **step 4 of 4** (beta). **The current version, for Windows and Linux, is in [Releases](https://github.com/MaChInEgUn3/TopGear3000-Recompiled/releases/latest).** The executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the whole game from the decomp's C at the console's frame rate, with native sound (music, effects, the race's engine and echo) and keyboard and gamepad input. The one-player championship can be played: title, menus, passwords, shop, races, results and the championship screens. Some screens are still black (below), and the port may stop with a message where something is not checked yet.
 
 The DSP-4 is done: every command the game sends to it is native C from the decomp, checked against the real chip; no firmware and no chip model. Known limits (the decomp's `src/dsp4.h`): a few answers that depend on the chip's history, and the second road's command in rare cases (one line value; 3 of about 5,000 runs on one track), which the decomp is still fitting.
 
@@ -277,8 +277,8 @@ controller4=auto
   plugged in, up to 4 PLAYERS (the game dims the others). Tested with scripted presses only: no real third and fourth controllers have been tried
   yet.
 * Comments are whole lines starting with `;` or `#` (not after a value: key names may hold
-  those characters). A line the port does not understand is reported in the console (with its
-  line number) and that setting keeps its default.
+  those characters). A line the port does not understand is reported when the game is started from a terminal
+  (with its line number) and that setting keeps its default.
 * Command-line options win over the file. Runs with `--frames` or `--movie` (tests and replays)
   do not read the file: they use the defaults and their own options.
 
@@ -506,7 +506,7 @@ nor without a real window, and there the window keeps its old size.
 
 ## Building
 
-No prebuilt releases exist yet. Quick start (Linux or Windows MSYS2 UCRT64):
+Ready-made programs are in [Releases](https://github.com/MaChInEgUn3/TopGear3000-Recompiled/releases/latest). To build it (Linux or Windows MSYS2 UCRT64):
 
 ```bash
 git clone --recursive https://github.com/MaChInEgUn3/TopGear3000-Recompiled.git

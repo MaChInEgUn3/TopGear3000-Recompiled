@@ -182,6 +182,14 @@ void port_report_3d(unsigned long frame, const char* what) {
     fflush(g_rec);
 }
 
+void port_report_sound(unsigned long frame) {
+    if (g_rec == NULL) {
+        return;
+    }
+    fprintf(g_rec, "# sound: the device ran dry before frame %lu\n", frame);
+    fflush(g_rec);
+}
+
 void port_report_stop(unsigned long frame, const char* what) {
     if (g_rec == NULL) {
         return;

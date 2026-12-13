@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "device_feed.h"
 #include "port.h"
 #include "savestate.h"
 
@@ -26,7 +27,7 @@
 #define FRAME_SECONDS (16639267.0 / 1e9)  /* one game frame, as the port paces it */
 #define MAX_FRAME_SAMPLES 1024
 #define SILENT_LEVEL (1.0f / 2048.0f)     /* an envelope below this has ended */
-#define DEVICE_QUEUE_LIMIT_FRAMES 6       /* drop a frame of audio rather than lag behind */
+#define TAKEN_FADE_SECONDS 0.005f         /* a sounding note another one takes the voice of */
 #define ECHO_MAX_SAMPLES 12288            /* past the longest delay the game can ask (240 ms) */
 /* The output's headroom: one fixed gain on the whole mix (the voices' relative levels are
    untouched). Measured before it (docs/DECISIONS.md, "The mixer's output level"): the loudest
@@ -55,6 +56,10 @@ typedef struct {
 } mix_voice;
 
 static mix_voice g_voice[MIXER_VOICES];
+/* The note each voice was still sounding when another one took it (an effect, in the step that asks
+   for it): it fades in 5 ms under the new one instead of stopping dead, which popped (measured:
+   steps up to 0.19 of full scale; docs/DECISIONS.md, "The sound's pops"). */
+static mix_voice g_taken[MIXER_VOICES];
 static float g_master;
 /* The voices and the echo are saved with a save state (savestate.h); the device, the WAV file
    and its statistics are not (PORT_UNSAVED). */
@@ -68,6 +73,7 @@ static double g_frame_carry;
 /* the player's volumes (1: as the game plays it): settings, a load leaves them (PORT_UNSAVED) */
 static float g_music_gain PORT_UNSAVED = 1.0f;
 static float g_effects_gain PORT_UNSAVED = 1.0f;
+static bool g_device_check PORT_UNSAVED = false;  /* --sound-device-check */
 
 /* The echo's delay line (stereo, interleaved), its length in output samples and gains. */
 static float g_echo_line[2 * ECHO_MAX_SAMPLES];
@@ -87,6 +93,11 @@ void mixer_start(int voice, const converted_sample* sample, double hz, float lef
                  const sound_envelope* env, bool let_go, bool echo) {
     if (!voice_ok(voice) || sample == NULL || env == NULL || sample->num_samples == 0) return;
     mix_voice* m = &g_voice[voice];
+    if (m->phase != ENV_OFF && m->sample != NULL && m->level > 0.0f) {
+        g_taken[voice] = *m;
+        g_taken[voice].phase = ENV_CUT;
+        g_taken[voice].cut_sub = m->level / (TAKEN_FADE_SECONDS * OUT_RATE);
+    }
     m->sample = sample;
     m->echo = echo;
     m->pos = 0.0;
@@ -123,6 +134,7 @@ void mixer_cut(int voice) {
 
 void mixer_stop_all(void) {
     memset(g_voice, 0, sizeof g_voice);
+    memset(g_taken, 0, sizeof g_taken);
     memset(g_echo_line, 0, sizeof g_echo_line);
     g_echo_at = 0;
 }
@@ -207,8 +219,8 @@ static void render(float* out, int frames) {
     static float send[2 * MAX_FRAME_SAMPLES];
     memset(out, 0, sizeof(float) * 2u * (size_t)frames);
     memset(send, 0, sizeof(float) * 2u * (size_t)frames);
-    for (int v = 0; v < MIXER_VOICES; ++v) {
-        mix_voice* m = &g_voice[v];
+    for (int v = 0; v < 2 * MIXER_VOICES; ++v) {
+        mix_voice* m = v < MIXER_VOICES ? &g_voice[v] : &g_taken[v - MIXER_VOICES];
         if (m->phase == ENV_OFF || m->sample == NULL) continue;
         const converted_sample* s = m->sample;
         const float kind = m->effect ? g_effects_gain : g_music_gain;
@@ -300,6 +312,15 @@ void mixer_open_wav(const char* path) {
     atexit(wav_close);
 }
 
+static void device_report(void) {
+    const device_feed_counts c = device_feed_read_counts();
+    printf("sound device: %u frames, ran dry %u times, %u frames dropped, queue %d to %d samples\n", c.frames, c.dry,
+           c.dropped, c.queue_min, c.queue_max);
+    fflush(stdout);
+}
+
+void mixer_device_check(void) { g_device_check = true; }
+
 void mixer_open_device(void) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         fprintf(stderr, "sound: no audio (%s)\n", SDL_GetError());
@@ -314,9 +335,17 @@ void mixer_open_device(void) {
         fprintf(stderr, "sound: no audio device (%s)\n", SDL_GetError());
         return;
     }
-    /* A cushion of silence (3 frames) so that frame-to-frame jitter does not starve the device. */
-    static const float silence[2 * 3 * 800];
-    SDL_PutAudioStreamData(g_stream, silence, (int)sizeof silence);
+    device_feed_start(g_stream);
+    if (g_device_check) {
+        SDL_SetAudioStreamGain(g_stream, 0.0f);
+        SDL_AudioSpec dev;
+        int dev_samples = 0;
+        if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(g_stream), &dev, &dev_samples)) {
+            printf("sound device: %s, %d Hz, %d channels, %d samples a time\n", SDL_GetCurrentAudioDriver(), dev.freq,
+                   dev.channels, dev_samples);
+        }
+        atexit(device_report);
+    }
     SDL_ResumeAudioStreamDevice(g_stream);
 }
 
@@ -338,12 +367,9 @@ void mixer_output_frame(void) {
         h = (h ^ bytes[i]) * 0x100000001B3ULL;
     }
     g_frame_hash = h;
-    if (g_stream != NULL) {
-        int limit = (int)(DEVICE_QUEUE_LIMIT_FRAMES * FRAME_SECONDS * OUT_RATE) * 2 * (int)sizeof(float);
-        /* Fast runs (and hitches) would queue without end: past the limit the frame is dropped. */
-        if (SDL_GetAudioStreamQueued(g_stream) < limit) {
-            SDL_PutAudioStreamData(g_stream, buf, frames * 2 * (int)sizeof(float));
-        }
+    if (g_stream != NULL && device_feed_put(buf, frames)) {
+        port_report_sound(port_frame_number());  /* the debug report: the device ran dry before this frame */
+        if (g_device_check) printf("sound device: ran dry before frame %lu\n", port_frame_number());
     }
     if (g_wav != NULL) {
         int16_t pcm[2 * MAX_FRAME_SAMPLES];

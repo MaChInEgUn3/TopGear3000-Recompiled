@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.2.1-beta (2026-12-12)
+
+**Fixed**
+- **Windows: no more black console window** opening with the game. Started from a terminal it
+  still writes there; if it cannot start, it says so in a box.
+- **The sound popped: an effect (a bump, a beep) taking over a sound still playing** cut it dead.
+  The old one now fades under the new one in 5 ms.
+- **The sound popped and stayed choppy after a hold-up** (a pause, a monitor that disconnects and
+  comes back, a busy PC): the sound kept ready for the device was never built up again. It now is,
+  the rate is kept in step with the sound card's clock, and a gap that cannot be avoided fades out
+  and in instead of clicking.
+
+**For testers:** `--debug-report` notes when the sound device ran out of sound, and
+`--sound-device-check` plays silently and counts it. Quick save states from v0.2.0-beta do not load
+in this version (the game's own passwords do).
+
 ## v0.2.0-beta (2026-12-12)
 
 **New, experimental: the race in 3D (off by default)**

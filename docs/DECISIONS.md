@@ -6278,3 +6278,45 @@ whose race the port draws (it was taken before the per-release files existed).
 **The rule kept:** no new game input, no new recognised block in the code. The font's Japanese size
 is a measurement of the cartridge's own block at the place the decomp's map gives
 (`tg3000_rom(0x8F85F5)`), TG3000's HUD font, not a generic rule.
+
+## v0.2.1-beta: the console window and the sound's pops (2026-12-12)
+
+**The owner's report:** a command window opens with the game; the sound pops now and then.
+
+**The console window.** The program was built as a console program (PE subsystem 3), so Windows gave
+it a window of its own. It is now a window program (`WIN32_EXECUTABLE ON`). `console_attach`
+(port/platform/console.c) joins the terminal it was started from, if any, and only where stdout or
+stderr do not already go somewhere, so the tests' pipes are untouched. A start-up failure that was
+only printed (SDL, the window, the renderer) is now in a box too. Test: `program_opens_no_console`.
+Note: a shell may not wait for a window program (PowerShell does when its output is piped).
+
+**The pops: not clipping.** 45 minutes of rendered sound over three long movies: peak 0.762, 0 samples
+clamped. Two other causes, both the port's.
+
+1. **A note taken over stopped dead.** `mixer_start` on a voice still sounding set its level to 0 at
+   once. An effect starts in the step that asks for it, so the cut's fade never ran (a song's note is
+   cut one step earlier, and its fade does). Over 40,000 frames of autopilot_60k: 227 times, 212 of
+   them over 0.02 of full scale, up to 0.192 (the repeated effect on voice 7, frames 10330-10474).
+   Now the old note goes to `g_taken` and fades in 5 ms under the new one. At those 212 places, the
+   step the waveform did not announce: median 0.021 and maximum 0.193 before, 0.006 and 0.077 after;
+   above its surroundings' 99th percentile in 64 places before, 1 after. The player's events are the
+   same line for line, and 0.17% of the samples changed.
+2. **The device's queue was never rebuilt.** It started with a cushion of 3 frames; any hold-up used it
+   up, and as the game makes one frame a frame it then ran at the edge until the end; past 6 frames
+   a whole frame was cut out. `port/sound/device_feed.c` now stands between the mixer and the stream:
+   a cushion of 4 frames (67 ms, about 17 ms more delay than before), put back after every gap; the
+   queue steered back by playing 0.4% faster or slower when its mean is 800 samples off; a gap's
+   edges and a dropped frame's joined over 5 ms. The WAV and the mixer's fingerprint are taken
+   before it. Test: `sound_device_feed` (a made-up device and clock: 0.1% of drift either way for ten
+   minutes, a hold-up of a second, a fast run); without the steering, the refill or the joins it fails.
+
+**Measured on the real device** (WASAPI, zero volume, autopilot_60k, GPU renderer, 3D on), frames that
+found the queue had run dry, in the first 6,000: 26 before, 12 after.
+
+**The 12 left are not the game's.** They come in groups every 26.5 s: on the owner's PC a display
+disconnects and comes back about every 27 s (WM_DEVICECHANGE and WM_DISPLAYCHANGE, seen with the
+game closed), and Windows holds the program's presenting for up to a second each time. No cushion a
+player would accept covers a second; the gap now fades out and in, and the sound is whole after it.
+
+**Not checked:** nobody has listened to it yet; the size of the old cut against the cartridge's own
+(the console cuts a voice with its own short fade) was not measured.
