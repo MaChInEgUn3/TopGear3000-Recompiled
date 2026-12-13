@@ -6322,3 +6322,27 @@ player would accept covers a second; the gap now fades out and in, and the sound
 (the console cuts a voice with its own short fade) was not measured.
 
 **Suites (2026-12-12):** Windows 316 of 316; Linux 315, none failed (the GPU tests skip there).
+
+## The unfinished item "White out", and the hacks by other people (2026-12-13)
+
+**Why.** A reader pointed to ByFTR's PT-BR hack (romhacking.net.br, topic 3736, v1.0, 2026-11-30). Its
+page says that its new item uses the space of an item the original left unfinished. Nobody had searched
+for other people's work on this game before. The item was then looked for in the original ROM and the
+decomp (c63d9e0) alone; the hack's patch was not downloaded or read.
+
+**The item is list 10 of the shop** (level byte `$039B`, the 'P' of the cheat lists). Its name in the
+ROM is "White out", next after "Infra-red" (list 9). What exists:
+- the name, a shop panel text and a "new development" text (a device used against the opponents'
+  infra-red), an icon (`$80:A1A3`), a view (`$80:B048`) and a buying entry (`$80:9750`);
+- a place among the race's items: item 4, count `$0252` (player 2 `$0305`), and its button bit `$0100`
+  in the table `$86:DD59`.
+
+What is missing:
+- the shop never opens list 10 (its count stays 0 in every variant);
+- **nothing reads bit `$0100` of `$1E9C`**: the decomp's race code tests `$0010`, `$0020`, `$0040` and
+  `$0080` only, so using the item does nothing.
+
+**Not checked:** whether a player can choose item 4 in a race, and the Japanese and European ROMs.
+
+**Reuse.** The hack's page states no licence or permission. Its art, texts and code are not used here;
+the port does not load its ROM (1.5 MB; `port/rom.c` takes the original sizes only).
