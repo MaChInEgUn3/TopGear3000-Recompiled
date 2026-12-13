@@ -6320,3 +6320,5 @@ player would accept covers a second; the gap now fades out and in, and the sound
 
 **Not checked:** nobody has listened to it yet; the size of the old cut against the cartridge's own
 (the console cuts a voice with its own short fade) was not measured.
+
+**Suites (2026-12-12):** Windows 316 of 316; Linux 315, none failed (the GPU tests skip there).
