@@ -8,8 +8,8 @@
    its speed comes from the same sums as the player's (player_car_frame, $83:EAC6): engine, gears,
    drag, nitro, fuel and damage, with the cartridge's tables, read from the player's ROM.
 
-   The game still moves the cars, sorts them, makes them touch and draws them; this module writes, once
-   a refresh at the sync point, each rival's speed ($FACB, $FAC9), the target it tends to ($FAD7) and
+   The game still moves the cars, sorts them, makes them touch and draws them; this module writes,
+   before the game's step of each car, its speed ($FACB, $FAC9), the target it tends to ($FAD7) and
    its sideways speed ($FADB). */
 
 #include <stdbool.h>
@@ -41,8 +41,9 @@ typedef struct {
 VhField* vh_rivals_field(void);
 void vh_rivals_trace(bool on);
 void vh_rivals_test_parts(int digits);  /* --very-hard-parts ETGAB, tests */
-/* Developers: whole seasons of the 47 tracks simulated, car 0 a player at `pace` 256ths. */
-void vh_rivals_season(int seeds, int pace);
+/* Developers: whole seasons of the 47 tracks simulated, car 0 a player at `pace` 256ths; another least
+   prize to try for all twenty, negative: for the tenth on only, 0: the mod's own. */
+void vh_rivals_season(int seeds, int pace, int least);
 /* A new championship's rivals, alike; `skipped` races already passed (a star's name) pay them what
    they pay the player. */
 void vh_rivals_new(unsigned skipped);
@@ -52,8 +53,14 @@ void vh_rivals_prizes(void);
 uint32_t vh_rivals_least_prize(void);
 /* Their visit to the shop: the rows open to the player ($036F-$0373), at the player's prices. */
 void vh_rivals_shop(void);
-/* One refresh of a race (players: the cars with a player's record, 1 or 2). */
-void vh_rivals_race(unsigned long frame, int players);
+/* Before the game's own step of a car in a race (car_road_step, $81:F887; the record's offset): the
+   rival's sums for the refreshes that step stands for ($1E9E, as the player's car). */
+void vh_rivals_car_step(uint16_t record);
+void vh_rivals_race_trace(unsigned long frame);
+/* The road's bend at a segment (its push to the right when positive), and the speed tires of a level
+   hold from there on. */
+int vh_bend(unsigned seg);
+unsigned vh_bend_speed(unsigned tire_level, unsigned seg, unsigned lap);
 void vh_rivals_race_over(void);
 /* Two cars touched (car_pair_contact): `x` ran into `y` (record offsets). */
 void vh_rivals_contact(uint16_t x, uint16_t y);

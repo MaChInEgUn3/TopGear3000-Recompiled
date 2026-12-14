@@ -43,10 +43,14 @@ void port_vh_password_screen_open(void);
 bool port_vh_password_entry(bool* carry);
 void port_vh_password_show(void);
 /* boot.c: the championship's start, each turn of its loop (before the shop), each race's prizes. */
+void port_vh_champ_screen(bool first);
+bool port_vh_player_in_top5(void);
 uint16_t port_vh_track_snap(bool* overflow);
 void port_vh_result_tally(void);
 bool port_vh_prize_money_award(bool carry, bool* overflow);
-/* race.c, mode1.c: the track's laps, twice as many; two cars' contact, told by its sound. */
+/* race.c, mode1.c: the track's laps, twice as many; two cars' contact, told by its sound; each
+   computer's car, a step. */
+void port_vh_car_road_step(uint16_t car);
 void port_vh_track_settings_load(void);
 bool port_vh_sound_request_cooldown(uint16_t dp, uint16_t a, uint16_t x, uint16_t y);
 

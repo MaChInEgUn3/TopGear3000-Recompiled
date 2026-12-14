@@ -6505,21 +6505,32 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   shop visit that follows a race, the one before it kept as `very_hard.bak`. It holds the block the game
   seals itself (`$0366`, `$7A` bytes), the points, the last order, the next track and the rivals. CONTINUE
   gives back what `password_entry_check` gives, then the points and the order once the championship's
-  start has cleared them. Out of the first ten, the last save takes the player to that race again.
+  start has cleared them. Out of the first ten, the last save takes the player to that race again; a system
+  ended out of the first five gives back where the system began, rivals and all (kept in the same file). A new
+  championship's first save leaves the older one as `very_hard_previous.sav`.
 - **The rivals' engine is the player's** (`player_car_frame`): power, gears, drag, clutch, nitro, fuel and damage
   with the cartridge's tables. In a bend they lift where the tires' hold answers the bend's push: `256 x (128
   - bend / 64) / tires`, which gave 107 to 240 for the six tires, as laps measured with them do.
-- **Measured** with `--auto-drive` (the same parts on both sides, sixteen sets of parts and tracks): at the
-  player's own power a rival laps 1% to 5% faster than a clean driver on tracks 0 and 1, for it never misses
-  a bend and uses its nitro. `VhRival.skill` takes that away and 5% more for the best of them; the last keeps
-  some 83%.
-- **The least prize, 60,000, for all twenty.** Whole seasons of the 47 tracks simulated
-  (`--very-hard-season SEEDS PACE`): with the cartridge's prizes the field splits, most rivals ending with nearly
-  their first car; with it for the rivals only, a player between sixth and tenth falls behind for good.
-  With it, a clean driver wins nearly every race, one at 93% of that some half of them, one at 90% struggles.
-  The simulation knows no traffic, so it compares cars and money, not races.
-- **Contacts** are told by their sound's request (`$FF24`, `car_pair_contact`), the two cars in D+`$14` and
-  D+`$16`.
+- **Measured** with `--auto-drive` (the same parts on both sides): at the player's own power a rival laps 1% to
+  5% faster than that driver on tracks 0 and 1, for it never misses a bend and uses its nitro. `VhRival.skill` takes that away and 5% more for the best of them; the last keeps
+  93%: nearly alike, as the owner asked.
+- **The least prize, 30,000, for all twenty.** Whole seasons of the 47 tracks simulated
+  (`--very-hard-season SEEDS PACE LEAST`): with the cartridge's prizes, or 10,000 from the tenth place on, the field
+  splits, most rivals ending with nearly their first car; with 30,000 it holds. The owner had asked for a small
+  prize from the tenth on; a least prize also keeps the eighth and ninth (20,000 and 10,000) from earning less
+  than the tenth. The player's place pays by the same rule. The simulation knows no traffic, and every track is
+  600 segments to it: it compares cars and money, not races.
+- **All 47 tracks driven**, alone and with the same parts (level 2), no error on any: where the driver did not hit
+  the roadside, the best rival kept 81% to 97% of its best lap.
+- **Fuel.** With twice the laps and the cartridge's lanes the long tracks ran mostly on an empty tank. The lanes
+  give up to 1.5 times as much, to all twenty cars, so that the longer race is as tight as the original
+  (`fuel_fill`). Long tracks still run dry for a part of the race, as they do in the original. An empty car that
+  is slowed to a crawl stays there, the game's own sums: a rival then uses a nitro.
+- **The rivals' step is the game's** (`car_road_step`, renamed in race.c): a rival's sums run for the refreshes
+  the step stands for (`$1E9E`), as the player's car, so the pacing (2 or 3 refreshes, 60 pictures) changes
+  nothing and a pause stops them.
+- **Bumps.** One with a player's car is told by its sound's request (`$FF24`, `car_pair_contact`), the two cars in
+  D+`$14` and D+`$16`. Between two rivals the game only swaps their speeds: each found with the other's.
 - **Jump and Warp** are the player's own: the height table `$86:CB54`, the speed of `car_track_step`. The
   **Attractor is left out**: used on the player it would slow the car with nothing on the picture to say
   why. Infra-red only changes the player's view.

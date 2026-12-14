@@ -58,6 +58,10 @@ bool whiteout_mod_on(void) {
     return s_on;
 }
 
+bool whiteout_mod_dazzled(int car) {
+    return car >= 0 && car < CARS && s_hit[car];
+}
+
 static uint32_t drift_at(int car) {
     return 0xFADBu + (uint32_t)car * CAR_SIZE;
 }

@@ -156,7 +156,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-poke F ADDR VALUE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] [--sound-device-check] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--bonus-b-mod] [--whiteout-mod] [--very-hard-mod] [--very-hard-start] [--very-hard-trace] [--very-hard-parts ETGAB] [--very-hard-season SEEDS PACE] [--save-dir DIR] [--auto-drive FRAME] [--auto-drive-nitro FRAME] [--race-info-trace] [--race-top5] [--race-map5] [--race-percent] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
+            "[--bonus-trace] [--bonus-b-mod] [--whiteout-mod] [--very-hard-mod] [--very-hard-start] [--very-hard-trace] [--very-hard-parts ETGAB] [--very-hard-season SEEDS PACE LEAST] [--save-dir DIR] [--auto-drive FRAME] [--auto-drive-nitro FRAME] [--race-info-trace] [--race-top5] [--race-map5] [--race-percent] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
             "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera chase|low|high|game] [--race-3d-cards F] [--settings-check FILE] "
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
@@ -225,7 +225,7 @@ int main(int argc, char* argv[]) {
     bool whiteout_mod_opt = false;    /* --whiteout-mod */
     bool very_hard_mod_opt = false;   /* --very-hard-mod */
     const char* save_dir = NULL;      /* --save-dir */
-    int season_seeds = 0, season_pace = 0;  /* --very-hard-season */
+    int season_seeds = 0, season_pace = 0, season_least = 0;  /* --very-hard-season */
     bool race_top5_opt = false;       /* --race-top5 */
     bool race_map5_opt = false;       /* --race-map5 */
     int menu_language_opt = -1;       /* --menu-language; -1: the settings file's */
@@ -463,9 +463,10 @@ int main(int argc, char* argv[]) {
             very_hard_mod_opt = true;  /* Very Hard, a mod (very_hard_mod.h) */
         } else if (strcmp(argv[i], "--save-dir") == 0 && i + 1 < argc) {
             save_dir = argv[++i];  /* tests: the Very Hard save file's folder */
-        } else if (strcmp(argv[i], "--very-hard-season") == 0 && i + 2 < argc) {
+        } else if (strcmp(argv[i], "--very-hard-season") == 0 && i + 3 < argc) {
             season_seeds = atoi(argv[++i]);  /* developers: the balance (very_hard_rivals.h) */
             season_pace = atoi(argv[++i]);
+            season_least = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--very-hard-parts") == 0 && i + 1 < argc) {
             vh_rivals_test_parts(atoi(argv[++i]));
         } else if (strcmp(argv[i], "--very-hard-start") == 0) {
@@ -717,7 +718,7 @@ int main(int argc, char* argv[]) {
         savestate_use_dir(state_dir);
     }
     if (season_seeds > 0) {
-        vh_rivals_season(season_seeds, season_pace);
+        vh_rivals_season(season_seeds, season_pace, season_least);
         rom_free(rom_data);
         return 0;
     }

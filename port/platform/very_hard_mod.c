@@ -26,6 +26,7 @@
 #include "savestate.h"
 #include "text.h"
 #include "tg3000.h"
+#include "track.h"
 #include "very_hard_rivals.h"
 
 enum {
@@ -47,6 +48,8 @@ static unsigned s_field;         /* the DIFFICULTY line shown at the last refres
 static unsigned long s_seen;     /* ... and when */
 static unsigned long s_frame;
 static bool s_raced;             /* a race of this championship is over: there is something to save */
+static bool s_fresh;             /* ... and none of it is in the file yet */
+static bool s_running;           /* from the championship's start to its end */
 static bool s_continue;          /* CONTINUE was taken: the rest of the save goes in at the championship's start */
 
 void very_hard_mod_set(bool on) {
@@ -89,9 +92,7 @@ void very_hard_mod_sync(unsigned long frame) {
     }
     BonusStatus b;
     if (bonus_helper_read(&b)) {
-        if (very_hard_active()) {
-            vh_rivals_race(frame, b.players);
-        }
+        vh_rivals_race_trace(frame);
         return;
     }
     vh_rivals_race_over();
@@ -163,16 +164,22 @@ void port_vh_text_print_centered(uint32_t str) {
 
 enum { BLOCK = 0x0366, BLOCK_SIZE = 0x7A, POINTS = 0x041C, ORDER = 0x0446 };  /* save_data_seal's block */
 
+/* The championship before one of its shop visits. */
 typedef struct {
-    char magic[8];
-    uint32_t size;
-    uint32_t release;
     uint8_t block[BLOCK_SIZE];
     uint8_t points[2 * VH_CARS];
     uint8_t order[VH_CARS];
     uint16_t track;
     VhField field;
-    uint32_t sum;  /* last: of everything before it */
+} VhPlace;
+
+typedef struct {
+    char magic[8];
+    uint32_t size;
+    uint32_t release;
+    VhPlace now;
+    VhPlace system;  /* where this system began: given back when the player is not in its first five */
+    uint32_t sum;    /* last: of everything before it */
 } VhSave;
 
 static const char k_magic[8] = {'T', 'G', '3', 'K', 'V', 'H', '0', '1'};
@@ -199,7 +206,7 @@ void very_hard_mod_use_dir(const char* dir) {
 
 static bool save_valid(const VhSave* v) {
     return memcmp(v->magic, k_magic, sizeof k_magic) == 0 && v->size == sizeof *v && v->sum == save_sum(v)
-           && v->release == (uint32_t)g_release && v->track < 47;
+           && v->release == (uint32_t)g_release && v->now.track < 47;
 }
 
 static bool save_read(void) {
@@ -224,15 +231,8 @@ static bool save_read(void) {
     return false;
 }
 
-static void save_write(void) {
-    if (!s_raced || rd16(0x0444) >= 47) {
-        return;  /* nothing raced yet (an older save stays), or the championship is won */
-    }
-    VhSave* v = &s_save;
+static void place_take(VhPlace* v) {
     memset(v, 0, sizeof *v);
-    memcpy(v->magic, k_magic, sizeof k_magic);
-    v->size = sizeof *v;
-    v->release = (uint32_t)g_release;
     for (unsigned i = 0; i < BLOCK_SIZE; ++i) {
         v->block[i] = rd8(BLOCK + i);
     }
@@ -244,6 +244,13 @@ static void save_write(void) {
     }
     v->track = rd16(0x0444);
     v->field = *vh_rivals_field();
+}
+
+static void save_write(void) {
+    VhSave* v = &s_save;
+    memcpy(v->magic, k_magic, sizeof k_magic);
+    v->size = sizeof *v;
+    v->release = (uint32_t)g_release;
     v->sum = save_sum(v);
     s_have = true;
     bool ok = true;
@@ -252,24 +259,47 @@ static void save_write(void) {
         (void)SDL_CreateDirectory(s_dir);
         save_path(path, sizeof path, "very_hard.sav");
         save_path(part, sizeof part, "very_hard.tmp");
-        save_path(old, sizeof old, "very_hard.bak");
+        /* the old one is kept: a write cut short never loses both, and another championship's stays
+           as very_hard_previous.sav when a new one is begun over it */
+        save_path(old, sizeof old, s_fresh ? "very_hard_previous.sav" : "very_hard.bak");
         FILE* f = fopen_utf8(part, "wb");
         ok = f != NULL && fwrite(v, sizeof *v, 1, f) == 1;
         if (f != NULL) {
             ok = fclose(f) == 0 && ok;
         }
-        if (ok) {  /* the old one kept beside it: a write cut short never loses both */
-            (void)SDL_RemovePath(old);
-            (void)SDL_RenamePath(path, old);
+        if (ok) {
+            if (SDL_GetPathInfo(path, NULL)) {
+                (void)SDL_RemovePath(old);
+                (void)SDL_RenamePath(path, old);
+            }
             ok = SDL_RenamePath(part, path);
         }
         if (!ok) {
             overlay_toast(tr("The Very Hard championship could not be saved"));
         }
     }
+    s_fresh = s_fresh && !ok;
     if (s_trace || !ok) {
-        printf("very hard mod: %s, track %u, at frame %lu\n", ok ? "saved" : "NOT saved", v->track, s_frame);
+        printf("very hard mod: %s, track %u, at frame %lu\n", ok ? "saved" : "NOT saved", v->now.track, s_frame);
         fflush(stdout);
+    }
+}
+
+/* Before a shop visit, and at the end of a system. */
+static void save_now(void) {
+    if (rd16(0x0444) >= 47) {
+        return;  /* the championship is won */
+    }
+    place_take(&s_save.now);
+    bool begins = true;
+    for (unsigned i = 0; i < sizeof s_save.now.points; ++i) {
+        begins = begins && s_save.now.points[i] == 0;
+    }
+    if (begins) {  /* no points yet: a system's first race */
+        s_save.system = s_save.now;
+    }
+    if (s_raced) {  /* (nothing raced yet: an older championship's save stays) */
+        save_write();
     }
 }
 
@@ -277,7 +307,7 @@ static void save_write(void) {
    and the names and controls beside them. The points and the order go in later (port_vh_track_snap):
    the championship's start clears them. */
 static void save_take(void) {
-    const VhSave* v = &s_save;
+    const VhPlace* v = &s_save.now;
     for (unsigned a = 0x037E; a < 0x03DC; ++a) {
         wr8(a, v->block[a - BLOCK]);
     }
@@ -299,7 +329,7 @@ bool port_vh_password_entry(bool* carry) {
         if (!password_entry(carry)) {
             return false;
         }
-        if (game_difficulty() == VERY_HARD) {  /* no password of the game's has it: played at hard */
+        if (s_on && game_difficulty() == VERY_HARD) {  /* no password of the game's has it: played at hard */
             wr16(MODE, (uint16_t)((rd16(MODE) & 0xFCFF) | (HARD << 8)));
         }
         return true;
@@ -309,7 +339,7 @@ bool port_vh_password_entry(bool* carry) {
         save_take();
         wr16(DP + 0x6C, (uint16_t)(rd16(DP + 0x6C) + 1));  /* the menus left, as after a password */
         if (s_trace) {
-            printf("very hard mod: continued, track %u, at frame %lu\n", s_save.track, s_frame);
+            printf("very hard mod: continued, track %u, at frame %lu\n", s_save.now.track, s_frame);
             fflush(stdout);
         }
         return true;
@@ -335,7 +365,7 @@ void port_vh_password_show(void) {
         return;
     }
     static const char k_saved[] = "CHAMPIONSHIP SAVED";
-    save_write();
+    save_now();
     const uint16_t handler = password_show_open();
     fade_out_wait();
     password_hdma_off();
@@ -367,6 +397,22 @@ static uint16_t to_bcd(uint32_t v) {
     return (uint16_t)((v / 1000u % 10u) << 12 | (v / 100u % 10u) << 8 | (v / 10u % 10u) << 4 | v % 10u);
 }
 
+void port_vh_champ_screen(bool first) {
+    if (first) {
+        s_running = false;  /* a championship begins: what the last one left does not count */
+    }
+    champ_screen(first);
+}
+
+bool port_vh_player_in_top5(void) {
+    const bool out = player_in_top5();
+    if (out && s_running && s_raced && very_hard_active()) {  /* a system's end, the player not going on */
+        s_save.now = s_save.system;  /* CONTINUE: that system again, from its first race */
+        save_write();
+    }
+    return out;
+}
+
 uint16_t port_vh_track_snap(bool* overflow) {
     const uint16_t x = track_snap(overflow);
     if (!very_hard_active()) {
@@ -375,23 +421,26 @@ uint16_t port_vh_track_snap(bool* overflow) {
     }
     if (s_continue) {  /* player_in_top5 has cleared the points just before */
         s_continue = false;
-        for (unsigned i = 0; i < sizeof s_save.points; ++i) {
-            wr8(POINTS + i, s_save.points[i]);
+        for (unsigned i = 0; i < sizeof s_save.now.points; ++i) {
+            wr8(POINTS + i, s_save.now.points[i]);
         }
-        for (unsigned i = 0; i < sizeof s_save.order; ++i) {
-            wr8(ORDER + i, s_save.order[i]);
+        for (unsigned i = 0; i < sizeof s_save.now.order; ++i) {
+            wr8(ORDER + i, s_save.now.order[i]);
         }
         s_raced = true;
+        s_fresh = false;
     } else {
         vh_rivals_new(x);  /* x: the races a star's name skipped */
         s_raced = false;
+        s_fresh = true;
     }
+    s_running = true;
     return x;
 }
 
 void port_vh_result_tally(void) {
     if (very_hard_active()) {
-        save_write();  /* before the rivals shop: a championship continued sends them there again */
+        save_now();  /* before the rivals shop: a championship continued sends them there again */
     }
     result_tally();
     if (very_hard_active()) {
@@ -434,4 +483,11 @@ bool port_vh_sound_request_cooldown(uint16_t dp, uint16_t a, uint16_t x, uint16_
         vh_rivals_contact(rd16(DP + 0x14), rd16(DP + 0x16));
     }
     return sound_request_cooldown(dp, a, x, y);
+}
+
+void port_vh_car_road_step(uint16_t car) {
+    if (very_hard_active()) {
+        vh_rivals_car_step(car);
+    }
+    car_road_step(car);
 }

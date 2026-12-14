@@ -40,9 +40,9 @@ set_source_files_properties(
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/menus.c" APPEND PROPERTY COMPILE_DEFINITIONS
   "text_print_centered=port_vh_text_print_centered;password_screen_open=port_vh_password_screen_open;password_entry=port_vh_password_entry;password_show=port_vh_password_show")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/boot.c" APPEND PROPERTY COMPILE_DEFINITIONS
-  "track_snap=port_vh_track_snap;result_tally=port_vh_result_tally;prize_money_award=port_vh_prize_money_award")
+  "track_snap=port_vh_track_snap;result_tally=port_vh_result_tally;prize_money_award=port_vh_prize_money_award;champ_screen=port_vh_champ_screen;player_in_top5=port_vh_player_in_top5")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/race.c" APPEND PROPERTY COMPILE_DEFINITIONS
-  "track_settings_load=port_vh_track_settings_load;sound_request_cooldown=port_vh_sound_request_cooldown")
+  "track_settings_load=port_vh_track_settings_load;sound_request_cooldown=port_vh_sound_request_cooldown;car_road_step=port_vh_car_road_step")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/mode1.c" APPEND PROPERTY COMPILE_DEFINITIONS
   "track_settings_load=port_vh_track_settings_load")
 target_include_directories(tg3000_logic PUBLIC
@@ -799,8 +799,8 @@ set_tests_properties(game_whiteout_mod_off PROPERTIES
 # Very Hard, a mod (docs/DECISIONS.md, "Very Hard, a mod"): the fourth DIFFICULTY in OPTIONS (on, off and
 # on again with the steps; its picture; without the mod the three of the cartridge), CONTINUE with
 # nothing saved, a race of the rivals with their own engines, the same after a save state, and a race
-# run to its end by the test driver (--auto-drive), saved, and continued by a second run: the third race's
-# rivals. The save is written in the build folder.
+# run to its end by the test driver (--auto-drive), saved, and continued by a second run: the second
+# race's rivals. The save is written in the build folder.
 set(_vh_race --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --wram-poke 2800 0x3DC 0x0200 --very-hard-mod --very-hard-start --very-hard-trace --auto-drive 7840)
 set(_vh_saves "${CMAKE_CURRENT_BINARY_DIR}/very_hard_saves")
 add_test(NAME game_very_hard_options
@@ -848,7 +848,7 @@ add_test(NAME game_very_hard_race
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_race PROPERTIES
-  PASS_REGULAR_EXPRESSION "at 11940 1:1[+]580/100/11/0/3 2:1[+]528/93/19/0/3 3:1[+]456/93/12/0/3"
+  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]22/109/32/0/2/190 2:2[+]21/105/31/0/3/-52 3:2[+]7/104/33/5/3/-192"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -879,18 +879,18 @@ add_test(NAME game_very_hard_continue
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_continue PROPERTIES
-  PASS_REGULAR_EXPRESSION "very hard mod: continued, track 1, at frame 3637.*very hard mod: race frame 8441 track 1 laps 8"
+  PASS_REGULAR_EXPRESSION "very hard mod: continued, track 1, at frame 3637.*very hard mod: race track 1 laps 8"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
   FIXTURES_REQUIRED very_hard_save
 )
 add_test(NAME game_very_hard_season
-  COMMAND tg3000 --very-hard-season 1 230
+  COMMAND tg3000 --very-hard-season 1 236 0
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_season PROPERTIES
-  PASS_REGULAR_EXPRESSION "season: seed 1 pace 230 player won [0-9]+, out of the first ten 0, systems failed 0 of 12"
+  PASS_REGULAR_EXPRESSION "season: seed 1 pace 236 player won [0-9]+, out of the first ten 0, systems failed 0 of 12"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

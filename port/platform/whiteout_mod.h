@@ -26,6 +26,8 @@ extern "C" {
 
 void whiteout_mod_set(bool on);
 bool whiteout_mod_on(void);
+/* A rival's car is being pulled aside now: Very Hard's leaves its wheel alone. */
+bool whiteout_mod_dazzled(int car);
 /* Once a refresh, at the sync point. */
 void whiteout_mod_sync(unsigned long frame);
 /* How white player p's view (0, 1) is now, 0 to 1: the other player's White out, or the short

@@ -10,6 +10,7 @@
 #include "bonus_helper.h"
 #include "port.h"
 #include "tg3000.h"
+#include "very_hard_rivals.h"
 
 enum {
     CARS = 20,
@@ -52,9 +53,14 @@ static int free_line(void) {
     static const int k_line[] = {0, -0x40, 0x40, -0x80, 0x80, -ROAD, ROAD};
     int best = 0;
     int best_cost = 1 << 30;
+    int push = 0;  /* the bends ahead: taken from the inside */
+    for (unsigned s = 2; s < 14 && lap != 0; ++s) {
+        push += vh_bend((at + s) % lap);
+    }
+    const int inner = push > 12000 ? -0x90 : (push < -12000 ? 0x90 : 0);
     for (unsigned i = 0; i < sizeof k_line / sizeof k_line[0]; ++i) {
         const int line = k_line[i];
-        int cost = (line < 0 ? -line : line) + 2 * (line > side ? line - side : side - line);
+        int cost = (line > inner ? line - inner : inner - line) * 2 + 2 * (line > side ? line - side : side - line);
         for (int c = 1; c < CARS && lap != 0 && (rd16(car(0, 0xFADE)) & 0x0008) == 0; ++c) {  /* (bit 3: no contacts) */
             const unsigned ahead = ((unsigned)rd16(car(c, 0xFAB6)) + lap - at) % lap;
             const int gap = (int16_t)rd16(car(c, 0xFABB)) - line;
@@ -83,6 +89,10 @@ static uint16_t drive(unsigned long frame) {
         pad |= RIGHT;
     } else if (steer < -6) {
         pad |= LEFT;
+    }
+    const uint16_t lap = rd16(0x019A);
+    if (lap != 0 && rd16(car(0, 0xFACB)) > vh_bend_speed(rd8(0x0394), rd16(car(0, 0xFAB6)) % lap, lap)) {
+        pad &= (uint16_t)~rd16(0x039D);
     }
     /* off the line it wants and still going out: the throttle let go, as a person would */
     const int out = side + 20 * moved;
