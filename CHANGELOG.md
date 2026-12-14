@@ -5,9 +5,13 @@
 **New, off by default (menu: Race > Very Hard mod): Very Hard, the fair mode.** It adds a fourth
 DIFFICULTY after HARD in the game's own OPTIONS.
 - **All twenty cars race.** Every rival starts with the same car as yours and drives by the same sums:
-  engine, gears, bends, fuel, protection, nitro. The best of them keeps 95% of a clean driver's pace.
-- **They have careers.** Prizes, the shop at your prices, each with its own preferences; later the Jump
-  and the Warp.
+  engine, gears, bends, fuel, protection, nitro. The same parts give the same speed, theirs and yours.
+- **Nineteen drivers to know.** Each name has a style of its own, the same in every championship: what it
+  buys first, whether it saves, how it starts, when it burns its nitros. None is faster by name: the races
+  decide who wins the money and grows.
+- **Their nitros are seen:** the game's own fire, behind the rival that burns one.
+- **They have careers.** Prizes, the secret bonuses too, the shop at your prices; later the Jump and the Warp. The first race's grid is
+  drawn by lot (you still start last).
 - **They need what you need:** they drive over the fuel and repair lanes, run dry, and make mistakes.
 - **Cars that bump lose protection,** the one behind more.
 - **Twice the laps** (at most 8), the 47 tracks of Hard, and no prize under 30,000 (the original pays less

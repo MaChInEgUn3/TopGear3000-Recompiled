@@ -27,8 +27,8 @@ endif()
 
 # port/screens/race_tap.c notes the race's sprites as the game sends them (3D mode): the three files
 # that send them call its port_tap_ functions, which call the decomp's own (the submodule is untouched).
-add_library(tg3000_logic STATIC ${TG3000_DECOMP_SOURCES} port/screens/race_tap.c)
-set_source_files_properties(port/screens/race_tap.c PROPERTIES
+add_library(tg3000_logic STATIC ${TG3000_DECOMP_SOURCES} port/screens/race_tap.c port/screens/rival_flame.c)
+set_source_files_properties(port/screens/race_tap.c port/screens/rival_flame.c PROPERTIES
   INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/port/platform")
 set_source_files_properties(
   "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/race.c"
@@ -848,7 +848,27 @@ add_test(NAME game_very_hard_race
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_race PROPERTIES
-  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]84/116/10/0/2/190 2:1[+]594/105/13/0/3/0 3:2[+]72/110/32/3/3/190"
+  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]272/118/32/39/2/-64 2:2[+]276/118/9/0/2/10 3:2[+]243/119/9/75/2/191"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_rival_nitro  # a rival's nitro seen: the game's own fire behind its car (rival_flame.c)
+  COMMAND tg3000 ${_vh_race} --frames 8782 --shot 8780 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_rival_nitro PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 8780 picture hash aaa724050b95fc28"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_both_nitros  # ... and the player's own fire starting beside it (its step is not always a whole one)
+  COMMAND tg3000 ${_vh_race} --wram-poke 8610 0x231 0x0100 --frames 8624 --shot 8622 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_both_nitros PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 8622 picture hash 08561152a87b7ea3"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -858,7 +878,7 @@ add_test(NAME game_very_hard_long_clock  # the race clock past ten minutes: 10 a
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_long_clock PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 9300 picture hash 012f768f7b33f340"
+  PASS_REGULAR_EXPRESSION "frame 9300 picture hash e830e393bc2efa84"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -896,11 +916,11 @@ set_tests_properties(game_very_hard_continue PROPERTIES
   FIXTURES_REQUIRED very_hard_save
 )
 add_test(NAME game_very_hard_season
-  COMMAND tg3000 --frames 1 --very-hard-season 1 250 0
+  COMMAND tg3000 --frames 1 --very-hard-season 1 262 0
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_season PROPERTIES
-  PASS_REGULAR_EXPRESSION "season: seed 1 pace 250 player won [0-9]+, out of the first ten 0, systems failed 0 of 12"
+  PASS_REGULAR_EXPRESSION "season: seed 1 pace 262 player won [0-9]+, out of the first ten 0, systems failed 0 of 12"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

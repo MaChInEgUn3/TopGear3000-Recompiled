@@ -156,7 +156,7 @@ static void print_usage(const char* prog) {
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-poke F ADDR VALUE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] [--sound-device-check] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
-            "[--bonus-trace] [--bonus-b-mod] [--whiteout-mod] [--very-hard-mod] [--very-hard-start] [--very-hard-trace] [--very-hard-parts ETGAB] [--very-hard-season SEEDS PACE LEAST] [--save-dir DIR] [--auto-drive FRAME] [--auto-drive-nitro FRAME] [--race-info-trace] [--race-top5] [--race-map5] [--race-percent] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
+            "[--bonus-trace] [--bonus-b-mod] [--whiteout-mod] [--very-hard-mod] [--very-hard-start] [--very-hard-trace] [--very-hard-parts ETGAB] [--very-hard-seed N] [--very-hard-season SEEDS PACE LEAST] [--save-dir DIR] [--auto-drive FRAME] [--auto-drive-nitro FRAME] [--race-info-trace] [--race-top5] [--race-map5] [--race-percent] [--password-trace] [--password-type TEXT FRAME] [--records-trace] [--speed-units game|kph|mph] "
             "[--cheat-shop-unlock] [--cheat-trace] [--race-trace] [--pads-trace] [--menu-capture DIR F W H] [--hd-check K] [--gpu-road-check K] [--gpu-road on|off] [--internal-scale K] "
             "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera chase|low|high|game] [--race-3d-cards F] [--settings-check FILE] "
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
@@ -469,6 +469,8 @@ int main(int argc, char* argv[]) {
             season_least = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--very-hard-parts") == 0 && i + 1 < argc) {
             vh_rivals_test_parts(atoi(argv[++i]));
+        } else if (strcmp(argv[i], "--very-hard-seed") == 0 && i + 1 < argc) {
+            vh_rivals_seed((unsigned)strtoul(argv[++i], NULL, 10));
         } else if (strcmp(argv[i], "--very-hard-start") == 0) {
             very_hard_mod_start();
         } else if ((strcmp(argv[i], "--auto-drive") == 0 || strcmp(argv[i], "--auto-drive-nitro") == 0) && i + 1 < argc) {

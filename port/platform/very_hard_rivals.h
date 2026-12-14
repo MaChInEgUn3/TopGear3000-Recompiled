@@ -26,11 +26,8 @@ enum { VH_ENGINE, VH_TIRES, VH_GEARBOX, VH_ARMOR, VH_BOOST };  /* the shop's lis
 typedef struct {
     uint32_t credits;
     uint8_t part[VH_PARTS];  /* levels 0-5, as $0393-$0397 */
-    uint8_t taste;           /* which parts it looks at first */
-    uint8_t skill;           /* its pace beside the player's with the same car, in 256ths */
-    uint8_t thrift;          /* how long it saves for a better part, 0-255 */
-    uint8_t wish;            /* the items it wants: bit 0 the Jump, bit 1 the Warp */
-    uint8_t items;           /* ... and owns */
+    uint8_t spare[4];        /* a style drawn by chance, in the first saves; each name has its own now */
+    uint8_t items;           /* the items it owns: bit 0 the Jump, bit 1 the Warp */
 } VhRival;
 
 typedef struct {
@@ -40,6 +37,7 @@ typedef struct {
 
 VhField* vh_rivals_field(void);
 void vh_rivals_trace(bool on);
+void vh_rivals_seed(unsigned seed);     /* --very-hard-seed N, tests: other luck */
 void vh_rivals_test_parts(int digits);  /* --very-hard-parts ETGAB, tests */
 /* Developers: whole seasons of the 47 tracks simulated, car 0 a player at `pace` 256ths; another least
    prize to try for all twenty, negative: for the tenth on only, 0: the mod's own. */
@@ -47,6 +45,8 @@ void vh_rivals_season(int seeds, int pace, int least);
 /* A new championship's rivals, alike; `skipped` races already passed (a star's name) pay them what
    they pay the player. */
 void vh_rivals_new(unsigned skipped);
+/* Whether a car that is not a player's burns a nitro now (rival_flame.c draws it). */
+bool vh_rivals_burning(int c);
 /* The prizes of the race just run: the order at $0446. */
 void vh_rivals_prizes(void);
 /* The least a race pays any of the twenty cars, the players' too (a player past the tenth is out). */
@@ -57,6 +57,8 @@ void vh_rivals_shop(void);
    rival's sums for the refreshes that step stands for ($1E9E, as the player's car). */
 void vh_rivals_car_step(uint16_t record);
 void vh_rivals_race_trace(unsigned long frame);
+/* In a Very Hard race: a fuel (1) or repair (2) lane within `reach` segments, and its place across. */
+bool vh_lane_ahead(int kind, unsigned seg, unsigned reach, int* side);
 /* The road's bend at a segment (its push to the right when positive), and the speed tires of a level
    hold from there on. */
 int vh_bend(unsigned seg);

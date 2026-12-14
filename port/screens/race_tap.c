@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "dsp4.h"
+#include "rival_flame.h"
 #include "savestate.h"
 #include "tg3000.h"
 
@@ -37,6 +38,7 @@ void race_tap_on(bool on) {
 
 void port_tap_begin(const uint16_t pre[7]) {
     dsp4_objects_begin(pre);
+    rival_flame_begin(pre);
     if (!g_tap_on) {
         return;
     }
@@ -84,6 +86,7 @@ void port_tap_scenery(const uint16_t head[7]) {
 }
 
 uint16_t port_tap_car(const uint16_t head[9]) {
+    rival_flame_car(head);
     const uint16_t answer = dsp4_objects_car(head);
     race_tap_object* o = tap_object();
     if (o != NULL) {
@@ -129,6 +132,7 @@ unsigned port_tap_part(uint16_t w, uint16_t a, uint16_t b, uint16_t out[2][2]) {
 
 void port_tap_end(void) {
     dsp4_objects_end();
+    rival_flame_end();
     if (g_tap_on && g_tap_open) {
         g_tap[g_tap_at].done = true;
     }

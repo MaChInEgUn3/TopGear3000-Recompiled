@@ -247,7 +247,7 @@ controller4=auto
   ahead pull over, and a second player's view goes white for a moment (docs/DECISIONS.md, "White
   out, a mod"),
   `very_hard_mod` turns on a third **mod** (`false` by default): **Very Hard**, a fourth DIFFICULTY after
-  HARD in the game's OPTIONS, where all twenty cars race with your own rules, earn and buy parts; its
+  HARD in the game's OPTIONS, where all twenty cars race with your own rules, earn and buy parts, each driver in its own style; its
   championship is saved by itself in `saves/very_hard.sav` (docs/DECISIONS.md, "Very Hard, a mod"),
   `race_top5` writes the first five drivers' names on a one-player race, `race_map5` marks the first
   five cars on the race's map (the leader yellow, the others white; one or two players) and

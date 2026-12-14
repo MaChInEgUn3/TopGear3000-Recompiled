@@ -88,7 +88,9 @@
   `--very-hard-mod`; the first: the fourth DIFFICULTY, CONTINUE, `saves/very_hard.sav`, the laps, hooked by
   renamed calls in the decomp's menus.c, boot.c, race.c and mode1.c (CMakeLists.txt); the second: the rivals'
   careers and, at the sync point, their engines, lines, fuel, damage, nitro, Jump and Warp, written as
-  speeds (`$FACB`), sideways speeds (`$FADB`) and heights (`$FABF`); saved modules), `auto_drive.c`
+  speeds (`$FACB`), sideways speeds (`$FADB`) and heights (`$FABF`), with a style a driver's name
+  (`k_style`); saved modules; `port/screens/rival_flame.c`, called by `race_tap.c`, puts the game's own nitro
+  fire behind a rival that burns one), `auto_drive.c`
   (developers, `--auto-drive`: drives player 1's car through controller 1, to measure and test races),
   `race_info.c` + `.h` (read only: the top five, fuel and
   protection, written as words of the race panel's BG3 map by `race_info_hud`, which

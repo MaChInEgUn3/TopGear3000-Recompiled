@@ -21,6 +21,7 @@ enum {
     LOOK = 14,            /* road segments ahead where a slower car is steered around */
     WIDE = 0x58,          /* sideways room two cars need (car_pair_contact: $40) */
     EDGE = 0x110,         /* about the road's own edge */
+    REACT = 15,           /* refreshes from the green light to the throttle */
     ROAD = 0xB0,          /* the farthest line from the middle it chooses */
 };
 
@@ -31,6 +32,7 @@ static bool s_racing;
 static uint16_t s_laps;
 static unsigned long s_start, s_lap_at;
 static uint16_t s_top;
+static unsigned long s_green;
 static bool s_done;
 static int s_side;         /* the car's place across the road at the last refresh */
 
@@ -65,10 +67,16 @@ static int free_line(void) {
     for (unsigned s = 2; s < 14 && lap != 0; ++s) {
         push += vh_bend((at + s) % lap);
     }
-    const int inner = push > 12000 ? -0x90 : (push < -12000 ? 0x90 : 0);
+    int inner = push > 12000 ? -0x90 : (push < -12000 ? 0x90 : 0);
+    int weight = 2;
+    int lane = 0;  /* Very Hard's lanes, as anybody uses them */
+    if ((rd16(ME + 0x58u) < 20 && vh_lane_ahead(1, at, 40, &lane)) || (rd16(ME + 0x5Au) > 0x2800 && vh_lane_ahead(2, at, 40, &lane))) {
+        inner = lane;
+        weight = 6;
+    }
     for (unsigned i = 0; i < sizeof k_line / sizeof k_line[0]; ++i) {
         const int line = k_line[i];
-        int cost = (line > inner ? line - inner : inner - line) * 2 + 2 * (line > side ? line - side : side - line);
+        int cost = (line > inner ? line - inner : inner - line) * weight + 2 * (line > side ? line - side : side - line);
         for (int c = 1; c < CARS && lap != 0 && (rd16(car(0, 0xFADE)) & 0x0008) == 0; ++c) {  /* (bit 3: no contacts) */
             const unsigned ahead = ((unsigned)rd16(car(c, 0xFAB6)) + lap - at) % lap;
             const int gap = (int16_t)rd16(car(c, 0xFABB)) - line;
@@ -86,6 +94,12 @@ static int free_line(void) {
 
 static uint16_t drive(unsigned long frame) {
     uint16_t pad = rd16(0x039D);  /* the throttle's button, as the player set it */
+    if (rd16(0x1ECE) != 0) {
+        s_green = frame;
+        pad = 0;  /* the red light: revs held now only keep the car standing after it */
+    } else if (frame - s_green < REACT) {
+        pad = 0;
+    }
     const int side = place_across();
     const int pull = (int16_t)rd16(ME + 0x21u);  /* the steering's own sideways speed, at most $80 */
     const int want = free_line() - side;
@@ -107,7 +121,7 @@ static uint16_t drive(unsigned long frame) {
     if (moved <= 24 && moved >= -24 && (out > EDGE || out < -EDGE) && moved != 0 && (side > 0) == (moved > 0)) {
         pad &= (uint16_t)~rd16(0x039D);
     }
-    if (s_nitro && frame % 16 == 0 && rd16(0x014C) == 0 && rd8(ME + 0x4Eu) != 0 && rd16(ME + 0x31u) == 0
+    if (s_nitro && frame % 16 < 4 && rd16(0x014C) == 0 && rd8(ME + 0x4Eu) != 0 && rd16(ME + 0x31u) == 0
         && rd16(car(0, 0xFACB)) > 60) {
         pad |= rd16(0x03A1);  /* a press, not held */
     }
@@ -153,6 +167,14 @@ void auto_drive_frame(unsigned long frame) {
         printf("drive: at %lu speed %u side %d fuel %u.%03u damage %u nitro %u/%u\n", frame - s_start, speed,
                (int16_t)rd16(ME + 0x06u), rd16(ME + 0x58u), rd16(ME + 0x56u) * 1000u / 65536u, rd16(ME + 0x5Au),
                rd8(ME + 0x4Eu), rd16(ME + 0x31u));
+    }
+    if (frame % 30 == 0) {  /* every car: lap+segment/speed */
+        printf("drive: field %lu", frame - s_start);
+        for (int c = 0; c < CARS; ++c) {
+            printf(" %d:%d+%u/%u", c, (int)(int16_t)rd16(car(c, 0xFAD3)), (unsigned)rd16(car(c, 0xFAB6)),
+                   (unsigned)rd16(car(c, 0xFACB)));
+        }
+        printf("\n");
     }
     const uint16_t laps = rd16(ME + 0x35u);
     if (laps != s_laps && !s_done) {

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bonus_helper.h"
 #include "savestate.h"
 #include "tg3000.h"
 #include "whiteout_mod.h"
@@ -16,24 +17,21 @@ enum {
     PLAYERS_FUEL = 0x28,
     LANES = 24,
     NITROS = 4,               /* a race's, the player's own count */
-    IDLE = 9 << 16,           /* the revs held at the line ($83:EAC6, the wait's branch) */
     REACT = 10,               /* road segments ahead it looks for a slower car */
     ROOM = 0x50,              /* two cars side by side (car_pair_contact: $40) */
-    MISTAKE = 9000,           /* refreshes in bends for one mistake: about one in fifteen laps */
     /* The least a race pays, to all twenty cars alike. With the cartridge's prizes alone the field
        splits in two, most rivals ending the 47 tracks with nearly their first car; 10,000 is not
        enough, 30,000 is (--very-hard-season). Only the eighth place on is paid more than before. */
     LEAST = 30000,
+    MISTAKE = 9000,           /* refreshes in bends for one mistake */
     STRIP = 55,               /* the speed on a lane it needs to fill from */
-    SLOWEST = 232,            /* the drivers' skills (VhRival.skill): nearly alike, the owner's rule */
-    BEST = 238,
     SKIPPED = 75000,          /* a race a star's name skips (money_skip_bonus) */
 };
 
 typedef struct {
     uint32_t rev;       /* 16.16, D+$16/$18 */
     uint32_t speed;     /* 16.16, D+$0E/$10: before the rival's own skill */
-    uint32_t idle;      /* 16.16, D+$12/$14 until the clutch is in */
+    uint32_t idle;      /* 16.16, D+$12/$14 until the clutch is in: the revs held at the line */
     uint32_t fuel;      /* 16.16, D+$56/$58 */
     uint16_t damage;    /* D+$5A */
     uint16_t written;   /* the speed word last written: another value is a contact's */
@@ -48,6 +46,9 @@ typedef struct {
     int8_t line;        /* the line it likes, 1/16 of the road's units */
     uint8_t hold;       /* refreshes it keeps the line chosen */
     int16_t want;       /* the line chosen */
+    uint8_t bonus;      /* the secret bonuses still its own, the player's bits (+$7C) */
+    bool home;          /* over the line of the last lap */
+    uint8_t luck;       /* the race's own: when its nitros come, 0-63 */
     uint16_t care;      /* the fuel it counts for a segment, 1/65536 of a unit */
 } RaceCar;
 
@@ -58,8 +59,51 @@ typedef struct {
     uint8_t kind;       /* 1 fuel, 2 repair (D+$53) */
 } Lane;
 
+/* ---- the drivers ----
+
+   One style for each of the cartridge's nineteen names, in their order ($8A:9DEE), the same in every
+   championship: how a driver shops and races, never how fast its car is (one unit of speed more in the
+   bends put five names in front of the rest: 96 races). All have the player's engine
+   and begin with the same car, so who grows is up to the races. */
+
+enum { AT_START, EARLY, EVEN, LATE, FIGHT };  /* when the nitros are spent */
+
+typedef struct {
+    uint8_t like[VH_PARTS];  /* engine, tires, gearbox, armor, boost: what it wants most in the shop */
+    uint8_t thrift;          /* how long it saves for a better part, 0-255 */
+    uint8_t wish;            /* the items it wants: bit 0 the Jump, bit 1 the Warp */
+    uint8_t nitro;
+    uint8_t start;           /* the revs it has at the green light, 1/8: 2 refreshes of wait each */
+    int8_t line;             /* the line it likes, 1/16 of the road's units */
+} Style;
+
+static const Style k_style[VH_CARS] = {
+    {{16, 8, 9, 3, 7}, 20, 0, AT_START, 4, -6},   /* engine first, spends it all, off the line with a nitro */
+    {{13, 14, 10, 5, 4}, 200, 1, EVEN, 2, 4},     /* the saver: tires and engine, the Jump */
+    {{9, 7, 8, 5, 1}, 20, 0, LATE, 2, 0},         /* a little of each, spends at once, strikes late */
+    {{12, 10, 13, 8, 2}, 120, 0, EVEN, 2, 8},     /* gearbox, then engine and armor, patient */
+    {{14, 10, 11, 2, 8}, 130, 1, FIGHT, 2, -3},   /* engine and boost, the Jump, fights */
+    {{12, 16, 14, 5, 4}, 100, 0, LATE, 2, 6},     /* tires and gearbox, strikes late */
+    {{17, 12, 10, 5, 2}, 120, 2, EARLY, 2, -8},   /* engine, leads from the front */
+    {{9, 13, 20, 4, 7}, 90, 1, FIGHT, 2, 2},      /* gearbox above all, the Jump, fights */
+    {{14, 18, 11, 1, 8}, 70, 2, LATE, 2, -2},     /* tires above all, the Warp, strikes late */
+    {{14, 12, 14, 6, 2}, 15, 0, EVEN, 2, 9},      /* engine and gearbox, never saves */
+    {{11, 13, 11, 5, 6}, 110, 1, EARLY, 2, -5},   /* tires, a bit of all, the Jump, early */
+    {{20, 10, 16, 5, 1}, 140, 0, LATE, 2, 1},     /* the big engine and its gearbox, strikes late */
+    {{11, 12, 11, 2, 7}, 120, 3, AT_START, 4, 5}, /* even, boost and both items, off the line with a nitro */
+    {{13, 15, 13, 7, 3}, 110, 0, FIGHT, 2, -7},   /* grip first, some armor, fights */
+    {{19, 11, 11, 4, 3}, 80, 0, EARLY, 2, 7},     /* engine above all, early */
+    {{13, 13, 10, 5, 1}, 110, 2, EVEN, 2, -1},    /* engine and tires, the Warp */
+    {{13, 18, 11, 4, 3}, 100, 1, AT_START, 4, -9},/* tires, the Jump, first away */
+    {{7, 9, 17, 4, 5}, 190, 3, FIGHT, 2, 3},      /* gearbox above all, saves, both items, fights */
+    {{16, 12, 14, 1, 3}, 180, 1, LATE, 2, -4},    /* engine, saves long, the Jump, strikes late */
+    {{12, 12, 12, 4, 4}, 128, 0, EVEN, 2, 0},     /* nobody's: the season simulated */
+};
+
 static bool s_trace PORT_UNSAVED = false;
 static int s_test_parts PORT_UNSAVED = -1;  /* --very-hard-parts: five digits, every rival's */
+
+static unsigned s_seed PORT_UNSAVED = 0;    /* --very-hard-seed */
 
 static VhField s_field;
 static RaceCar s_car[VH_CARS];
@@ -75,8 +119,31 @@ void vh_rivals_test_parts(int digits) {
     s_test_parts = digits;
 }
 
+void vh_rivals_seed(unsigned seed) {
+    s_seed = seed;
+}
+
 void vh_rivals_trace(bool on) {
     s_trace = on;
+}
+
+/* The cars with a player's record: one, or two with the screen split (contact_slot's test). */
+static int players(void) {
+    return (rd16(0x03DC) & 0x0003) != 0 ? 2 : 1;
+}
+
+/* (the season simulated for the balance has car 0 shop and earn too) */
+static bool s_sim PORT_UNSAVED = false;
+
+/* A car's style, by the name the results give it: the cartridge's names begin after the players'.
+   1 PLAYER SPLIT's second car has no name of theirs: the last style, which no other car has then. */
+static const Style* style_of(int c) {
+    const int name = s_sim ? (c == 0 ? VH_CARS - 1 : c - 1) : c - players();
+    return &k_style[name >= 0 ? name : VH_CARS - 2];
+}
+
+bool vh_rivals_burning(int c) {
+    return s_racing && c >= players() && c < VH_CARS && s_car[c].nitro != 0;
 }
 
 /* Our own random numbers (xorshift): the game's generator is left as it was. */
@@ -113,22 +180,40 @@ static uint32_t price(int list, int level) {
 
 void vh_rivals_new(unsigned skipped) {
     memset(&s_field, 0, sizeof s_field);
-    s_field.rng = 0x3000u + rd16(0x0024) * 65537u;
+    s_field.rng = 0x3000u + (s_seed != 0 ? s_seed * 7919u : rd16(0x0024)) * 65537u;
     for (int c = 0; c < VH_CARS; ++c) {
         VhRival* r = &s_field.car[c];
-        r->taste = (uint8_t)rnd(5);
-        /* Measured with --auto-drive, the same parts on both sides and no traffic: a rival's lap is at
-           about skill / 250 of a clean driver's. So the best of these is at 95%, the last at 93%. */
-        r->skill = (uint8_t)(SLOWEST + rnd(BEST - SLOWEST + 1u));
-        r->thrift = (uint8_t)rnd(256);
-        r->wish = (uint8_t)(rnd(4) & (rnd(4) | 1u));  /* the Jump one in two, the Warp one in four */
         r->credits = skipped * SKIPPED;
+    }
+    /* The first race's grid: the cartridge always has the same one ($0446, the last place first), and
+       among equal cars the front is worth much. The rivals draw lots; the players still start last. */
+    unsigned place[VH_CARS];
+    unsigned n = 0;
+    for (unsigned i = 0; i < VH_CARS; ++i) {
+        const uint8_t car = rd8(0x0446u + i);
+        if (car >= players() && car < VH_CARS) {
+            place[n++] = 0x0446u + i;
+        }
+    }
+    for (; n > 1; --n) {
+        const unsigned o = place[rnd(n)], i = place[n - 1];
+        const uint8_t a = rd8(i);
+        wr8(i, rd8(o));
+        wr8(o, a);
     }
 }
 
-/* (the season simulated for the balance has car 0 shop and earn too) */
-static bool s_sim PORT_UNSAVED = false;
 static int s_try PORT_UNSAVED = 0;  /* the season's: a least prize for all, or (negative) from the tenth on */
+
+/* (the season simulated: each bonus as often as in races run by the test driver) */
+static unsigned sim_bonus(int c) {
+    unsigned bits = 0;
+    (void)c;
+    bits |= rnd(100) < 39 ? 1u << BONUS_NITRO : 0;
+    bits |= rnd(100) < 15 ? 1u << BONUS_NO_RAM : 0;
+    bits |= rnd(100) < 24 ? (1u << BONUS_NO_OBJECT) | (1u << BONUS_ON_ROAD) : 0;
+    return bits;
+}
 
 void vh_rivals_prizes(void) {
     for (int p = 0; p < VH_CARS; ++p) {
@@ -142,26 +227,29 @@ void vh_rivals_prizes(void) {
         if (prize < least && (c != 0 || p < 10)) {
             prize = least;
         }
+        /* the secret bonuses, as the player's: whatever the place */
+        unsigned bonus = s_sim ? sim_bonus(c) : s_car[c].bonus;
+        if (!s_sim && !s_car[c].home && s_car[c].nitros + s_car[c].nitro != 0) {
+            bonus |= 1u << BONUS_NITRO;  /* the race ends with the players': it had one for the line still */
+        }
+        for (int i = 0; i < BONUS_COUNT && (c != 0 || s_sim); ++i) {
+            prize += (bonus & (1u << i)) != 0 ? bonus_helper_value(i) : 0;
+        }
         s_field.car[c].credits += prize;
+        if (s_trace && !s_sim) {
+            printf("very hard mod: driver %d place %d bonuses %02X paid %lu\n", c, p + 1, bonus, (unsigned long)prize);
+        }
     }
 }
-
-/* How much each taste likes a step of each part: engine, tires, gearbox, armor, boost. */
-static const uint8_t k_taste[5][VH_PARTS] = {
-    {10, 10, 10, 4, 4},   /* even */
-    {15, 9, 11, 2, 4},    /* engine first */
-    {9, 15, 9, 4, 3},     /* tires first */
-    {10, 9, 15, 3, 3},    /* gearbox first */
-    {10, 10, 9, 7, 7},    /* armor and boost too */
-};
 
 void vh_rivals_shop(void) {
     for (int c = s_sim ? 0 : 1; c < VH_CARS; ++c) {
         VhRival* r = &s_field.car[c];
+        const Style* st = style_of(c);
         bool saving = false;
         for (int i = 0; i < 2; ++i) {  /* the items it wants, once the shop has them */
             const int list = i == 0 ? 6 : 8;
-            if ((r->wish & ~r->items & (1u << i)) == 0 || rd8(0x036Eu + (unsigned)list) == 0) {
+            if ((st->wish & ~r->items & (1u << i)) == 0 || rd8(0x036Eu + (unsigned)list) == 0) {
                 continue;
             }
             const uint32_t pr = price(list, 0);
@@ -184,10 +272,11 @@ void vh_rivals_shop(void) {
                     for (int o = VH_ENGINE; o <= VH_GEARBOX; ++o) {
                         lead += r->part[p] - r->part[o];
                     }
-                    const int need = 12 - 3 * lead;
-                    const uint32_t like = (uint32_t)k_taste[r->taste % 5][p] * (uint32_t)(need > 1 ? need : 1);
-                    const uint32_t worth = like * (uint32_t)(l - r->part[p]) * 10000u / (pr / 100u + 1000u);
-                    const bool saves = pr > r->credits && pr <= r->credits + r->thrift * 200u;
+                    const int need = 12 - 2 * lead;
+                    uint32_t like = (uint32_t)st->like[p] * (uint32_t)(need > 1 ? need : 1);
+                    like = like * (75u + rnd(51));  /* a leaning, not a script */
+                    const uint32_t worth = like * (uint32_t)(l - r->part[p]) * 100u / (pr / 100u + 1000u);
+                    const bool saves = pr > r->credits && pr <= r->credits + st->thrift * 200u;
                     if ((pr <= r->credits || saves) && worth > best) {
                         best = worth;
                         part = p;
@@ -297,6 +386,14 @@ static const Lane* lane_ahead(int kind, unsigned seg, unsigned reach) {
     return NULL;
 }
 
+bool vh_lane_ahead(int kind, unsigned seg, unsigned reach, int* side) {
+    const Lane* l = s_racing ? lane_ahead(kind, seg, reach) : NULL;
+    if (l != NULL) {
+        *side = l->side;
+    }
+    return l != NULL;
+}
+
 /* The fuel a rival wants now: to the end of the race, or to the next lane's far end if that is nearer.
    `seg` on a lane looks past it. */
 static uint32_t fuel_wanted(int c, const RaceCar* k, unsigned seg, unsigned lap) {
@@ -336,7 +433,7 @@ static void choose_line(int c, RaceCar* k, unsigned seg, unsigned lap) {
     int wish = k->line * 16;
     int pull = 1;
     const Lane* lane = k->fuel < fuel_wanted(c, k, seg, lap) ? lane_ahead(1, seg, 40) : NULL;
-    if (lane == NULL && k->damage > 0x5000) {
+    if (lane == NULL && k->damage > 0x2800) {
         lane = lane_ahead(2, seg, 40);
     }
     if (lane != NULL) {
@@ -408,11 +505,6 @@ static void engine_step(const VhRival* r, RaceCar* k, bool throttle, bool brake)
     k->rev = k->rev > loss ? k->rev - loss : 0;
 }
 
-/* The cars with a player's record: one, or two with the screen split (contact_slot's test). */
-static int players(void) {
-    return (rd16(0x03DC) & 0x0003) != 0 ? 2 : 1;
-}
-
 static void race_start(int first) {
     lanes_read();
     for (int c = 1; c < VH_CARS && s_test_parts >= 0; ++c) {
@@ -432,14 +524,23 @@ static void race_start(int first) {
     for (int c = first; c < VH_CARS; ++c) {
         RaceCar* k = &s_car[c];
         k->fuel = (PLAYERS_FUEL + 1u) * 65536u - 1u;
-        k->idle = IDLE;
+        /* The throttle held while the light is red costs a player up to 144 refreshes: the car stands
+           until the revs held, 9 at most, have run down (player_car_frame). These know it. */
+        k->idle = ((uint32_t)style_of(c)->start * 2u + rnd(12)) << 13;
         k->nitros = NITROS;
+        k->bonus = (1u << BONUS_NO_RAM) | (1u << BONUS_NO_OBJECT) | (1u << BONUS_ON_ROAD);  /* race_state_reset's $001C */
         k->warps = NITROS;
-        k->line = (int8_t)((int)rnd(21) - 10);
+        k->line = (int8_t)(style_of(c)->line + (int)rnd(5) - 2);
+        k->luck = (uint8_t)rnd(64);
         k->care = (uint16_t)(1050 + rnd(400));
         k->want = (int16_t)rd16(at(c, 0xFABB));
     }
     if (s_trace) {
+        printf("very hard mod: grid, the last first:");
+        for (unsigned i = 0; i < VH_CARS; ++i) {
+            printf(" %u", rd16(0x1E6Au + 2u * i) / CAR_SIZE);
+        }
+        printf("\n");
         printf("very hard mod: race track %u laps %u lanes", rd16(0x047B), rd16(0x1F06));
         for (int i = 0; i < s_lanes; ++i) {
             printf(" %s %u-%u", s_lane[i].kind == 1 ? "fuel" : "repair", s_lane[i].from, s_lane[i].to);
@@ -456,17 +557,54 @@ static int spare(int left, int c) {
     return left - (laps > 0 ? NITROS * (laps - 1 - done) / laps : 0);  /* less those for the laps to come */
 }
 
-static bool wants_nitro(const RaceCar* k, int c, unsigned limit, unsigned speed) {
+/* The nearest car ahead, in segments. */
+static unsigned next_ahead(int c, unsigned seg, unsigned lap) {
+    unsigned least = lap;
+    for (int o = 0; o < VH_CARS; ++o) {
+        const unsigned ahead = ((unsigned)rd16(at(o, 0xFAB6)) + lap - seg) % lap;
+        if (o != c && ahead != 0 && ahead < least) {
+            least = ahead;
+        }
+    }
+    return least;
+}
+
+/* How many of the four its style lets it have spent by now. All burn one early, off the line or in the
+   first lap: one who does not is shut in behind the others for the rest of the race. */
+static int nitros_by_now(const Style* st, const RaceCar* k, int c, unsigned seg, unsigned lap) {
+    const int laps = rd16(0x1F06);
+    const int done = (int16_t)rd16(at(c, 0xFAD3));
+    /* the patient know what a nitro still burning at the line pays, and keep one for it */
+    const bool waits = st->nitro == LATE || st->nitro == EVEN;
+    const int most = waits && (done < laps - 1 || (lap - seg > 150 && lap > 200)) ? NITROS - 1 : NITROS;
+    if (laps <= 0 || done >= laps - 1) {
+        return most;  /* the last lap: none is taken home */
+    }
+    const int way = done < 0 ? 0 : (int)(256u * ((unsigned)done * lap + seg) / ((unsigned)laps * lap));
+    int now = 1 + (4 * way + k->luck) / 256;
+    if (st->nitro == EARLY) {
+        now = (8 * way + 128 + 2 * k->luck) / 256;
+    } else if (st->nitro == LATE) {
+        now = way < 60 + k->luck ? 1 : 2 + (way - 60 - k->luck) / 40;
+    }
+    return now < most ? now : most;
+}
+
+static bool wants_nitro(const Style* st, const RaceCar* k, int c, unsigned limit, unsigned speed, unsigned seg, unsigned lap) {
     if (k->nitros == 0 || k->nitro != 0) {
         return false;
     }
     if (k->fuel == 0 && speed < 45) {
         return rnd(60) == 0;  /* an empty tank holds a slow car at a crawl: the nitro gets it away */
     }
-    if (speed < 60 || limit < speed + 25) {
+    const bool start = st->nitro == AT_START && k->nitros == NITROS && speed > 8;  /* off the line with it */
+    if ((speed < 60 && !start) || limit < speed + 25 || NITROS - k->nitros >= nitros_by_now(st, k, c, seg, lap)) {
         return false;
     }
-    return spare(k->nitros, c) > 0 && rnd(120) == 0;
+    if (st->nitro == FIGHT && next_ahead(c, seg, lap) > 12) {
+        return rnd(1200) == 0;
+    }
+    return rnd(90) == 0;
 }
 
 /* A slower car right ahead, on its own line: what the Jump is for. */
@@ -552,6 +690,7 @@ static void hurt(int c, unsigned amount) {
 static void bump(int behind, int ahead, int gap) {
     const unsigned hit = 0x0600u + 0x0080u * (unsigned)(gap > 0 ? gap : 0);
     hurt(behind, hit);
+    s_car[behind].bonus &= (uint8_t)~(1u << BONUS_NO_RAM);
     hurt(ahead, hit / 2u);
     if (s_trace) {
         printf("very hard mod: car %d ran into car %d, %d faster\n", behind, ahead, gap);
@@ -588,21 +727,28 @@ static void rivals_bumped(int first) {
 
 /* One refresh's worth of a rival. */
 static void rival_step(const VhRival* r, RaceCar* k, int c, unsigned seg, unsigned lap) {
+    const Style* st = style_of(c);
     const unsigned speed = k->speed >> 16;
     unsigned limit = bend_speed(r, seg, lap);
     const Lane* under = k->air == 0 ? lane_under(c, seg) : NULL;
-    if (under != NULL && (under->kind == 1 ? k->fuel < fuel_wanted(c, k, seg, lap) : k->damage > 0x5000)) {
-        limit = limit < STRIP ? limit : STRIP;  /* the lane gives by the time on it: the foot off, as a player does */
+    if (under != NULL && speed > 0) {
+        /* the lane gives by the time on it: the foot off only if what is left of it, at this speed, is too little */
+        const uint32_t time = (uint32_t)(under->to - seg) * 256u / speed;
+        if (under->kind == 1 ? k->fuel + time * 0x2000u < fuel_wanted(c, k, seg, lap) : k->damage > 0x5000u + time * 0x0200u) {
+            limit = limit < STRIP ? limit : STRIP;
+        }
     }
-    if (wants_nitro(k, c, limit, speed)) {
+    if (wants_nitro(st, k, c, limit, speed, seg, lap)) {
         --k->nitros;
         k->nitro = part_word(0x86DD35, r->part[VH_BOOST]);
+        trace_item(c, "burns a nitro", seg, lap);
     }
     /* it meets the roadside, as a player does; not with an empty tank: the car would not pull away again */
     if (limit < 2 * speed && speed > 60 && k->fuel != 0 && rnd(MISTAKE) == 0) {
         const unsigned armor = part_word(0x86DD4D, r->part[VH_ARMOR]);
         const unsigned sum = k->damage + speed * 128u * armor / 32768u;  /* track_object_hit: damage, half the speed */
         k->damage = (uint16_t)(sum > 0xFFFF ? 0xFFFF : sum);
+        k->bonus &= (uint8_t)~((1u << BONUS_NO_OBJECT) | (1u << BONUS_ON_ROAD));
         k->rev /= 2;
         k->speed /= 2;
     }
@@ -641,13 +787,17 @@ void vh_rivals_car_step(uint16_t record) {
         rivals_bumped(first);  /* the game steps the cars in their order: this is the step's first rival */
     }
     if (seg >= lap) {
+        if ((int16_t)rd16(at(c, 0xFAD3)) + 1 == (int16_t)rd16(0x1F06) && !s_car[c].home) {
+            s_car[c].home = true;
+            s_car[c].bonus |= s_car[c].nitro != 0 ? 1u << BONUS_NITRO : 0;  /* (car_lap_check) */
+        }
         return;  /* passing the line: the game turns it into a lap this step */
     }
     const VhRival* r = &s_field.car[c];
     RaceCar* k = &s_car[c];
     const uint16_t now = rd16(at(c, 0xFACB));
     if (now != k->written && now < 0x8000) {  /* a contact gave it another car's speed, or the Attractor less */
-        k->speed = (uint32_t)(((uint64_t)now << 24) / r->skill);
+        k->speed = (uint32_t)now << 16;
         k->rev = rev_of(k->speed, gear_word(0x86DAF5, r, k->gear));
     }
     /* as many refreshes as this step of the game stands for, as the player's car ($1E9E) */
@@ -661,10 +811,9 @@ void vh_rivals_car_step(uint16_t record) {
         const int turn = (k->want - (int16_t)rd16(at(c, 0xFABB))) * 40;
         wr16(at(c, 0xFADB), (uint16_t)(int16_t)(turn > most ? most : (turn < -most ? -most : turn)));
     }
-    const uint32_t out = (uint32_t)(((uint64_t)k->speed * r->skill) >> 8);
-    k->written = k->warp != 0 ? k->warp : (uint16_t)(out >> 16);
+    k->written = k->warp != 0 ? k->warp : (uint16_t)(k->speed >> 16);
     wr16(at(c, 0xFACB), k->written);
-    wr16(at(c, 0xFAC9), (uint16_t)out);
+    wr16(at(c, 0xFAC9), (uint16_t)k->speed);
     wr16(at(c, 0xFAD7), k->written);  /* car_road_step tends to this: nothing left for it to add */
     wr16(at(c, 0xFAD9), 0);
     wr16(at(c, 0xFAE6), 0);
@@ -692,7 +841,7 @@ void vh_rivals_race_over(void) {
 /* ---- the balance, simulated (--very-hard-season SEEDS PACE): developers ---- */
 
 /* Segments a car covers alone in `time` refreshes of the track in $047B. */
-static unsigned long solo(const VhRival* r, unsigned time) {
+static unsigned long solo(const VhRival* r, unsigned pace, unsigned time) {
     RaceCar k;
     memset(&k, 0, sizeof k);
     k.fuel = 30u << 16;
@@ -702,8 +851,11 @@ static unsigned long solo(const VhRival* r, unsigned time) {
         const unsigned limit = bend_speed(r, (unsigned)(way >> 24) % 600u, 600u);
         const unsigned speed = k.speed >> 16;
         k.fuel = 30u << 16;
+        k.damage = (uint16_t)(0x3000u * part_word(0x86DD4D, r->part[VH_ARMOR]) / 32768u);  /* a race's usual */
+        /* the four nitros' share of a race of some 11,000 refreshes */
+        k.nitro = t > time / 3 && t < time / 3 + time * 4u * part_word(0x86DD35, r->part[VH_BOOST]) / 11000u;
         engine_step(r, &k, speed <= limit, speed > limit + 8);
-        way += (uint64_t)k.speed * r->skill >> 8;
+        way += (uint64_t)k.speed * pace >> 8;
     }
     return (unsigned long)(way >> 16);
 }
@@ -719,9 +871,6 @@ void vh_rivals_season(int seeds, int pace, int least) {
         wr16(0x03DC, 0x0210);
         wr16(0x0024, (uint16_t)(seed * 977));
         vh_rivals_new(0);
-        s_field.car[0].skill = (uint8_t)pace;
-        s_field.car[0].taste = 0;
-        s_field.car[0].thrift = 128;
         int won[VH_CARS] = {0}, outs = 0;
         unsigned points[VH_CARS] = {0}, failed = 0;
         for (uint16_t track = 0; track < 47; ++track) {
@@ -739,7 +888,7 @@ void vh_rivals_season(int seeds, int pace, int least) {
             unsigned keep[VH_CARS];
             memcpy(keep, points, sizeof keep);
             for (int c = 0; c < VH_CARS; ++c) {
-                way[c] = solo(&s_field.car[c], 2400) * (985u + rnd(31)) / 1000u;  /* the day's luck */
+                way[c] = solo(&s_field.car[c], c == 0 ? (unsigned)pace : 256u, 2400) * (985u + rnd(31)) / 1000u;  /* the day's luck */
             }
             unsigned long most = 0, low = ~0ul;
             bool out_now = false;
@@ -796,6 +945,11 @@ void vh_rivals_season(int seeds, int pace, int least) {
         int best = 1;
         for (int c = 1; c < VH_CARS; ++c) {
             best = won[c] > won[best] ? c : best;
+        }
+        for (int c = 1; c < VH_CARS && s_trace; ++c) {
+            const VhRival* r = &s_field.car[c];
+            printf("season: seed %d driver %d won %d parts %d%d%d%d%d items %d credits %lu\n", seed, c, won[c], r->part[0], r->part[1],
+                   r->part[2], r->part[3], r->part[4], r->items, (unsigned long)r->credits);
         }
         printf("season: seed %d pace %d player won %d, out of the first ten %d, systems failed %u of 12; best rival won %d\n",
                seed, pace, won[0], outs, failed, won[best]);

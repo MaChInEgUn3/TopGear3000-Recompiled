@@ -248,7 +248,7 @@ controller4=auto
   a tela de um segundo jogador fica branca por um momento (docs/DECISIONS.md, "White out, a mod"),
   `very_hard_mod` liga um terceiro **mod** (`false` por padrão): o **Very Hard**, uma quarta DIFFICULTY
   depois do HARD nas OPTIONS do jogo, em que os vinte carros correm de verdade, com as mesmas regras do
-  seu, ganham prêmios e compram peças; o campeonato é salvo sozinho em `saves/very_hard.sav`
+  seu, ganham prêmios e compram peças, cada piloto com o seu jeito; o campeonato é salvo sozinho em `saves/very_hard.sav`
   (docs/DECISIONS.md, "Very Hard, a mod"),
   `race_top5` escreve os nomes dos cinco primeiros na corrida de um jogador, `race_map5` marca os
   cinco primeiros no mapa da corrida (o líder em amarelo, os outros em branco; um ou dois jogadores) e

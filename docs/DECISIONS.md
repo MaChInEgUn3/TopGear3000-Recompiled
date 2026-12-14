@@ -6511,9 +6511,41 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
 - **The rivals' engine is the player's** (`player_car_frame`): power, gears, drag, clutch, nitro, fuel and damage
   with the cartridge's tables. In a bend they lift where the tires' hold answers the bend's push: `256 x (128
   - bend / 64) / tires`, which gave 107 to 240 for the six tires, as laps measured with them do.
-- **Measured** with `--auto-drive` (the same parts on both sides, no traffic). The driver takes bends from the
-  inside and lifts by the same limit as the rivals, so a rival's lap is at about `VhRival.skill` / 250 of the
-  driver's: 232 to 238, 93% to 95%. A person who brakes later than that limit gains more.
+- **The same car, the same speed** (the owner, after two races played, 2026-12-14: "na prática o 5% menos
+  veloz foi um tiro no pé", easier than Hard on the second track). Before, a rival's speed was its sums' times 232
+  to 238 / 256: 8% off on a straight. Now nothing is taken off; only parts make a car faster or slower.
+- **The start.** A player who holds the throttle while the light is red stands still for up to 144 refreshes
+  after it (`player_car_frame`: the revs held, 9 at most, run down by 1/16 a refresh before the clutch is in).
+  Hard's cars know nothing of it and are at 90 by then; the mod's first rivals all made that mistake. Now each
+  has few revs at the light (`Style.start` and some luck: 8 to 38 refreshes of wait). The test driver starts 15
+  refreshes after the light.
+- **Nitros.** Four, as the player's; before, all were spent at the same three moments of a race, and nothing
+  showed them. When: one early for all (a driver without it stayed shut in behind the others: sixty races), the
+  other three by style (`AT_START`, `EARLY`, `EVEN`, `LATE`, `FIGHT`: with a car close ahead), none taken home.
+  Seen: `rival_flame.c` sends the player's fire lists (`$86:C8B2`) before the rival's car in the sprite
+  stream, so the 2D, 3D and split pictures all have it. The game keeps one place for the fire's tiles a view
+  (`$1F24`, `$1F26`), so a picture has one step of the fire for all: the player's while theirs burns (then only
+  near rivals show one), else the nearest rival's (the steady ball, or the streak of 12 x 4 points for a small
+  car). No sound: the game's nitro sound would be taken for the player's own.
+- **Styles** (`k_style`): one for each of the cartridge's nineteen names (`$8A:9DEE`), the same in every
+  championship (the owner's choice, over styles drawn at each new game): the parts it likes, how long it saves,
+  the items it wants, the start, the nitros, the line. By name and not by car number: with
+  two players the names begin one car later. Who grows is left to the races, and the shop has some luck
+  (a part's worth times 0.75 to 1.25). Balanced over simulated championships until every name had its turn: in 104
+  seasons with another simulated player, all nineteen were the driver with most wins at least twice, none more than eleven times.
+  On the road the styles must weigh nothing, and cars this alike show everything: one unit of speed more in the
+  bends (a first "bold" style, 1 in some 110) put its five names in front of nearly all the others. Without it,
+  96 races with equal cars (six tracks, sixteen draws) gave mean places from 9.0 to 11.7 of 20, with 0.6 of noise,
+  and eighteen of the nineteen won at least one; the test driver's mean was 11.2, with eighteen wins.
+- **The secret bonuses, for the rivals too,** by the player's rules and the cartridge's values (`$84:A2DB`): no car
+  run into, no object hit, never off the road, a nitro burning at the line. The player alone had them, up to
+  160,000 a race beside a first prize of 100,000, so a player who won went out of everybody's reach. The race
+  ends with the players' finish: a rival still on the road with a nitro left counts as burning it at the line.
+- **Lanes:** a rival lifted to 55 on every lane it wanted. Now only when what is left of the lane, at its speed,
+  is too little; a whole lane at full speed is mostly enough.
+- **The first grid is drawn by lot** among the rivals. The cartridge has one order for every championship's
+  first race, and among equal cars it decided much of it. The players start last, as before; later grids are the
+  game's (the last order backwards).
 - **The least prize, 30,000, for all twenty.** Whole seasons of the 47 tracks simulated
   (`--very-hard-season SEEDS PACE LEAST`): with the cartridge's prizes, or 10,000 from the tenth place on, the field
   splits, most rivals ending with nearly their first car; with 30,000 it holds. The owner had asked for a small

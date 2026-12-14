@@ -50,6 +50,11 @@ facts read in the decomp's C.
    CONTINUE, and the password screen is not shown. (This replaces decision 7.) The other three difficulties
    keep their passwords.
 
+12. (2026-12-14, after playing it) No 5%: the same parts give the same speed (this replaces the end of
+   decision 1). The rivals start as a person who knows the game does, and their nitros are seen.
+13. (2026-12-14) Nineteen styles, one for each driver's name, the same in every championship. All twenty
+   begin alike, and any of them can be the one that grows.
+
 ## How it is built
 
 - The game keeps running at hard (`$03DC` bits 8-9 = 2); a flag of the port's, kept in save states, says Very
