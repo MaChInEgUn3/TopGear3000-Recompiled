@@ -896,7 +896,7 @@ set_tests_properties(game_very_hard_continue PROPERTIES
   FIXTURES_REQUIRED very_hard_save
 )
 add_test(NAME game_very_hard_season
-  COMMAND tg3000 --very-hard-season 1 250 0
+  COMMAND tg3000 --frames 1 --very-hard-season 1 250 0
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_season PROPERTIES
