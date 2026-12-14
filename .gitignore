@@ -42,3 +42,4 @@ build*/records.txt
 /.vscode/
 /.idea/
 *.swp
+/play/

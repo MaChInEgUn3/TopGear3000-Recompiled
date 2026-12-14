@@ -10,6 +10,7 @@
 #include "bonus_helper.h"
 #include "settings.h"
 #include "tg3000.h"
+#include "very_hard_mod.h"
 
 enum { CARS = 20, CAR_SIZE = 0x35, FUEL_FULL = 0x28, PLAYER_NAME_BYTES = 13 };
 
@@ -192,7 +193,28 @@ static void put_percent(uint16_t* map, int row, int col, int pct) {
     put_text(map, row, col, t, PANEL_YELLOW);
 }
 
+/* The race clock's minutes have one figure, and the game's table goes on with letters: ten minutes is an
+   "A". No race of the cartridge is that long; Very Hard's, of twice the laps, can be. The tens go in the
+   free place before it, with the game's own figures ($83:A484, and $83:A498 with the minutes' mark). */
+static void long_clock(uint16_t map[32 * 28]) {
+    static const struct {
+        uint16_t minutes;
+        int row;
+    } k_clock[2] = {{0x005C, 2}, {0x005F, 16}};  /* $7C4D; the split race's second, $7E0D */
+    for (int p = 0; p < ((rd16(0x03DC) & 0x0003) != 0 ? 2 : 1); ++p) {
+        const unsigned m = rd8(k_clock[p].minutes);
+        if (m >= 10 && m < 100) {
+            uint16_t* at = &map[k_clock[p].row * 32 + 13];
+            at[-1] = bus_rd16(tg3000_rom(0x83A484u) + 2u * (m / 10u));
+            at[0] = bus_rd16(tg3000_rom(0x83A498u) + 2u * (m % 10u));
+        }
+    }
+}
+
 void race_info_hud(uint16_t map[32 * 28]) {
+    if (very_hard_active()) {
+        long_clock(map);
+    }
     const port_settings* s = settings_current();
     RaceInfo r;
     if ((!s->race_top5 && !s->race_percent) || !race_info_read(&r)) {

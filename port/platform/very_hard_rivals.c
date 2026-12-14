@@ -24,8 +24,9 @@ enum {
        splits in two, most rivals ending the 47 tracks with nearly their first car; 10,000 is not
        enough, 30,000 is (--very-hard-season). Only the eighth place on is paid more than before. */
     LEAST = 30000,
-    SLOWEST = 224,            /* the drivers' skills (VhRival.skill): nearly alike, the owner's rule */
-    BEST = 229,
+    STRIP = 55,               /* the speed on a lane it needs to fill from */
+    SLOWEST = 232,            /* the drivers' skills (VhRival.skill): nearly alike, the owner's rule */
+    BEST = 238,
     SKIPPED = 75000,          /* a race a star's name skips (money_skip_bonus) */
 };
 
@@ -64,8 +65,6 @@ static VhField s_field;
 static RaceCar s_car[VH_CARS];
 static Lane s_lane[LANES];
 static int s_lanes;
-static uint32_t s_fill;       /* what a fuel lane gives in a refresh: the game's $2000, or more (fuel_fill) */
-static uint32_t s_tank[2];    /* the players' fuel at the last step */
 static bool s_racing;
 
 VhField* vh_rivals_field(void) {
@@ -118,9 +117,8 @@ void vh_rivals_new(unsigned skipped) {
     for (int c = 0; c < VH_CARS; ++c) {
         VhRival* r = &s_field.car[c];
         r->taste = (uint8_t)rnd(5);
-        /* Measured with --auto-drive, the same parts on both sides, from none to the best: at 246 a
-           rival laps 1% to 4% faster than a clean driver (it never misses a bend, and has its nitro).
-           So the best of these is at 95% of the player's pace, the last at 93%. */
+        /* Measured with --auto-drive, the same parts on both sides and no traffic: a rival's lap is at
+           about skill / 250 of a clean driver's. So the best of these is at 95%, the last at 93%. */
         r->skill = (uint8_t)(SLOWEST + rnd(BEST - SLOWEST + 1u));
         r->thrift = (uint8_t)rnd(256);
         r->wish = (uint8_t)(rnd(4) & (rnd(4) | 1u));  /* the Jump one in two, the Warp one in four */
@@ -246,44 +244,6 @@ static void lanes_read(void) {
     }
 }
 
-/* Twice the laps with the cartridge's fuel lanes would have the long tracks run mostly on an empty tank.
-   The lanes give as much more, to all twenty cars, as keeps the fuel of the longer race as tight as the
-   original's: with N laps the car has its tank and N - 1 visits; with M it needs M / N times that. */
-static uint32_t fuel_fill(void) {
-    const unsigned laps = rd16(0x1F06);
-    const unsigned was = bus_rd16(0x839515u + 2u * rd16(0x047B));  /* track_settings_load */
-    unsigned length = 0;
-    for (int i = 0; i < s_lanes; ++i) {
-        length += s_lane[i].kind == 1 ? (unsigned)(s_lane[i].to - s_lane[i].from) : 0u;
-    }
-    const unsigned visit = length * 0x2000u / 130u * 256u;  /* a visit at a middling speed, 16.16 */
-    if (laps <= was || was == 0 || visit == 0) {
-        return 0x2000u;
-    }
-    const uint64_t tank = PLAYERS_FUEL + 1u;
-    const uint64_t need = ((tank << 16) + (uint64_t)(was - 1u) * visit) * laps / was;
-    const uint64_t each = (need - (tank << 16)) / (laps - 1u);
-    const uint64_t fill = each * 0x2000u / visit;
-    return fill < 0x2000u ? 0x2000u : (fill > 0x6000u ? 0x6000u : (uint32_t)fill);
-}
-
-/* The players' cars: the game gives them its own amount on a lane; the rest is added here. */
-static void players_fuel(int first) {
-    static const uint16_t k_record[2] = {0x0200, 0x02B3};
-    for (int p = 0; p < first; ++p) {
-        const uint32_t where = k_record[p] + 0x56u;
-        uint32_t fuel = rd16(where) | (uint32_t)rd16(where + 2u) << 16;
-        if (fuel > s_tank[p] && s_fill > 0x2000u) {
-            const uint32_t full = (PLAYERS_FUEL + 1u) * 65536u - 1u;
-            const uint64_t more = (uint64_t)(fuel - s_tank[p]) * (s_fill - 0x2000u) / 0x2000u;
-            fuel = fuel + more < full ? (uint32_t)(fuel + more) : full;
-            wr16(where, (uint16_t)fuel);
-            wr16(where + 2u, (uint16_t)(fuel >> 16));
-        }
-        s_tank[p] = fuel;
-    }
-}
-
 /* A part's word in one of the car's tables ($86:DCE1 engine power, ...). */
 static uint16_t part_word(uint32_t table, unsigned level) {
     return bus_rd16(tg3000_rom(table) + 2u * level);
@@ -337,6 +297,36 @@ static const Lane* lane_ahead(int kind, unsigned seg, unsigned reach) {
     return NULL;
 }
 
+/* The fuel a rival wants now: to the end of the race, or to the next lane's far end if that is nearer.
+   `seg` on a lane looks past it. */
+static uint32_t fuel_wanted(int c, const RaceCar* k, unsigned seg, unsigned lap) {
+    const int left = (int)rd16(0x1F06) - 1 - (int16_t)rd16(at(c, 0xFAD3));
+    uint32_t way = (uint32_t)(left > 0 ? left : 0) * lap + (lap - seg);
+    for (int i = 0; i < s_lanes; ++i) {
+        const Lane* l = &s_lane[i];
+        if (l->kind != 1) {
+            continue;
+        }
+        const bool here = seg >= l->from && seg < l->to;
+        const uint32_t to = l->to + (here || seg >= l->to ? lap : 0u) - seg;
+        way = to < way ? to : way;
+    }
+    const uint32_t need = way < 2600u ? way * k->care : 2600u * k->care;
+    return need < (39u << 16) ? need : 39u << 16;
+}
+
+static const Lane* lane_under(int c, unsigned seg) {
+    const int side = (int16_t)rd16(at(c, 0xFABB));
+    for (int i = 0; i < s_lanes; ++i) {
+        const Lane* l = &s_lane[i];
+        const int off = side - l->side;
+        if (seg >= l->from && seg < l->to && off < l->half && off > -(int)l->half) {
+            return l;
+        }
+    }
+    return NULL;
+}
+
 static void choose_line(int c, RaceCar* k, unsigned seg, unsigned lap) {
     if (k->hold != 0) {
         --k->hold;
@@ -345,11 +335,7 @@ static void choose_line(int c, RaceCar* k, unsigned seg, unsigned lap) {
     k->hold = 8;
     int wish = k->line * 16;
     int pull = 1;
-    /* a segment burns about 1/64 of a unit: does the tank last to the end of the race? */
-    const int left = (int)rd16(0x1F06) - 1 - (int16_t)rd16(at(c, 0xFAD3));
-    const uint32_t way = (uint32_t)(left > 0 ? left : 0) * lap + (lap - seg);
-    const uint32_t need = way < 2600u ? way * k->care : 2600u * k->care;
-    const Lane* lane = k->fuel < (need < (36u << 16) ? need : (36u << 16)) ? lane_ahead(1, seg, 40) : NULL;
+    const Lane* lane = k->fuel < fuel_wanted(c, k, seg, lap) ? lane_ahead(1, seg, 40) : NULL;
     if (lane == NULL && k->damage > 0x5000) {
         lane = lane_ahead(2, seg, 40);
     }
@@ -436,8 +422,6 @@ static void race_start(int first) {
         }
     }
     memset(s_car, 0, sizeof s_car);
-    s_fill = fuel_fill();
-    s_tank[0] = s_tank[1] = UINT32_MAX;  /* (the first step only looks) */
     if (first == 2 && (rd16(0x03DC) & 0x0030) != 0x0030) {
         /* 1 PLAYER SPLIT: the second car has a player's record and the computer's hands. The game gives
            it the player's parts and the next engine (race_state_reset); here it has rival 1's own. */
@@ -460,7 +444,7 @@ static void race_start(int first) {
         for (int i = 0; i < s_lanes; ++i) {
             printf(" %s %u-%u", s_lane[i].kind == 1 ? "fuel" : "repair", s_lane[i].from, s_lane[i].to);
         }
-        printf(" fill %u\n", (unsigned)s_fill);
+        printf("\n");
         fflush(stdout);
     }
 }
@@ -605,7 +589,11 @@ static void rivals_bumped(int first) {
 /* One refresh's worth of a rival. */
 static void rival_step(const VhRival* r, RaceCar* k, int c, unsigned seg, unsigned lap) {
     const unsigned speed = k->speed >> 16;
-    const unsigned limit = bend_speed(r, seg, lap);
+    unsigned limit = bend_speed(r, seg, lap);
+    const Lane* under = k->air == 0 ? lane_under(c, seg) : NULL;
+    if (under != NULL && (under->kind == 1 ? k->fuel < fuel_wanted(c, k, seg, lap) : k->damage > 0x5000)) {
+        limit = limit < STRIP ? limit : STRIP;  /* the lane gives by the time on it: the foot off, as a player does */
+    }
     if (wants_nitro(k, c, limit, speed)) {
         --k->nitros;
         k->nitro = part_word(0x86DD35, r->part[VH_BOOST]);
@@ -624,16 +612,10 @@ static void rival_step(const VhRival* r, RaceCar* k, int c, unsigned seg, unsign
     }
     jump_step(r, k, c, seg, lap);
     warp_step(r, k, c);
-    const int side = (int16_t)rd16(at(c, 0xFABB));
-    for (int i = 0; i < s_lanes && k->air == 0; ++i) {
-        const Lane* l = &s_lane[i];
-        const int off = side - l->side;
-        if (seg < l->from || seg >= l->to || off >= l->half || off <= -(int)l->half) {
-            continue;
-        }
-        if (l->kind == 1) {
+    if (under != NULL && k->air == 0) {
+        if (under->kind == 1) {
             const uint32_t full = (PLAYERS_FUEL + 1u) * 65536u - 1u;
-            k->fuel = k->fuel + s_fill < full ? k->fuel + s_fill : full;
+            k->fuel = k->fuel + 0x2000u < full ? k->fuel + 0x2000u : full;
         } else {
             k->damage = k->damage > 0x0200 ? (uint16_t)(k->damage - 0x0200) : 0;
         }
@@ -656,7 +638,6 @@ void vh_rivals_car_step(uint16_t record) {
         return;
     }
     if (c == first) {
-        players_fuel(first);
         rivals_bumped(first);  /* the game steps the cars in their order: this is the step's first rival */
     }
     if (seg >= lap) {

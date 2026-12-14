@@ -44,10 +44,18 @@ static uint32_t car(int c, uint32_t field) {
     return field + (uint32_t)c * CAR_SIZE;
 }
 
+/* The car's place across the road it is on: where the road forks, the branch's middle is D+$9E. */
+static int place_across(void) {
+    const int side = (int16_t)rd16(ME + 0x06u);
+    const int branch = side - (int16_t)rd16(ME + 0x9Eu);
+    const bool on_branch = (rd16(0x1F2C) & 0x8001) != 0 && (branch < 0 ? -branch : branch) < (side < 0 ? -side : side);
+    return on_branch ? branch : side;
+}
+
 /* The line to take: the one nearest to the car's own that no slower car ahead is on. */
 static int free_line(void) {
     const uint16_t lap = rd16(0x019A);
-    const int side = (int16_t)rd16(ME + 0x06u);
+    const int side = place_across();
     const uint16_t at = rd16(car(0, 0xFAB6));
     const uint16_t speed = rd16(car(0, 0xFACB));
     static const int k_line[] = {0, -0x40, 0x40, -0x80, 0x80, -ROAD, ROAD};
@@ -78,7 +86,7 @@ static int free_line(void) {
 
 static uint16_t drive(unsigned long frame) {
     uint16_t pad = rd16(0x039D);  /* the throttle's button, as the player set it */
-    const int side = (int16_t)rd16(ME + 0x06u);
+    const int side = place_across();
     const int pull = (int16_t)rd16(ME + 0x21u);  /* the steering's own sideways speed, at most $80 */
     const int want = free_line() - side;
     const int aim = want > 0x60 ? 0x60 : (want < -0x60 ? -0x60 : want);
@@ -96,7 +104,7 @@ static uint16_t drive(unsigned long frame) {
     }
     /* off the line it wants and still going out: the throttle let go, as a person would */
     const int out = side + 20 * moved;
-    if (moved <= 24 && moved >= -24 && (out > EDGE || out < -EDGE) && (side > 0) == (moved > 0)) {
+    if (moved <= 24 && moved >= -24 && (out > EDGE || out < -EDGE) && moved != 0 && (side > 0) == (moved > 0)) {
         pad &= (uint16_t)~rd16(0x039D);
     }
     if (s_nitro && frame % 16 == 0 && rd16(0x014C) == 0 && rd8(ME + 0x4Eu) != 0 && rd16(ME + 0x31u) == 0

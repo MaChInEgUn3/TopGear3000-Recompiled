@@ -6511,21 +6511,26 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
 - **The rivals' engine is the player's** (`player_car_frame`): power, gears, drag, clutch, nitro, fuel and damage
   with the cartridge's tables. In a bend they lift where the tires' hold answers the bend's push: `256 x (128
   - bend / 64) / tires`, which gave 107 to 240 for the six tires, as laps measured with them do.
-- **Measured** with `--auto-drive` (the same parts on both sides): at the player's own power a rival laps 1% to
-  5% faster than that driver on tracks 0 and 1, for it never misses a bend and uses its nitro. `VhRival.skill` takes that away and 5% more for the best of them; the last keeps
-  93%: nearly alike, as the owner asked.
+- **Measured** with `--auto-drive` (the same parts on both sides, no traffic). The driver takes bends from the
+  inside and lifts by the same limit as the rivals, so a rival's lap is at about `VhRival.skill` / 250 of the
+  driver's: 232 to 238, 93% to 95%. A person who brakes later than that limit gains more.
 - **The least prize, 30,000, for all twenty.** Whole seasons of the 47 tracks simulated
   (`--very-hard-season SEEDS PACE LEAST`): with the cartridge's prizes, or 10,000 from the tenth place on, the field
   splits, most rivals ending with nearly their first car; with 30,000 it holds. The owner had asked for a small
   prize from the tenth on; a least prize also keeps the eighth and ninth (20,000 and 10,000) from earning less
   than the tenth. The player's place pays by the same rule. The simulation knows no traffic, and every track is
   600 segments to it: it compares cars and money, not races.
-- **All 47 tracks driven**, alone and with the same parts (level 2), no error on any: where the driver did not hit
-  the roadside, the best rival kept 81% to 97% of its best lap.
-- **Fuel.** With twice the laps and the cartridge's lanes the long tracks ran mostly on an empty tank. The lanes
-  give up to 1.5 times as much, to all twenty cars, so that the longer race is as tight as the original
-  (`fuel_fill`). Long tracks still run dry for a part of the race, as they do in the original. An empty car that
-  is slowed to a crawl stays there, the game's own sums: a rival then uses a nitro.
+- **All 47 tracks raced** by the driver in the field's traffic, every car with parts of level 3: no error on any. It
+  came first on 26, second to tenth on 7, eleventh to fourteenth on 4 (the championship over), and on 10 ten
+  rivals finished before it, which ends the race. The longest, the last track, took twelve and a half
+  minutes.
+- **Fuel is the cartridge's, for all twenty.** A lane gives by the time spent on it, so a rival that needs it takes
+  its foot off there, as a player does; before that some rivals were left at a crawl. On most of the longer
+  tracks the rivals still run dry for a tenth to a half of the race: a lap of more than some 2700 segments
+  burns more than a tank holds, with or without this mod. A car with an empty tank slowed under 16 stays at 16: the player's too (tried with the
+  driver, tank and speed set to nothing). A rival then uses a nitro.
+- **The race clock** has one figure for the minutes and shows ten as "A" (the table goes on with letters). The
+  doubled races can be that long, so the tens are written before it (`race_info.c`), in Very Hard only.
 - **The rivals' step is the game's** (`car_road_step`, renamed in race.c): a rival's sums run for the refreshes
   the step stands for (`$1E9E`), as the player's car, so the pacing (2 or 3 refreshes, 60 pictures) changes
   nothing and a pause stops them.
@@ -6536,7 +6541,9 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   why. Infra-red only changes the player's view.
 - **1 PLAYER SPLIT:** the second car, which the game gives the player's parts and the next engine, has rival 1's
   parts; the game still drives it.
-- **Known limits:** rivals do not hit the track's objects (a mistake now and then stands for it), and do not take
+- **Known limits:** rivals do not hit the track's objects (a mistake now and then, by a die, stands for it: damage
+  and half the speed), and do not take
   the branch roads by choice. Lap and race times are kept apart in records.txt (`vh-...`).
-- **The suites:** Windows 341 of 341 run and passed; Linux 340 tests, 293 passed, 47 skipped (no GPU renderer there),
-  0 failed. The Japanese and European cartridges: OPTIONS' fourth step and the first laps of a race, by hand.
+- **The suites:** Windows 342 of 342 run and passed; Linux 341 tests, 294 passed, 47 skipped (no GPU renderer there),
+  0 failed (`game_very_hard_season` ran again there after its numbers were brought up to date). The Japanese and
+  European cartridges: OPTIONS' fourth step and the first laps of a race, by hand.

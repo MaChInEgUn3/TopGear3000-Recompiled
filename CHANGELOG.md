@@ -8,8 +8,7 @@ DIFFICULTY after HARD in the game's own OPTIONS.
   engine, gears, bends, fuel, protection, nitro. The best of them keeps 95% of a clean driver's pace.
 - **They have careers.** Prizes, the shop at your prices, each with its own preferences; later the Jump
   and the Warp.
-- **They need what you need:** they drive over the fuel and repair lanes, run dry, and make mistakes. With
-  the longer races the fuel lanes fill a little more, for everyone.
+- **They need what you need:** they drive over the fuel and repair lanes, run dry, and make mistakes.
 - **Cars that bump lose protection,** the one behind more.
 - **Twice the laps** (at most 8), the 47 tracks of Hard, and no prize under 30,000 (the original pays less
   from the eighth place on, and nothing from the tenth).

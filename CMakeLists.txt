@@ -848,7 +848,17 @@ add_test(NAME game_very_hard_race
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_race PROPERTIES
-  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]22/109/32/0/2/190 2:2[+]21/105/31/0/3/-52 3:2[+]7/104/33/5/3/-192"
+  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]84/116/10/0/2/190 2:1[+]594/105/13/0/3/0 3:2[+]72/110/32/3/3/190"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_long_clock  # the race clock past ten minutes: 10 and not "A"
+  COMMAND tg3000 ${_vh_race} --wram-poke 9000 0x5B 0x0958 --frames 9302 --shot 9300 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_long_clock PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9300 picture hash 012f768f7b33f340"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -886,11 +896,11 @@ set_tests_properties(game_very_hard_continue PROPERTIES
   FIXTURES_REQUIRED very_hard_save
 )
 add_test(NAME game_very_hard_season
-  COMMAND tg3000 --very-hard-season 1 236 0
+  COMMAND tg3000 --very-hard-season 1 250 0
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_season PROPERTIES
-  PASS_REGULAR_EXPRESSION "season: seed 1 pace 236 player won [0-9]+, out of the first ten 0, systems failed 0 of 12"
+  PASS_REGULAR_EXPRESSION "season: seed 1 pace 250 player won [0-9]+, out of the first ten 0, systems failed 0 of 12"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
