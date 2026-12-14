@@ -12,8 +12,14 @@ DIFFICULTY after HARD in the game's own OPTIONS.
 - **Their nitros are seen:** the game's own fire, behind the rival that burns one.
 - **They have careers.** Prizes, the secret bonuses too, the shop at your prices; later the Jump and the Warp. The first race's grid is
   drawn by lot (you still start last).
-- **They need what you need:** they drive over the fuel and repair lanes, run dry, and make mistakes.
-- **Cars that bump lose protection,** the one behind more.
+- **They need what you need:** they drive over the fuel and repair lanes, run dry, miss a bend, run on the
+  grass and hit signs and trees.
+- **The shield matters,** for all twenty cars: every fifth of it lost takes a tenth of the speed; at half, the
+  nitro and every item fail until it is repaired. Cars that bump lose it, the one behind more, and the one with
+  the worse shield more still.
+- **An old part is worth half its price** towards the next one, in your shop and in theirs. The Infra-red is sold
+  with the Jump, before the first night track, and for 40,000.
+- **At a system's end the ten last get a hand,** never as much as the tenth won.
 - **Twice the laps** (at most 8), the 47 tracks of Hard, and no prize under 30,000 (the original pays less
   from the eighth place on, and nothing from the tenth).
 - **Saved by itself after each race** in `saves/very_hard.sav`: with VERY HARD chosen, the menu's PASSWORD

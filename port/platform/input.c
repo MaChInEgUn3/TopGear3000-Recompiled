@@ -46,6 +46,10 @@ static uint16_t g_hide[SETTINGS_PLAYERS];  /* per player */
    are released, as after the menu. */
 static bool g_typer = false;
 static uint16_t g_typer_mask = 0;
+/* Very Hard's dead items (port_input_set_dead), players 1 and 2: buttons the game does not get, and whether
+   one was held at the last reading. */
+static uint16_t g_dead[2] = {0, 0};
+static bool g_dead_held[2] = {false, false};
 
 void port_input_set_test_mask_player(int player, uint16_t mask) {
     if (player >= 1 && player < SETTINGS_PLAYERS) {
@@ -319,11 +323,25 @@ void port_input_set_typer(bool active, uint16_t mask) {
     g_typer_mask = active ? mask : 0u;
 }
 
+/* `bits` without the dead items' buttons. */
+static uint16_t alive(int p, uint16_t bits) {
+    g_dead_held[p] = (bits & g_dead[p]) != 0;
+    return (uint16_t)(bits & ~g_dead[p]);
+}
+
+bool port_input_set_dead(int player, uint16_t mask) {
+    if (player < 0 || player > 1) {
+        return false;
+    }
+    g_dead[player] = mask;
+    return mask != 0 && g_dead_held[player];
+}
+
 uint16_t input_pad1(void) {
     if (g_typer) {
-        return g_typer_mask;
+        return alive(0, g_typer_mask);
     }
-    return (uint16_t)(g_test_mask | gate(player_pad1(), &g_hide[0]));
+    return alive(0, (uint16_t)(g_test_mask | gate(player_pad1(), &g_hide[0])));
 }
 
 /* Player p (1-3) is plugged in: it has a controller (or a test says so). */
@@ -333,7 +351,8 @@ static bool pad_present(int p) {
 
 /* Player p's (1-3) buttons as the game reads them: 0 when not plugged in. */
 static uint16_t player_pad(int p) {
-    return pad_present(p) ? (uint16_t)(gate(read_player_gamepad(p), &g_hide[p]) | g_test_mask_p[p]) : 0u;
+    const uint16_t bits = pad_present(p) ? (uint16_t)(gate(read_player_gamepad(p), &g_hide[p]) | g_test_mask_p[p]) : 0u;
+    return p == 1 ? alive(1, bits) : bits;
 }
 
 uint16_t port_input_pad_now(int player, bool* present) {

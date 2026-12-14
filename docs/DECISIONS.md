@@ -6543,6 +6543,34 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   ends with the players' finish: a rival still on the road with a nitro left counts as burning it at the line.
 - **Lanes:** a rival lifted to 55 on every lane it wanted. Now only when what is left of the lane, at its speed,
   is too little; a whole lane at full speed is mostly enough.
+- **Across the road, the player's way too** (`move_across`): the wheel's most at a speed, the bend's push, the
+  grass from `$1F28` on with its drag, the objects of `track_object_hit` with their reach and height, half the
+  speed and the knock aside. The game's own step keeps a rival between the road's edges, so its place is
+  written after it (`vh_rivals_car_after`); on a branch road and while dazzled the game's is left. A driver
+  misses a bend now and then (a die, 2,500 refreshes of bend to one), and what comes of it is the road's:
+  some 10 to 20 leave it in a race. Before, the die itself took the speed and the shield.
+- **The shield** (the owner's rules, 2026-12-14), for the players' cars (`players_step`, after the game's own step)
+  as for the rivals:
+  - every fifth lost takes a tenth of the speed and of the acceleration;
+  - at half of it nothing more is lost (a quarter in all; the cartridge's own drag stops there too: past it the
+    first car could not pick up speed again), and the items fail: nitro, Jump, Attractor, Warp, White out. The
+    button is kept from the game, so no charge is spent, and the empty boost's sound answers. The Infra-red's
+    colours are loaded with the race, so on the night tracks the picture goes dark by the game's fade (one
+    player only: it is the whole screen's);
+  - in a bump the car with the worse shield (armor's level times what is left) takes up to as much again;
+  - the repair lane gives half as fast while more than half is gone.
+  Not a car out of the race at nothing (the owner: a shield is lost far more easily than fuel), nor one held at
+  60% until the lane (first thought of): from first to tenth is 2 to 13 seconds, and that cost 8 to 33.
+- **An old part traded in** (`very_hard_shop.c`): half its price comes off the new one's, for all twenty. The
+  cartridge gives all of it back within a visit and nothing later, so going up step by step cost 10.8 million
+  for the five parts; now 7.2, against 10.8 for a player who wins every race cleanly. The shop reads its prices
+  through one function (`rom16` in shop.c, renamed by a header put before it), so it shows and counts them itself.
+- **The Infra-red early and cheap** (the owner's): with the Jump, before the 7th track, at 40,000. It changes the
+  colours of six tracks, the 7th, 27th, 28th, 29th, 45th and 47th, and nothing else; the cartridge sells it for
+  160,000 before the 35th, four of them gone. The shop's menu ends at the first closed list, so in Very Hard it is
+  the line after the Jump: shop.c goes by a list's number through tables, read here in that order.
+- **A hand to the ten last of a system** (`vh_rivals_system_end`): half of what each won less than the tenth did in
+  it, so nobody stays behind for good and nobody is paid more for being last.
 - **The first grid is drawn by lot** among the rivals. The cartridge has one order for every championship's
   first race, and among equal cars it decided much of it. The players start last, as before; later grids are the
   game's (the last order backwards).
@@ -6573,9 +6601,8 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   why. Infra-red only changes the player's view.
 - **1 PLAYER SPLIT:** the second car, which the game gives the player's parts and the next engine, has rival 1's
   parts; the game still drives it.
-- **Known limits:** rivals do not hit the track's objects (a mistake now and then, by a die, stands for it: damage
-  and half the speed), and do not take
-  the branch roads by choice. Lap and race times are kept apart in records.txt (`vh-...`).
+- **Known limits:** a rival's spin and roll are not drawn; rivals do not pick up the road's money and bonuses and do
+  not take the branch roads by choice. Lap and race times are kept apart in records.txt (`vh-...`).
 - **The suites:** Windows 342 of 342 run and passed; Linux 341 tests, 294 passed, 47 skipped (no GPU renderer there),
   0 failed (`game_very_hard_season` ran again there after its numbers were brought up to date). The Japanese and
   European cartridges: OPTIONS' fourth step and the first laps of a race, by hand.

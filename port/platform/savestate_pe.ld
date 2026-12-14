@@ -3,7 +3,7 @@
    modules' globals gathered in two sections of their own, which a save copies and a load writes
    back. The saved modules: the decomp's library, port/screens, port/sound, port/video (not the
    picture filters), and of port/platform frame.c, sound_sets.c, video_events.c, bonus_helper.c,
-   bonus_mod.c, whiteout_mod.c, very_hard_mod.c, very_hard_rivals.c, auto_drive.c (the tests' driver), cheats.c (the shop unlock's kept counts), ignored.c. Everything else (SDL, Dear ImGui, the C library, the menu, the settings, the input,
+   bonus_mod.c, whiteout_mod.c, very_hard_mod.c, very_hard_rivals.c, very_hard_shop.c, auto_drive.c (the tests' driver), cheats.c (the shop unlock's kept counts), ignored.c. Everything else (SDL, Dear ImGui, the C library, the menu, the settings, the input,
    the debug report, main.c, savestate.c) is not saved. Keep savestate_elf.ld the same. Added to
    the default script (INSERT): its own statements take these input sections first. */
 SECTIONS
@@ -25,6 +25,7 @@ SECTIONS
     *tg3000.dir/port/platform/whiteout_mod.c.o*(.data)
     *tg3000.dir/port/platform/very_hard_mod.c.o*(.data)
     *tg3000.dir/port/platform/very_hard_rivals.c.o*(.data)
+    *tg3000.dir/port/platform/very_hard_shop.c.o*(.data)
     *tg3000.dir/port/platform/auto_drive.c.o*(.data)
     *tg3000.dir/port/platform/cheats.c.o*(.data)
     *tg3000.dir/port/platform/ignored.c.o*(.data)
@@ -47,6 +48,7 @@ SECTIONS
     *tg3000.dir/port/platform/whiteout_mod.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/very_hard_mod.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/very_hard_rivals.c.o*(.bss COMMON)
+    *tg3000.dir/port/platform/very_hard_shop.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/auto_drive.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/cheats.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/ignored.c.o*(.bss COMMON)
