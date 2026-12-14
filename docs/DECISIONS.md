@@ -6538,3 +6538,5 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   parts; the game still drives it.
 - **Known limits:** rivals do not hit the track's objects (a mistake now and then stands for it), and do not take
   the branch roads by choice. Lap and race times are kept apart in records.txt (`vh-...`).
+- **The suites:** Windows 341 of 341 run and passed; Linux 340 tests, 293 passed, 47 skipped (no GPU renderer there),
+  0 failed. The Japanese and European cartridges: OPTIONS' fourth step and the first laps of a race, by hand.
