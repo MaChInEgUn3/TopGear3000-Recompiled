@@ -9,6 +9,8 @@
 
 #include "file_utf8.h"
 #include "settings.h"
+
+#include "menu_text.h"
 #include "gpu_present.h"
 #include "gpu_race3d.h"
 #include "present_filter.h"
@@ -98,6 +100,7 @@ void settings_defaults(port_settings* s) {
     s->race_top5 = false;
     s->race_map5 = false;
     s->race_percent = false;
+    s->menu_language = MENU_LANGUAGE_AUTO;
     s->picture_filter = PICTURE_SHARP;
     s->crt_curvature = false;
     s->renderer = RENDERER_AUTO;
@@ -197,6 +200,8 @@ static bool write_file(const char* path, const port_settings* s) {
             "race_map5=%s\n"
             "; true: in a race, the fuel and the car's protection as percentages on the picture\n"
             "race_percent=%s\n"
+            "; the language of the menu and of the port's own messages: auto (the system's), en or pt\n"
+            "menu_language=%s\n"
             "; how the picture is shown with the menu running: sharp (the original), smooth,\n"
             "; scanlines or crt\n"
             "picture_filter=%s\n"
@@ -244,6 +249,7 @@ static bool write_file(const char* path, const port_settings* s) {
             s->bonus_helper ? "true" : "false", s->bonus_b_mod ? "true" : "false",
             s->whiteout_mod ? "true" : "false", s->race_top5 ? "true" : "false",
             s->race_map5 ? "true" : "false", s->race_percent ? "true" : "false",
+            menu_language_names[s->menu_language],
             present_filter_names[s->picture_filter],
             s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->internal_scale,
             speed_units_names[s->speed_units], s->rom_path, s->race_3d ? "on" : "off",
@@ -403,6 +409,14 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->race_map5);
     } else if (strcmp(key, "race_percent") == 0) {
         ok = parse_bool(value, &s->race_percent);
+    } else if (strcmp(key, "menu_language") == 0) {
+        ok = false;
+        for (int i = 0; i < MENU_LANGUAGE_COUNT; ++i) {
+            if (strcmp(value, menu_language_names[i]) == 0) {
+                s->menu_language = i;
+                ok = true;
+            }
+        }
     } else if (strcmp(key, "rom") == 0) {
         SDL_strlcpy(s->rom_path, value, sizeof s->rom_path);
         ok = true;

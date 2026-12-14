@@ -11,6 +11,8 @@
 
 #include "savestate.h"
 
+#include "menu_text.h"
+
 #include <SDL3/SDL.h>
 
 #include <stdio.h>
@@ -721,7 +723,7 @@ static void forget_file(int slot) {
 static bool read_file(int slot) {
     disk_slot* d = &g_files[slot];
     if (!d->ok) {
-        snprintf(g_note, sizeof g_note, "Slot %d %s", slot + 1, d->why[0] ? d->why : "cannot be read");
+        snprintf(g_note, sizeof g_note, tr("Slot %d %s"), slot + 1, tr(d->why[0] ? d->why : "cannot be read"));
         return false;
     }
     char path[1100];
@@ -787,7 +789,7 @@ static bool read_file(int slot) {
         free(heap);
         free(data);
         free(bss);
-        snprintf(g_note, sizeof g_note, "Slot %d %s", slot + 1, why);
+        snprintf(g_note, sizeof g_note, tr("Slot %d %s"), slot + 1, tr(why));
         return false;
     }
     free(s->stack);
@@ -857,14 +859,14 @@ bool savestate_have(int slot) {
 bool savestate_load_ready(int slot) {
     g_note[0] = '\0';
     if (!g_available || slot < 0 || slot >= SAVESTATE_SLOTS) {
-        snprintf(g_note, sizeof g_note, "Save states are off in this build");
+        snprintf(g_note, sizeof g_note, "%s", tr("Save states are off in this build"));
         return false;
     }
     if (g_slots[slot].have) {
         return true;
     }
     if (!g_disk || !g_files[slot].present) {
-        snprintf(g_note, sizeof g_note, "Nothing in slot %d", slot + 1);
+        snprintf(g_note, sizeof g_note, tr("Nothing in slot %d"), slot + 1);
         return false;
     }
     return read_file(slot);
@@ -911,15 +913,15 @@ void savestate_describe(int slot, char* out, size_t n) {
     unsigned long frame = 0;
     if (!savestate_slot_info(slot, screen, sizeof screen, &frame)) {
         if (slot >= 0 && slot < SAVESTATE_SLOTS && g_disk && g_files[slot].present) {
-            snprintf(out, n, "file %s", g_files[slot].why);
+            snprintf(out, n, tr("file %s"), tr(g_files[slot].why));
         } else {
-            snprintf(out, n, "empty");
+            snprintf(out, n, "%s", tr("empty"));
         }
         return;
     }
     /* the session's time: refreshes at the console's 60.0988 a second */
     const unsigned long s = (unsigned long)((double)frame / 60.0988);
-    snprintf(out, n, "%s, %lu:%02lu:%02lu", screen, s / 3600u, (s / 60u) % 60u, s % 60u);
+    snprintf(out, n, "%s, %lu:%02lu:%02lu", tr(screen), s / 3600u, (s / 60u) % 60u, s % 60u);
 }
 
 /* ---- Reset: the first refresh's snapshot --------------------------------------------------- */

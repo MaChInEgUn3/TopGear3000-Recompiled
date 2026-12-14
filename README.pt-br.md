@@ -27,8 +27,8 @@ Você precisa fornecer sua própria cópia legal da ROM **Top Gear 3000 (USA)**:
   [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Medido nos dois cartuchos (2026-12-04): o
   europeu mostra a abertura, o título, as demos e a primeira corrida (o ticker igual ao da versão
   americana); o japonês também vai até a primeira corrida e passa por ela, mas os menus, a abertura,
-  a loja, a corrida e o ticker ainda não são desenhados (tela preta: os gráficos são do próprio
-  cartucho japonês).
+  a loja e o ticker ainda não são desenhados (tela preta: os gráficos são do próprio cartucho
+  japonês); as corridas dele são desenhadas desde 2026-12-08.
 * Coloque o arquivo em `input/TG3000.sfc` (ignorado pelo git) ou passe o caminho pela linha de comando.
   Ou só abra o jogo: se ele não achar o cartucho, pede o arquivo uma vez (uma janela de abrir
   arquivo), confere e guarda no `tg3000.ini` (`[game] rom`).
@@ -61,7 +61,7 @@ O port rodando nativamente (cada uma destas telas é conferida pixel a pixel com
 
 ## Estado atual
 
-O projeto está na **etapa 4 de 4** (beta). **A versão atual, para Windows e Linux, está em [Releases](https://github.com/MaChInEgUn3/TopGear3000-Recompiled/releases/latest).** O executável compila no Linux e no Windows x86-64 e confere sua ROM (tamanho e SHA-1). Ele roda o jogo inteiro a partir do C do decomp, na velocidade do console, com som nativo (música, efeitos, o motor e o eco da corrida), teclado e controle. O campeonato de um jogador já dá para jogar: título, menus, senhas, loja, corridas, resultados e as telas do campeonato. Algumas telas ainda ficam pretas (abaixo), e o port pode parar com uma mensagem onde algo ainda não foi conferido.
+O projeto está na **etapa 4 de 4** (beta). **A versão atual, para Windows e Linux, está em [Releases](https://github.com/MaChInEgUn3/TopGear3000-Recompiled/releases/latest).** O executável compila no Linux e no Windows x86-64 e confere sua ROM (tamanho e SHA-1). Ele roda o jogo inteiro a partir do C do decomp, na velocidade do console, com som nativo (música, efeitos, o motor e o eco da corrida), teclado e controle. O campeonato de um jogador já dá para jogar: título, menus, senhas, loja, corridas, resultados e as telas do campeonato. O port pode parar com uma mensagem onde algo ainda não foi conferido.
 
 O DSP-4 está pronto: todo comando que o jogo manda para ele é C nativo do decomp, conferido contra o chip real; sem firmware e sem modelo do chip. Limites conhecidos (no `src/dsp4.h` do decomp): algumas respostas que dependem do histórico do chip, e o comando da segunda pista em casos raros (um valor de linha; 3 de umas 5.000 vezes numa pista), que o decomp ainda está ajustando.
 
@@ -105,7 +105,7 @@ O jogo final não contém **nenhum** modelo da CPU do SNES (65816), chip de víd
 
 ## Planejado
 
-Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
+Os itens abaixo são **metas, não promessas**:
 
 * Mais opções de conforto: 60 quadros por segundo nas corridas (experimental), resolução interna
   maior (as que já existem: a corrida dividida mais
@@ -114,8 +114,8 @@ Os itens abaixo são **metas, não promessas** — nenhum deles existe ainda:
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
 * A próxima fase da corrida 3D (cinco já estão aqui, experimentais, nos três cartuchos): uma
   câmera que inclina com o carro
-* Saves
-* Versões prontas para baixar, para Linux e Windows x86-64
+* **Very Hard** (um mod): todos os rivais com chance de verdade, com créditos, peças, combustível e
+  escudo próprios ([desenho](docs/proposals/very-hard.md), em inglês)
 
 ## Perguntas frequentes (FAQ)
 
@@ -161,6 +161,7 @@ whiteout_mod=false
 race_top5=false
 race_map5=false
 race_percent=false
+menu_language=auto
 picture_filter=sharp
 crt_curvature=false
 renderer=auto
@@ -248,7 +249,10 @@ controller4=auto
   `race_top5` escreve os nomes dos cinco primeiros na corrida de um jogador, `race_map5` marca os
   cinco primeiros no mapa da corrida (o líder em amarelo, os outros em branco; um ou dois jogadores) e
   `race_percent` mostra a
-  gasolina e a proteção do carro em porcentagem (os três `false` por padrão), `picture_filter` é como a imagem aparece: `sharp` (a original),
+  gasolina e a proteção do carro em porcentagem (os três `false` por padrão), `menu_language` (o mesmo
+  que `--menu-language`) é o idioma do menu e dos avisos do port: `auto` (o padrão: português quando é a
+  primeira língua do sistema, senão inglês), `en` ou `pt`; os textos do jogo continuam os do cartucho,
+  `picture_filter` é como a imagem aparece: `sharp` (a original),
   `smooth` (suave), `scanlines` (linhas de varredura) ou `crt` (linhas, máscara de fósforo e um
   brilho leve); só muda a apresentação. `crt_curvature` (`true` ou `false`) curva o vidro do filtro
   CRT como um tubo (renderizador GPU). `renderer` (o mesmo que `--renderer`, vale na próxima vez
@@ -407,14 +411,15 @@ About abrem uma caixa própria.
   soltar.
 * **Game:** pausa (a barra mostra PAUSED e um botão Resume; Esc também tira a pausa); salvar e
   carregar um estado (F5 / F9) no espaço atual, o espaço atual (F6 / F7), salvar em ou carregar de
-  qualquer um dos dez espaços (cada um mostra a tela e o tempo de jogo que guarda); sair.
+  qualquer um dos dez espaços (cada um mostra a tela e o tempo de jogo que guarda); reiniciar; o
+  **idioma** do menu (inglês ou português do Brasil); sair.
 * **Video:** tamanho da janela (1x a 8x), tela cheia, a barra de menu, o filtro de imagem, a
   curvatura do CRT, a resolução interna, a corrida 3D experimental e a câmera dela, e o renderizador (Auto, GPU, Classic: na próxima vez que o
   jogo abrir; o submenu diz qual desenha agora). Vale na hora e fica salvo no `tg3000.ini`.
 * **Sound:** o volume da música e dos efeitos (0 a 100%, de dez em dez) e o mudo enquanto a janela
   não está na frente.
-* **Race:** os bônus secretos na barra; o mod do bônus B (fora do jogo original); as unidades de
-  velocidade dos dois jogadores (a partir da próxima corrida); e o ritmo, que espera a **próxima vez que o jogo abrir** (marcado assim): a
+* **Race:** os bônus secretos na barra; os mods do bônus B e do White out (fora do jogo
+  original); o top 5 na tela e no mapa; combustível e proteção em %; as unidades de velocidade dos dois jogadores (a partir da próxima corrida); e o ritmo, que espera a **próxima vez que o jogo abrir** (marcado assim): a
   corrida dividida mais fluida, o ritmo da corrida (2 ou 3 atualizações por passo) e os 60 quadros
   por segundo experimentais. A última linha diz o que vale agora.
 * **Extras:** as regras e os valores dos bônus secretos (e como estão nesta corrida), os códigos do

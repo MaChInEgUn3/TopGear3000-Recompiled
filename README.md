@@ -26,8 +26,9 @@ You must provide your own legally obtained copy of **Top Gear 3000 (USA)**:
   among others), and a few helpers are off there: see
   [docs/releases-jp-eu.md](docs/releases-jp-eu.md). Measured on both cartridges (2026-12-04): the
   European one plays the intro, the title, the demos and the first race (its ticker the USA's
-  picture); the Japanese one plays to and through the first race too, but its menus, intro, shop,
-  race and ticker are not drawn yet (black: their graphics are the Japanese cartridge's own).
+  picture); the Japanese one plays to and through the first race too, but its menus, intro, shop
+  and ticker are not drawn yet (black: their graphics are the Japanese cartridge's own); its races are
+  drawn since 2026-12-08.
 * Place it at `input/TG3000.sfc` (git-ignored) or pass its path on the command line. Or just
   start the game: when it finds no cartridge it asks for the file once (an open-file window),
   checks it, and remembers it in `tg3000.ini` (`[game] rom`).
@@ -60,7 +61,7 @@ The port running natively (each of these screens is checked pixel for pixel agai
 
 ## Status
 
-The project is currently at **step 4 of 4** (beta). **The current version, for Windows and Linux, is in [Releases](https://github.com/MaChInEgUn3/TopGear3000-Recompiled/releases/latest).** The executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the whole game from the decomp's C at the console's frame rate, with native sound (music, effects, the race's engine and echo) and keyboard and gamepad input. The one-player championship can be played: title, menus, passwords, shop, races, results and the championship screens. Some screens are still black (below), and the port may stop with a message where something is not checked yet.
+The project is currently at **step 4 of 4** (beta). **The current version, for Windows and Linux, is in [Releases](https://github.com/MaChInEgUn3/TopGear3000-Recompiled/releases/latest).** The executable builds on Linux and Windows x86-64 and verifies your ROM (size and SHA-1). It runs the whole game from the decomp's C at the console's frame rate, with native sound (music, effects, the race's engine and echo) and keyboard and gamepad input. The one-player championship can be played: title, menus, passwords, shop, races, results and the championship screens. The port may stop with a message where something is not checked yet.
 
 The DSP-4 is done: every command the game sends to it is native C from the decomp, checked against the real chip; no firmware and no chip model. Known limits (the decomp's `src/dsp4.h`): a few answers that depend on the chip's history, and the second road's command in rare cases (one line value; 3 of about 5,000 runs on one track), which the decomp is still fitting.
 
@@ -103,7 +104,7 @@ The shipped game contains **no** model of the SNES CPU (65816), video chip (PPU)
 
 ## Planned
 
-The items below are **goals, not promises** — none of them are implemented yet:
+The items below are **goals, not promises**:
 
 * More quality-of-life options: an experimental 60 pictures a second in races, a higher internal
   resolution (the ones already in: the smoother split race,
@@ -112,8 +113,8 @@ The items below are **goals, not promises** — none of them are implemented yet
   optional, with the original experience the default)
 * The 3D race's next phase (five are in, experimental, on all three cartridges): a camera that
   leans with the car
-* Saves
-* Prebuilt releases for Linux and Windows x86-64
+* **Very Hard** (a mod): every rival with a real chance, with its own credits, parts, fuel and shield
+  ([design](docs/proposals/very-hard.md))
 
 ## FAQ
 
@@ -158,6 +159,7 @@ whiteout_mod=false
 race_top5=false
 race_map5=false
 race_percent=false
+menu_language=auto
 picture_filter=sharp
 crt_curvature=false
 renderer=auto
@@ -247,6 +249,9 @@ controller4=auto
   `race_top5` writes the first five drivers' names on a one-player race, `race_map5` marks the first
   five cars on the race's map (the leader yellow, the others white; one or two players) and
   `race_percent` writes the fuel and the car's protection as percentages (all `false` by default),
+  `menu_language` (the same as `--menu-language`) is the language of the menu and of the port's own
+  messages: `auto` (the default: Portuguese where the system's first language is Portuguese, else
+  English), `en` or `pt`; the game's own texts stay the cartridge's,
   `picture_filter` is how the picture is shown: `sharp` (the original), `smooth`, `scanlines` or
   `crt` (scanlines, a phosphor mask and a faint glow); it only changes the presentation.
   `crt_curvature` (`true` or `false`) bends the CRT filter's glass like a tube (GPU renderer).
@@ -403,13 +408,15 @@ track records and About open a box of their own.
   ignored by the game until you release them.
 * **Game:** pause (the bar then shows PAUSED and a Resume button; Esc resumes too); save and load a
   state (F5 / F9) in the current slot, the current slot (F6 / F7), save to or load from any of the
-  ten slots (each shows the screen and the game time it holds); quit.
+  ten slots (each shows the screen and the game time it holds); reset; the **language** of the menu
+  (English or Brazilian Portuguese); quit.
 * **Video:** window scale (1x to 8x), fullscreen, the menu bar, the picture filter, the CRT's
   curvature, the internal resolution, the experimental 3D race and its camera, and the renderer (Auto, GPU, Classic: next start; the
   sub-menu says which one draws now). Applied at once and saved to `tg3000.ini`.
 * **Sound:** the music's and the effects' volume (0 to 100%, in tens), and mute while the window
   is not in front.
-* **Race:** the secret bonuses on the bar; the Bonus B mod (not in the original game); speed units
+* **Race:** the secret bonuses on the bar; the Bonus B and White out mods (not in the original
+  game); the top 5 on the picture and on the map; fuel and protection in %; speed units
   for both players (from the next race); and the pacing, which waits for the **next start** (marked so): the smoother split race, the race
   pacing (2 or 3 refreshes a step) and the experimental 60 pictures a second. The last row says
   what is in effect now.

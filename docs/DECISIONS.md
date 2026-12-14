@@ -6471,3 +6471,22 @@ item picture or static (not measured)"), a guard left from when only the lists h
   picture, off the game's black border.
 - **The suites at c023379:** Windows 326 of 326 run and passed;
   Linux 325 tests, 278 passed, 47 skipped (3D and GPU: no GPU renderer there), 0 failed.
+
+## The menu in Portuguese (2026-12-13)
+
+`[game] menu_language` (auto, en, pt), `--menu-language`, the menu's Game > Language. The owner asked for
+something more before the release; most of the players so far are Brazilian.
+
+- **Only the port's own texts:** the menu, the notices on the picture, the window's title during one, and
+  the boxes at the start. The game's texts are the cartridge's. The terminal, `tg3000.ini`, passwords.txt,
+  records.txt and a report's setting lines stay in English.
+- **`tr(english)`** (`port/platform/menu_text.c`): the code keeps the English text and asks for the one in
+  use; a text with no line there is shown in English. The menu's ids, the captures and their traces use the
+  English, so the language can change with the menu open. The cut with "..." never falls inside a letter.
+- **auto** is the default: Portuguese when it is the first of the system's preferred languages. Tests and
+  replays stay in English unless asked.
+- **Checked:** `menu_text_check` (the 364 texts: conversions, letters, none twice), and every screen of
+  `--menu-capture` looked at in Portuguese.
+- **The suites with the menu in Portuguese:** Windows 332 of 332 run and passed; Linux 331 tests, 284 passed,
+  47 skipped (3D and GPU: no GPU renderer there), 0 failed. After them only the language of the boxes shown
+  before `tg3000.ini` is read changed (main.c); the 29 menu, settings and save-state tests ran again and passed.

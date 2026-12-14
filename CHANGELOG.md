@@ -1,6 +1,10 @@
 # Changelog
 
-## Not released yet
+## v0.2.3-beta (2026-12-14)
+
+**New: the menu in Portuguese.** The menu, its notices and the boxes at the start come in Brazilian
+Portuguese where the system's first language is Portuguese, and in English elsewhere; Game > Language
+changes it at once (`menu_language`: auto, en, pt). The game's own texts are the cartridge's, as before.
 
 **New, off by default (menu: Race)**
 - **Top 5 on the map** (`race_map5`): the first five cars on the race's map, the leader yellow and the
@@ -10,6 +14,10 @@
 **Fixed**
 - **Two players: passing the car furthest round the lap could close the game.** The original has the slip
   behind it too: for an instant it draws a car that is not there.
+- The menu said a save state is lost when the game closes, and that the Japanese cartridge has no 3D
+  race; neither is true any more.
+
+Quick save states from older versions do not load in this version (the game's own passwords do).
 
 ## v0.2.2-beta (2026-12-13)
 

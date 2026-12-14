@@ -57,6 +57,7 @@ extern "C" {
 #include "savestate.h"
 #include "present_filter.h"
 #include "savestate.h"
+#include "menu_text.h"
 #include "settings.h"
 #include "speed_units.h"
 #include "track_records.h"
@@ -312,7 +313,7 @@ __attribute__((format(printf, 1, 2))) void changed(const char* fmt, ...) {
 
 const char* key_name(SDL_Scancode sc) {
     const char* n = SDL_GetScancodeName(sc);
-    return (n != nullptr && n[0] != '\0') ? n : "(none)";
+    return (n != nullptr && n[0] != '\0') ? n : tr("(none)");
 }
 
 /* Stop listening for a new key or button (the controls editor's rebind). */
@@ -446,7 +447,9 @@ bool choice(const char* label, bool chosen, ImVec2 size = ImVec2(0.0f, 0.0f)) {
     ImGui::PushStyleColor(ImGuiCol_Text, chosen ? k_white : k_text);
     ImGui::PushStyleColor(ImGuiCol_Border, k_drop_edge);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, chosen ? 0.0f : 1.0f);
-    const bool pressed = ImGui::Button(label, size);
+    char id[96];
+    snprintf(id, sizeof id, "%s###%s", tr(label), label);  /* the same item in every language */
+    const bool pressed = ImGui::Button(id, size);
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(5);
     return pressed;
@@ -525,6 +528,9 @@ bool text_fit(ImDrawList* dl, ImVec2 pos, ImU32 colour, const char* text, float 
         n = sizeof buf - 4;
     }
     while (n > 0) {
+        while (n > 0 && ((unsigned char)text[n] & 0xC0u) == 0x80u) {
+            --n;  /* never inside a letter of more than one byte */
+        }
         memcpy(buf, text, n);
         buf[n] = '\0';
         if (ImGui::CalcTextSize(buf).x + dots <= max_w) {
@@ -561,6 +567,8 @@ float drop_row_cap() {
 /* The width a row needs inside the dropdown's 3-unit side padding (at most drop_row_cap). */
 float drop_row_w(const char* label, const char* hint, bool submenu) {
     const float u = g_u;
+    label = tr(label);
+    hint = tr(hint);
     /* 4 units more than the parts, so the widest row never ends in "..." by a pixel of rounding */
     float w = 12.0f * u + 22.0f * u + ImGui::CalcTextSize(label, nullptr, true).x + 12.0f * u - 6.0f * u + 4.0f * u;
     if (hint != nullptr && hint[0] != '\0') {
@@ -594,6 +602,8 @@ void drop_row_draw(ImDrawList* dl, ImVec2 r0, ImVec2 r1, const char* label, cons
     const float right = r1.x + roundf(3.0f * u);
     hot = hot && enabled;
     trace_row(label, dl->_OwnerName != nullptr ? dl->_OwnerName : "?", r0, r1, hot, enabled);
+    label = tr(label);  /* the trace and the items' ids stay in English */
+    hint = tr(hint);
     if (hot) {
         dl->AddRectFilled(r0, r1, col(k_accent));
     }
@@ -680,7 +690,7 @@ void drop_tip(const char* tip, ImVec2 r0, ImVec2 r1, ImGuiID id) {
     g_tip_ask.win1 = ImVec2(g_tip_ask.win0.x + ImGui::GetWindowSize().x, g_tip_ask.win0.y + ImGui::GetWindowSize().y);
     g_tip_ask.font = ImGui::GetFontSize();
     g_tip_ask.u = g_u;
-    snprintf(g_tip_ask.text, sizeof g_tip_ask.text, "%s", tip);
+    snprintf(g_tip_ask.text, sizeof g_tip_ask.text, "%s", tr(tip));
 }
 
 void draw_tip() {
@@ -1007,7 +1017,7 @@ const char* credits(uint32_t v) {
     int o = 0;
     for (int i = 0; i < len; ++i) {
         if (i > 0 && (len - i) % 3 == 0) {
-            out[o++] = ',';
+            out[o++] = menu_text_language() == MENU_LANGUAGE_PT ? '.' : ',';
         }
         out[o++] = digits[i];
     }
@@ -1095,11 +1105,11 @@ void bonus_tooltip(const BonusCar& c, const BonusTag& t) {
     const BonusState st = bonus_state(c, t.bit);
     ImGui::BeginTooltip();
     ImGui::PushStyleColor(ImGuiCol_Text, k_green);
-    ImGui::Text("%s bonus: %s credits", t.name, credits(bonus_helper_value(t.bit)));
+    ImGui::Text(tr("%s bonus: %s credits"), tr(t.name), credits(bonus_helper_value(t.bit)));
     ImGui::PopStyleColor();
-    ImGui::TextUnformatted(t.rule);
+    ImGui::TextUnformatted(tr(t.rule));
     ImGui::PushStyleColor(ImGuiCol_Text, bonus_colour(st));
-    ImGui::TextUnformatted(bonus_state_text(st, t.bit));
+    ImGui::TextUnformatted(tr(bonus_state_text(st, t.bit)));
     ImGui::PopStyleColor();
     ImGui::EndTooltip();
 }
@@ -1121,14 +1131,16 @@ float bonus_line(const BonusCar& c, const char* who, BonusLook look, bool draw) 
         w += ImGui::CalcTextSize(text).x + sp;
     };
     if (who != nullptr) {
-        piece(who, k_text);
+        piece(tr(who), k_text);
     }
     if (look != BONUS_TOTALS) {
         for (const BonusTag& t : k_tags) {
             if (!tag_shown(t)) {
                 continue;
             }
-            piece(look == BONUS_LETTERS ? t.letter : t.name, bonus_colour(bonus_state(c, t.bit)));
+            /* the letter: the name's first one, in either language (bonus B keeps its own) */
+            const char letter[2] = {t.bit == BONUS_UNUSED ? t.letter[0] : tr(t.name)[0], '\0'};
+            piece(look == BONUS_LETTERS ? letter : tr(t.name), bonus_colour(bonus_state(c, t.bit)));
             if (draw) {
                 bonus_tooltip(c, t);
             }
@@ -1183,6 +1195,24 @@ void reset_pad() {
     changed("pad=defaults (all players, main and alternate)");
 }
 
+/* The language of the port's own texts (menu_text.h): drawn from the next refresh on. */
+void language_menu() {
+    static const char* const k_label[MENU_LANGUAGE_COUNT] = {"Automatic", "English", "Portugu\xC3\xAAs (Brasil)"};
+    if (drop_sub_begin("Language (idioma)", k_label[g.edit.menu_language],
+                       "The language of this menu and of the port's own messages. The game's texts are your "
+                       "cartridge's.")) {
+        for (int i = 0; i < MENU_LANGUAGE_COUNT; ++i) {
+            if (drop_item(k_label[i], i == MENU_LANGUAGE_AUTO ? "the system's" : nullptr, MARK_RADIO,
+                          g.edit.menu_language == i)
+                && g.edit.menu_language != i) {
+                g.edit.menu_language = i;
+                changed("menu_language=%s", menu_language_names[i]);
+            }
+        }
+        drop_sub_end();
+    }
+}
+
 void menu_game() {
     if (drop_item("Pause game", "Esc resumes", MARK_CHECK, g.paused)) {
         g.want_pause = g.paused ? 0 : 1;
@@ -1193,14 +1223,14 @@ void menu_game() {
     const int cur = states ? savestate_current_slot() : 0;
     char hint[32];
     char what[64];
-    snprintf(hint, sizeof hint, "slot %d   F5", cur + 1);
+    snprintf(hint, sizeof hint, tr("slot %d   F5"), cur + 1);
     if (drop_item("Save state", hint, MARK_NONE, false, states,
-                  states ? "The game as it is now, to the current slot (this session only; closing the game loses it)."
+                  states ? "The game as it is now, to the current slot. The slots stay after the game closes."
                          : "Save states are not in this build.")) {
         g.want_state = SAVESTATE_SAVE;
         g.want_state_slot = -1;
     }
-    snprintf(hint, sizeof hint, "slot %d   F9", cur + 1);
+    snprintf(hint, sizeof hint, tr("slot %d   F9"), cur + 1);
     if (states) {
         savestate_describe(cur, what, sizeof what);
     } else {
@@ -1215,7 +1245,7 @@ void menu_game() {
         if (drop_sub_begin("Current slot", hint, "F5 saves to it and F9 loads it; F6 / F7 also change it.")) {
             for (int i = 0; i < savestate_slot_count(); ++i) {
                 char label[16];
-                snprintf(label, sizeof label, "Slot %d", i + 1);
+                snprintf(label, sizeof label, tr("Slot %d"), i + 1);
                 savestate_describe(i, what, sizeof what);
                 if (drop_item(label, what, MARK_RADIO, i == cur)) {
                     savestate_set_current_slot(i);
@@ -1226,7 +1256,7 @@ void menu_game() {
         if (drop_sub_begin("Save to slot")) {
             for (int i = 0; i < savestate_slot_count(); ++i) {
                 char label[16];
-                snprintf(label, sizeof label, "Slot %d", i + 1);
+                snprintf(label, sizeof label, tr("Slot %d"), i + 1);
                 savestate_describe(i, what, sizeof what);
                 if (drop_item(label, what)) {
                     g.want_state = SAVESTATE_SAVE;
@@ -1238,7 +1268,7 @@ void menu_game() {
         if (drop_sub_begin("Load from slot")) {
             for (int i = 0; i < savestate_slot_count(); ++i) {
                 char label[16];
-                snprintf(label, sizeof label, "Slot %d", i + 1);
+                snprintf(label, sizeof label, tr("Slot %d"), i + 1);
                 savestate_describe(i, what, sizeof what);
                 if (drop_item(label, what, MARK_NONE, false, savestate_have(i))) {
                     g.want_state = SAVESTATE_LOAD;
@@ -1265,6 +1295,8 @@ void menu_game() {
         }
         drop_sub_end();
     }
+    drop_separator();
+    language_menu();
     drop_separator();
     if (drop_item("Quit", "Esc", MARK_NONE, false, true, "Esc quits when no menu is open and the game is not paused.")) {
         SDL_Event quit{};
@@ -1339,8 +1371,8 @@ void menu_video() {
     }
     if (drop_item("3D race (experimental)", "GPU renderer", MARK_CHECK, g.edit.race_3d, true,
                   "EXPERIMENTAL: the race (one player, split, VS) drawn as a 3D scene from the game's own road, "
-                  "cars and scenery, seen from behind and above the car. What it cannot draw (the Japanese "
-                  "cartridge, the classic renderer) shows the original picture.")) {
+                  "cars and scenery, seen from behind and above the car. What it cannot draw (with the classic "
+                  "renderer, for example) shows the original picture.")) {
         g.edit.race_3d = !g.edit.race_3d;
         changed("race_3d=%s", g.edit.race_3d ? "on" : "off");
     }
@@ -1363,10 +1395,10 @@ void menu_video() {
         }
         drop_sub_end();
     }
-    char renderer_tip[160];
+    char renderer_tip[240];
     snprintf(renderer_tip, sizeof renderer_tip,
-             "GPU: the filters drawn by the graphics card; Classic: as before. Applies at the next start. "
-             "Drawing now: %s.", gpu_present_in_use());
+             tr("GPU: the filters drawn by the graphics card; Classic: as before. Applies at the next start. "
+                "Drawing now: %s."), gpu_present_in_use());
     if (drop_sub_begin("Renderer", k_renderer_label[g.edit.renderer], renderer_tip)) {
         for (int i = 0; i < RENDERER_SETTING_COUNT; ++i) {
             if (drop_item(k_renderer_label[i], k_next_start, MARK_RADIO, g.edit.renderer == i) && g.edit.renderer != i) {
@@ -1485,8 +1517,8 @@ void menu_race() {
     }
     const port_settings* now = settings_current();
     char line[96];
-    snprintf(line, sizeof line, "%s split, %s", now->split_smooth ? "smoother" : "original",
-             now->race_60 ? "60 a second" : (now->race_refreshes == 3 ? "3 refreshes" : "2 refreshes"));
+    snprintf(line, sizeof line, tr("%s split, %s"), tr(now->split_smooth ? "smoother" : "original"),
+             tr(now->race_60 ? "60 a second" : (now->race_refreshes == 3 ? "3 refreshes" : "2 refreshes")));
     drop_note("In effect now", line,
               "These change the game's pacing, so they wait for the next start: this session and its replay stay "
               "as they began.");
@@ -1496,39 +1528,58 @@ void menu_race() {
 void code_text(const game_code& c, char* hint, size_t hn, char* tip, size_t tn) {
     switch (c.kind) {
         case GAME_CODE_STAR:
-            snprintf(hint, hn, "star: system %d", c.system <= 1 ? 1 : c.system);
+            snprintf(hint, hn, tr("star: system %d"), c.system <= 1 ? 1 : c.system);
             if (c.system <= 1) {
-                snprintf(tip, tn, "A star: the championship starts at system 1 (no race skipped).");
+                snprintf(tip, tn, "%s", tr("A star: the championship starts at system 1 (no race skipped)."));
             } else {
-                snprintf(tip, tn, "A star: the championship starts at system %d; %s credits for each race skipped.",
+                snprintf(tip, tn, tr("A star: the championship starts at system %d; %s credits for each race skipped."),
                          c.system, credits(bonus_helper_skip_value()));
             }
             break;
         case GAME_CODE_CREDITS:
-            snprintf(hint, hn, "the ending's credits");
-            snprintf(tip, tn, "Shows the ending's credits.");
+            snprintf(hint, hn, "%s", tr("the ending's credits"));
+            snprintf(tip, tn, "%s", tr("Shows the ending's credits."));
             break;
         case GAME_CODE_NO_FAIL:
-            snprintf(hint, hn, "never fail");
-            snprintf(tip, tn, "Failing to qualify never ends the championship.");
+            snprintf(hint, hn, "%s", tr("never fail"));
+            snprintf(tip, tn, "%s", tr("Failing to qualify never ends the championship."));
             break;
         case GAME_CODE_PARTS:
-            snprintf(hint, hn, "more shop parts");
-            snprintf(tip, tn, "A new championship starts with four more shop parts at level 1.");
+            snprintf(hint, hn, "%s", tr("more shop parts"));
+            snprintf(tip, tn, "%s", tr("A new championship starts with four more shop parts at level 1."));
             break;
         case GAME_CODE_TRACK_SELECT:
-            snprintf(hint, hn, "track select");
-            snprintf(tip, tn, "In a race, Select opens the game's own track select.");
+            snprintf(hint, hn, "%s", tr("track select"));
+            snprintf(tip, tn, "%s", tr("In a race, Select opens the game's own track select."));
             break;
         case GAME_CODE_RELAX:
-            snprintf(hint, hn, "mosaic, music");
-            snprintf(tip, tn, "A mosaic on the screen, then the menu's music.");
+            snprintf(hint, hn, "%s", tr("mosaic, music"));
+            snprintf(tip, tn, "%s", tr("A mosaic on the screen, then the menu's music."));
             break;
         default:
             snprintf(hint, hn, "?");
-            snprintf(tip, tn, "(not known)");
+            snprintf(tip, tn, "%s", tr("(not known)"));
             break;
     }
+}
+
+/* A password's money as kept in passwords.txt ("1,234 credits"), in the player's language. */
+void password_money(const char* kept, char* out, size_t n) {
+    static const char k_end[] = " credits";
+    const size_t len = strlen(kept);
+    const size_t end = sizeof k_end - 1;
+    if (len <= end || strcmp(kept + len - end, k_end) != 0) {
+        snprintf(out, n, "%s", kept);
+        return;
+    }
+    char figure[24];
+    snprintf(figure, sizeof figure, "%.*s", (int)(len - end), kept);
+    for (char* c = figure; *c != '\0'; ++c) {
+        if (*c == ',' && menu_text_language() == MENU_LANGUAGE_PT) {
+            *c = '.';
+        }
+    }
+    snprintf(out, n, tr("%s credits"), figure);
 }
 
 void menu_extras() {
@@ -1542,8 +1593,8 @@ void menu_extras() {
                 const BonusCar& c = b.car[p];
                 char label[48];
                 char tip[96];
-                snprintf(label, sizeof label, "This race, player %d", p + 1);
-                snprintf(tip, sizeof tip, "%u laps left, %u nitros left.", (unsigned)bonus_helper_laps_left(&c),
+                snprintf(label, sizeof label, tr("This race, player %d"), p + 1);
+                snprintf(tip, sizeof tip, tr("%u laps left, %u nitros left."), (unsigned)bonus_helper_laps_left(&c),
                          (unsigned)c.nitro_left);
                 drop_note(label, credits(bonus_total(c)), tip);
             }
@@ -1561,11 +1612,11 @@ void menu_extras() {
         snprintf(prizes, sizeof prizes, "%s / %s / %s", credits(bonus_helper_place_prize(0)),
                  credits(bonus_helper_place_prize(1)), credits(bonus_helper_place_prize(2)));
         drop_note("Place prizes", prizes, "1st, 2nd and 3rd.");
-        char star[320];
+        char star[400];
         snprintf(star, sizeof star,
-                 "A star's name on the PASSWORD screen takes you straight to that star's system. When the "
-                 "championship then starts, both players get %s credits for each race skipped (every track before it "
-                 "on the difficulty's list): the farther the star, the more money. Extras > Codes lists them.",
+                 tr("A star's name on the PASSWORD screen takes you straight to that star's system. When the "
+                    "championship then starts, both players get %s credits for each race skipped (every track before it "
+                    "on the difficulty's list): the farther the star, the more money. Extras > Codes lists them."),
                  credits(bonus_helper_skip_value()));
         drop_note("Star codes", credits(bonus_helper_skip_value()), star);
         drop_sub_end();
@@ -1584,7 +1635,7 @@ void menu_extras() {
             char tip[160];
             code_text(codes[i], hint, sizeof hint, tip, sizeof tip);
             char full[200];
-            snprintf(full, sizeof full, "%s Click to copy it.", tip);
+            snprintf(full, sizeof full, tr("%s Click to copy it."), tip);
             if (drop_item(codes[i].text, hint, MARK_NONE, false, true, full)) {
                 if (SDL_SetClipboardText(codes[i].text)) {
                     note("code %s copied", codes[i].text);
@@ -1608,8 +1659,11 @@ void menu_extras() {
         for (int i = 0; i < n; ++i) {
             const vault_entry* e = password_vault_entry(i);
             char tip[220];
-            snprintf(tip, sizeof tip, "%s, %s, %s, %s. Click to %s.", e->when, e->where, e->money, e->difficulty,
-                     can_type ? "type it in" : "copy it");
+            char money[32];
+            password_money(e->money, money, sizeof money);
+            snprintf(tip, sizeof tip,
+                     can_type ? tr("%s, %s, %s, %s. Click to type it in.") : tr("%s, %s, %s, %s. Click to copy it."),
+                     e->when, e->where, money, tr(e->difficulty));
             char id[48];
             snprintf(id, sizeof id, "%s##pw%d", e->password, i);
             if (drop_item(id, can_type ? "type in" : e->where, MARK_NONE, false, true, tip)) {
@@ -1729,9 +1783,10 @@ void bar_menu(int i, float* x) {
     const float bar_h = ImGui::GetWindowHeight();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float x0 = *x;
-    const float x1 = x0 + ImGui::CalcTextSize(m.label).x + 2.0f * s;
-    char id[32];
-    snprintf(id, sizeof id, "%s##bar", m.label);
+    const char* shown = tr(m.label);
+    const float x1 = x0 + ImGui::CalcTextSize(shown).x + 2.0f * s;
+    char id[48];
+    snprintf(id, sizeof id, "%s###bar_%s", shown, m.label);  /* the same menu in every language */
     /* ImGui's box for a bar label (what the mouse hovers and clicks) is the label and its item
        spacing on each side, and only the text's height and its spacing: given the label's own
        spacing (s each side; it was 12 units even where the window is narrow and the boxes drawn
@@ -1791,7 +1846,7 @@ void bar_menu(int i, float* x) {
         dl->AddRectFilled(ImVec2(x0, wp.y), ImVec2(x1, wp.y + bar_h - 1.0f), col(open ? k_accent : k_bar_hover));
     }
     dl->AddText(ImGui::GetFont(), f, ImVec2(x0 + s, wp.y + roundf((bar_h - f) * 0.5f)), col(open ? k_white : k_text),
-                m.label);
+                shown);
     trace_row(m.label, "bar", ImVec2(x0, wp.y), ImVec2(x1, wp.y + bar_h - 1.0f), open || hovered);
     *x = x1;
     if (open) {
@@ -1822,7 +1877,7 @@ void draw_bar() {
     {
         float labels = 0.0f;
         for (int i = 0; i < k_bar_menu_count; ++i) {
-            labels += ImGui::CalcTextSize(k_bar_menus[i].label).x;
+            labels += ImGui::CalcTextSize(tr(k_bar_menus[i].label)).x;
         }
         const float n2 = 2.0f * (float)k_bar_menu_count;
         g_bar_pad = s;
@@ -1866,8 +1921,8 @@ void draw_bar() {
     }
     g_bar_hover_before = g_bar_hover_now;
     if (g_bar_switch_to >= 0 && g_bar_open >= 0) {
-        char id[32];
-        snprintf(id, sizeof id, "%s##bar", k_bar_menus[g_bar_switch_to].label);
+        char id[48];
+        snprintf(id, sizeof id, "###bar_%s", k_bar_menus[g_bar_switch_to].label);
         ImGui::OpenPopup(id);  /* drawn, visible at once (drop_size_before), from the next refresh */
     }
     g_bar_open_before = g_bar_open;
@@ -1898,10 +1953,12 @@ void draw_bar() {
     float right_w = 0.0f;
     int what = 0;  /* 0 nothing, 1 the pause, 2 the bonuses, 3 the keys */
     BonusLook look = BONUS_NAMES;
-    const char* hint = "F1 settings    F10 hide bar";
-    const float resume_w = ImGui::CalcTextSize("Resume").x + 2.0f * s;
+    const char* hint = tr("F1 settings    F10 hide bar");
+    const char* paused = tr("PAUSED");
+    const char* resume = tr("Resume");
+    const float resume_w = ImGui::CalcTextSize(resume).x + 2.0f * s;
     if (g.paused) {
-        right_w = ImGui::CalcTextSize("PAUSED").x + s + resume_w;
+        right_w = ImGui::CalcTextSize(paused).x + s + resume_w;
         what = right_w <= room + s ? 1 : 0;
     } else if (show_bonus) {
         static const BonusLook k_looks[3] = {BONUS_NAMES, BONUS_LETTERS, BONUS_TOTALS};
@@ -1924,7 +1981,7 @@ void draw_bar() {
     if (what == 1) {
         /* PAUSED in gold, then Resume as a blue label at the bar's right end */
         const float rx = wp.x + bar_w - resume_w;
-        dl->AddText(ImVec2(rx - s - ImGui::CalcTextSize("PAUSED").x, ty), col(k_title), "PAUSED");
+        dl->AddText(ImVec2(rx - s - ImGui::CalcTextSize(paused).x, ty), col(k_title), paused);
         ImGui::SetCursorScreenPos(ImVec2(rx, wp.y));
         if (ImGui::InvisibleButton("##resume", ImVec2(resume_w, bar_h - 1.0f))) {
             g.want_pause = 0;
@@ -1933,7 +1990,7 @@ void draw_bar() {
         trace_row("Resume", "bar", ImVec2(rx, wp.y), ImVec2(wp.x + bar_w, wp.y + bar_h - 1.0f), hover);
         dl->AddRectFilled(ImVec2(rx, wp.y), ImVec2(wp.x + bar_w, wp.y + bar_h - 1.0f),
                           col(hover ? rgb(96, 154, 250) : k_accent));
-        dl->AddText(ImVec2(rx + s, ty), col(k_white), "Resume");
+        dl->AddText(ImVec2(rx + s, ty), col(k_white), resume);
     } else if (what == 2) {
         ImGui::SetCursorScreenPos(ImVec2(wp.x + bar_w - s - right_w, ImGui::GetCursorScreenPos().y));
         bonus_bar(bonus, look, true);
@@ -1987,6 +2044,7 @@ void info_row(const char* label, ImVec4 label_colour, const char* figure, const 
 
 /* A paragraph, wrapped inside the page. */
 void para(const char* text, ImVec4 colour = k_text_muted) {
+    text = tr(text);
     const float pad = roundf(12.0f * pu());
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + pad);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - pad);
@@ -1999,6 +2057,7 @@ void para(const char* text, ImVec4 colour = k_text_muted) {
 
 /* A group's heading inside a page: its name in light blue, a thin line on to the right edge. */
 void heading(const char* title) {
+    title = tr(title);
     const float u = pu();
     const float f = g_pf;
     ImGui::Dummy(ImVec2(0.0f, roundf(6.0f * u)));
@@ -2079,13 +2138,13 @@ void ctl_say(bool warn, const char* fmt, ...) __attribute__((format(printf, 2, 3
 void ctl_say(bool warn, const char* fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(ctl.status, sizeof ctl.status, fmt, ap);
+    vsnprintf(ctl.status, sizeof ctl.status, tr(fmt), ap);
     va_end(ap);
     ctl.status_warn = warn;
 }
 
 /* A controller input as the editor shows it. */
-const char* pad_input_label(pad_input in) {
+const char* pad_input_english(pad_input in) {
     switch (in) {
         case PAD_NONE: return "Unbound";
         case SDL_GAMEPAD_BUTTON_SOUTH: return "A (bottom)";
@@ -2118,6 +2177,18 @@ const char* pad_input_label(pad_input in) {
     const char* n = in >= 0 && in < SDL_GAMEPAD_BUTTON_COUNT ? SDL_GetGamepadStringForButton((SDL_GamepadButton)in)
                                                             : nullptr;
     return n != nullptr ? n : "?";
+}
+
+const char* pad_input_label(pad_input in) {
+    return tr(pad_input_english(in));
+}
+
+/* A SNES button's name, and a binding's place (main, alternate), in the player's language. */
+const char* button_label(int row) {
+    return tr(k_button_label[row]);
+}
+const char* slot_name(int slot) {
+    return tr(k_slot_name[slot]);
 }
 
 pad_input* ctl_pad_slot(int player, int row, int slot) {
@@ -2201,7 +2272,7 @@ void ctl_listen(int row, int slot) {
 
 void ctl_cancel(const char* why) {
     end_capture();
-    ctl_say(false, "%s", why);
+    ctl_say(false, "%s", tr(why));
 }
 
 /* The new input for the selected slot: given, or a conflict to ask about. */
@@ -2363,7 +2434,7 @@ bool capture_event(const SDL_Event* e) {
                 default: break;
             }
             if (reserved != nullptr) {
-                ctl_say(true, "%s.", reserved);
+                ctl_say(true, "%s.", tr(reserved));
                 return true;
             }
             int n = 0;
@@ -2444,7 +2515,7 @@ bool capture_event(const SDL_Event* e) {
    under it. True when clicked. */
 bool ctl_tab(const char* label, bool on, bool enabled, float h) {
     const float u = pu();
-    const float w = ImGui::CalcTextSize(label).x + roundf(28.0f * u);
+    const float w = ImGui::CalcTextSize(tr(label)).x + roundf(28.0f * u);
     const ImVec2 a = ImGui::GetCursorScreenPos();
     char id[48];
     snprintf(id, sizeof id, "##tab_%s", label);
@@ -2463,7 +2534,7 @@ bool ctl_tab(const char* label, bool on, bool enabled, float h) {
         dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), col(k_ce_raised));
     }
     dl->AddText(ImVec2(a.x + roundf(14.0f * u), a.y + roundf((h - g_pf) * 0.5f)),
-                col(!enabled ? k_ce_faint : (on ? k_text : k_text_muted)), label);
+                col(!enabled ? k_ce_faint : (on ? k_text : k_text_muted)), tr(label));
     return pressed && enabled;
 }
 
@@ -2501,7 +2572,7 @@ void ctl_controller_row(float row_h) {
     const ImVec2 a = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddText(ImVec2(a.x, a.y + roundf((row_h - g_pf) * 0.5f)), col(k_text_muted), "Controller");
+    dl->AddText(ImVec2(a.x, a.y + roundf((row_h - g_pf) * 0.5f)), col(k_text_muted), tr("Controller"));
     const char* choice_now = ctl.controller[ctl.player];
     const int count = port_input_pad_count();
     char preview[128];
@@ -2509,9 +2580,9 @@ void ctl_controller_row(float row_h) {
     ctl_guid_of(choice_now, guid_now, sizeof guid_now);
     int connected_as = -1;
     if (strcmp(choice_now, "auto") == 0) {
-        snprintf(preview, sizeof preview, "Automatic - first free controller");
+        snprintf(preview, sizeof preview, "%s", tr("Automatic - first free controller"));
     } else if (strcmp(choice_now, "none") == 0) {
-        snprintf(preview, sizeof preview, "None - no controller for this player");
+        snprintf(preview, sizeof preview, "%s", tr("None - no controller for this player"));
     } else {
         for (int i = 0; i < count && connected_as < 0; ++i) {
             char guid[64];
@@ -2524,7 +2595,7 @@ void ctl_controller_row(float row_h) {
             snprintf(preview, sizeof preview, "%s #%d", port_input_pad_name(connected_as), connected_as + 1);
         } else {
             const char* name = strchr(choice_now, ' ');
-            snprintf(preview, sizeof preview, "%s (not connected)", name != nullptr ? name + 1 : "Saved controller");
+            snprintf(preview, sizeof preview, tr("%s (not connected)"), name != nullptr ? name + 1 : tr("Saved controller"));
         }
     }
     /* the state, as a pill at the right */
@@ -2544,9 +2615,10 @@ void ctl_controller_row(float row_h) {
         state = "Not connected";
         state_col = k_ce_warn;
     }
+    state = tr(state);
     const float pill_w = ImGui::CalcTextSize(state).x + roundf(20.0f * u);
     const float pill_h = roundf(20.0f * u);
-    const float label_w = ImGui::CalcTextSize("Controller").x + roundf(12.0f * u);
+    const float label_w = ImGui::CalcTextSize(tr("Controller")).x + roundf(12.0f * u);
     /* a narrow box: the state on a line of its own under the choice */
     const bool stack = w - label_w - pill_w - roundf(12.0f * u) < roundf(140.0f * u);
     const ImVec2 p0 = stack ? ImVec2(a.x + label_w, a.y + row_h + roundf(2.0f * u))
@@ -2568,10 +2640,10 @@ void ctl_controller_row(float row_h) {
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(8.0f * u), roundf(3.0f * u)));
     if (ImGui::BeginCombo("##controller", preview)) {
-        if (ImGui::Selectable("Automatic - first free controller", strcmp(choice_now, "auto") == 0)) {
+        if (ImGui::Selectable(tr("Automatic - first free controller"), strcmp(choice_now, "auto") == 0)) {
             snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "auto");
         }
-        if (ImGui::Selectable("None - no controller for this player", strcmp(choice_now, "none") == 0)) {
+        if (ImGui::Selectable(tr("None - no controller for this player"), strcmp(choice_now, "none") == 0)) {
             snprintf(ctl.controller[ctl.player], SETTINGS_CONTROLLER_NAME_MAX, "none");
         }
         for (int i = 0; i < count; ++i) {
@@ -2597,7 +2669,7 @@ void ctl_controller_row(float row_h) {
             const int theirs = chosen_by >= 0 ? chosen_by : playing_as;
             char mark[24] = "";
             if (theirs >= 0) {
-                snprintf(mark, sizeof mark, " (player %d)", theirs + 1);
+                snprintf(mark, sizeof mark, tr(" (player %d)"), theirs + 1);
             }
             snprintf(label, sizeof label, "%s #%d%s##dev%d", port_input_pad_name(i), i + 1, mark, i);
             if (ImGui::Selectable(label, connected_as == i)) {
@@ -2610,7 +2682,7 @@ void ctl_controller_row(float row_h) {
             }
         }
         if (count == 0) {
-            ImGui::TextDisabled("No controller connected");
+            ImGui::TextDisabled("%s", tr("No controller connected"));
         }
         ImGui::EndCombo();
     }
@@ -2782,11 +2854,11 @@ void ctl_cell(int row, int slot, float w, float h) {
     ImU32 ink = col(held ? k_ce_on_held : k_text);
     if (listening) {
         const int left = 10 - (int)((SDL_GetTicks() - ctl.listen_ms) / 1000);
-        snprintf(text, sizeof text, "%s %ds", ctl.armed ? "press..." : "release...", left < 0 ? 0 : left);
+        snprintf(text, sizeof text, "%s %ds", tr(ctl.armed ? "press..." : "release..."), left < 0 ? 0 : left);
         ink = col(k_accent);
     } else if (ctl.tab == 0) {
         const SDL_Scancode sc = ctl.keys[row];
-        snprintf(text, sizeof text, "%s", sc == SDL_SCANCODE_UNKNOWN ? "Unbound" : key_name(sc));
+        snprintf(text, sizeof text, "%s", sc == SDL_SCANCODE_UNKNOWN ? tr("Unbound") : key_name(sc));
         if (sc == SDL_SCANCODE_UNKNOWN) {
             ink = col(k_ce_faint);
         }
@@ -2815,12 +2887,12 @@ void ctl_table(float w) {
         dl->AddRectFilled(a, ImVec2(a.x + w, a.y + hh), col(k_ce_raised));
         ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
         const float ty = a.y + roundf((hh - ImGui::GetFontSize()) * 0.5f);
-        dl->AddText(ImVec2(a.x + roundf(8.0f * u), ty), col(k_ce_faint), "SNES BUTTON");
+        dl->AddText(ImVec2(a.x + roundf(8.0f * u), ty), col(k_ce_faint), tr("SNES BUTTON"));
         if (ctl.tab == 0) {
-            dl->AddText(ImVec2(a.x + name_w + gap + roundf(8.0f * u), ty), col(k_ce_faint), "KEYBOARD KEY");
+            dl->AddText(ImVec2(a.x + name_w + gap + roundf(8.0f * u), ty), col(k_ce_faint), tr("KEYBOARD KEY"));
         } else {
-            dl->AddText(ImVec2(a.x + name_w + gap + roundf(8.0f * u), ty), col(k_ce_faint), "BINDING");
-            dl->AddText(ImVec2(a.x + name_w + gap * 2.0f + cell_w + roundf(8.0f * u), ty), col(k_ce_faint), "ALTERNATE");
+            dl->AddText(ImVec2(a.x + name_w + gap + roundf(8.0f * u), ty), col(k_ce_faint), tr("BINDING"));
+            dl->AddText(ImVec2(a.x + name_w + gap * 2.0f + cell_w + roundf(8.0f * u), ty), col(k_ce_faint), tr("ALTERNATE"));
         }
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(w, hh));
@@ -2829,9 +2901,10 @@ void ctl_table(float w) {
         const ImVec2 a = ImGui::GetCursorScreenPos();
         const float gh = roundf(20.0f * u);
         ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
-        const float tw = ImGui::CalcTextSize(grp.name).x;
+        const char* name = tr(grp.name);
+        const float tw = ImGui::CalcTextSize(name).x;
         dl->AddText(ImVec2(a.x + roundf(8.0f * u), a.y + roundf((gh - ImGui::GetFontSize()) * 0.5f)), col(k_ce_faint),
-                    grp.name);
+                    name);
         ImGui::PopFont();
         dl->AddRectFilled(ImVec2(a.x + roundf(16.0f * u) + tw, roundf(a.y + gh * 0.5f)), ImVec2(a.x + w, roundf(a.y + gh * 0.5f) + 1.0f),
                           col(k_ce_edge));
@@ -2847,7 +2920,7 @@ void ctl_table(float w) {
                 dl->AddRectFilled(ra, ImVec2(ra.x + w, ra.y + row_h), col(k_ce_raised));
             }
             text_fit(dl, ImVec2(ra.x + roundf(10.0f * u), ra.y + roundf((row_h - g_pf) * 0.5f)),
-                     col(ctl_row_held(r) ? k_ce_good : k_text), k_button_label[r], name_w - roundf(12.0f * u));
+                     col(ctl_row_held(r) ? k_ce_good : k_text), button_label(r), name_w - roundf(12.0f * u));
             const float cy = ra.y + roundf(2.0f * u);
             for (int s = 0; s < slots; ++s) {
                 ImGui::SetCursorScreenPos(ImVec2(ra.x + name_w + gap + (cell_w + gap) * (float)s, cy));
@@ -2866,9 +2939,9 @@ const char* const k_fixed_keys = "F1 menus   F10 menu bar   Alt+Enter fullscreen
 void ctl_fixed_keys() {
     ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
     ImGui::PushStyleColor(ImGuiCol_Text, k_ce_faint);
-    ImGui::TextUnformatted("FIXED KEYS (not bindable)");
+    ImGui::TextUnformatted(tr("FIXED KEYS (not bindable)"));
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextWrapped("%s", k_fixed_keys);
+    ImGui::TextWrapped("%s", tr(k_fixed_keys));
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
     ImGui::PopFont();
@@ -2910,7 +2983,7 @@ void ctl_head() {
     float extra = 0.0f;
     /* short of room: narrower segments beside the tabs while "Player 4" still fits with a margin */
     const float beside_w = floorf((a.x + w - tabs_end - roundf(8.0f * u)) / (float)n);
-    if (sx < tabs_end + roundf(8.0f * u) && beside_w >= ImGui::CalcTextSize("Player 4").x + roundf(16.0f * u)) {
+    if (sx < tabs_end + roundf(8.0f * u) && beside_w >= ImGui::CalcTextSize(tr("Player 4")).x + roundf(16.0f * u)) {
         seg_w = beside_w;
         sx = a.x + w - seg_w * (float)n;
     }
@@ -2920,11 +2993,11 @@ void ctl_head() {
         sy = a.y + tab_h + roundf(4.0f * u);
         extra = seg_h + roundf(4.0f * u);
     }
-    const bool short_names = ImGui::CalcTextSize("Player 4").x + roundf(8.0f * u) > seg_w;
+    const bool short_names = ImGui::CalcTextSize(tr("Player 4")).x + roundf(8.0f * u) > seg_w;
     ImGui::SetCursorScreenPos(ImVec2(sx, sy));
     for (int p = 0; p < n; ++p) {
         char label[16];
-        snprintf(label, sizeof label, short_names ? "P%d" : "Player %d", p + 1);
+        snprintf(label, sizeof label, short_names ? tr("P%d") : tr("Player %d"), p + 1);
         if (p > 0) {
             ImGui::SameLine();
         }
@@ -2943,7 +3016,7 @@ void ctl_head() {
     } else {
         const ImVec2 b = ImGui::GetCursorScreenPos();
         text_fit(ImGui::GetWindowDrawList(), ImVec2(b.x, b.y + roundf((row_h - g_pf) * 0.5f)), col(k_text_muted),
-                 "Keyboard bindings always play as player 1.", w);
+                 tr("Keyboard bindings always play as player 1."), w);
         ImGui::Dummy(ImVec2(w, row_h));
     }
 }
@@ -2967,13 +3040,13 @@ void ctl_page() {
         pw = pw > roundf(360.0f * u) ? roundf(360.0f * u) : pw;
         ImGui::BeginChild("##ctl_left", ImVec2(pw, list_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
         const ImVec2 a = ImGui::GetCursorScreenPos();
-        ImGui::GetWindowDrawList()->AddText(a, col(k_text_muted), "SNES pad");
+        ImGui::GetWindowDrawList()->AddText(a, col(k_text_muted), tr("SNES pad"));
         ImGui::Dummy(ImVec2(pw, g_pf + roundf(4.0f * u)));
         /* the picture as wide as the column, or smaller so the fixed keys fit under it */
         ImGui::PushFont(nullptr, roundf(g_pf * 0.85f));
         /* the heading, the wrapped keys (narrower than the column, as TextWrapped wraps), a line spare */
         const float keys_h = ImGui::GetTextLineHeightWithSpacing() * 2.0f
-                             + ImGui::CalcTextSize(k_fixed_keys, nullptr, false, pw - roundf(16.0f * u)).y;
+                             + ImGui::CalcTextSize(tr(k_fixed_keys), nullptr, false, pw - roundf(16.0f * u)).y;
         ImGui::PopFont();
         float pic_w = pw;
         const float room = list_h - (g_pf + roundf(4.0f * u)) - roundf(10.0f * u) - keys_h;
@@ -3010,25 +3083,25 @@ void ctl_page() {
         const char* group = "";
         for (const CtlGroup& grp : k_ctl_groups) {
             if (ctl.row >= grp.first && ctl.row < grp.first + grp.count) {
-                group = grp.name;
+                group = tr(grp.name);
             }
         }
         char what[64];
         if (ctl.tab == 0) {
-            snprintf(what, sizeof what, "%s", ctl.keys[ctl.row] == SDL_SCANCODE_UNKNOWN ? "Unbound" : key_name(ctl.keys[ctl.row]));
+            snprintf(what, sizeof what, "%s", ctl.keys[ctl.row] == SDL_SCANCODE_UNKNOWN ? tr("Unbound") : key_name(ctl.keys[ctl.row]));
         } else {
             snprintf(what, sizeof what, "%s", pad_input_label(*ctl_pad_slot(ctl.player, ctl.row, ctl.slot)));
         }
         char line[160];
         if (ctl.tab == 0) {
-            snprintf(line, sizeof line, "%s / %s: %s", group, k_button_label[ctl.row], what);
+            snprintf(line, sizeof line, "%s / %s: %s", group, button_label(ctl.row), what);
         } else {
-            snprintf(line, sizeof line, "%s / %s (%s): %s", group, k_button_label[ctl.row], k_slot_name[ctl.slot], what);
+            snprintf(line, sizeof line, "%s / %s (%s): %s", group, button_label(ctl.row), slot_name(ctl.slot), what);
         }
         const char* rebind = g.capture != CAPTURE_NONE ? "Stop" : "Rebind";
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(roundf(12.0f * u), roundf(3.0f * u)));
-        const float bw1 = ImGui::CalcTextSize("Clear").x + roundf(24.0f * u);
-        const float bw2 = ImGui::CalcTextSize("Rebind").x + roundf(24.0f * u);
+        const float bw1 = ImGui::CalcTextSize(tr("Clear")).x + roundf(24.0f * u);
+        const float bw2 = ImGui::CalcTextSize(tr("Rebind")).x + roundf(24.0f * u);
         const float bh = ImGui::GetFrameHeight();
         text_fit(ImGui::GetWindowDrawList(), ImVec2(a.x, a.y + roundf((line_h - g_pf) * 0.5f)), col(k_text), line,
                  w - bw1 - bw2 - roundf(20.0f * u));
@@ -3055,11 +3128,11 @@ void ctl_page() {
         if (g.capture != CAPTURE_NONE) {
             const int left = 10 - (int)((SDL_GetTicks() - ctl.listen_ms) / 1000);
             if (!ctl.armed) {
-                snprintf(text, sizeof text, "Release everything you are holding, then press the input you want.");
+                snprintf(text, sizeof text, "%s", tr("Release everything you are holding, then press the input you want."));
             } else {
-                snprintf(text, sizeof text, "Listening for %s%s%s - %d seconds left. Esc cancels.",
-                         k_button_label[ctl.row], ctl.tab == 1 ? (ctl.slot == 0 ? " (main)" : " (alternate)") : "",
-                         "", left < 0 ? 0 : left);
+                snprintf(text, sizeof text, tr("Listening for %s%s - %d seconds left. Esc cancels."),
+                         button_label(ctl.row), ctl.tab == 1 ? tr(ctl.slot == 0 ? " (main)" : " (alternate)") : "",
+                         left < 0 ? 0 : left);
             }
             if (ctl.status_warn) {
                 snprintf(text, sizeof text, "%s", ctl.status);
@@ -3077,7 +3150,8 @@ void ctl_page() {
 /* The footer's lines: one, or two in a narrow box (Restore defaults above the rest). */
 int ctl_footer_lines(float w) {
     const ImGuiStyle& st = ImGui::GetStyle();
-    const float need = ImGui::CalcTextSize("CancelApplyOKDefaults").x + st.FramePadding.x * 8.0f
+    const float need = ImGui::CalcTextSize(tr("Cancel")).x + ImGui::CalcTextSize(tr("Apply")).x
+                       + ImGui::CalcTextSize("OK").x + ImGui::CalcTextSize(tr("Defaults")).x + st.FramePadding.x * 8.0f
                        + roundf(18.0f * pu()) + roundf(8.0f * pu()) * 3.0f;
     return w >= need ? 1 : 2;
 }
@@ -3088,11 +3162,11 @@ void ctl_footer() {
     const ImGuiStyle& st = ImGui::GetStyle();
     const float w = ImGui::GetContentRegionAvail().x;
     const float gap = roundf(8.0f * u);
-    const float cw = ImGui::CalcTextSize("Cancel").x + st.FramePadding.x * 2.0f;
-    const float aw = ImGui::CalcTextSize("Apply").x + st.FramePadding.x * 2.0f;
+    const float cw = ImGui::CalcTextSize(tr("Cancel")).x + st.FramePadding.x * 2.0f;
+    const float aw = ImGui::CalcTextSize(tr("Apply")).x + st.FramePadding.x * 2.0f;
     const float ow = ImGui::CalcTextSize("OK").x + st.FramePadding.x * 2.0f + roundf(18.0f * u);
     const bool two = ctl_footer_lines(w) == 2;
-    const char* restore = two || w > cw + aw + ow + gap * 3.0f + ImGui::CalcTextSize("Restore defaults").x
+    const char* restore = two || w > cw + aw + ow + gap * 3.0f + ImGui::CalcTextSize(tr("Restore defaults")).x
                                          + st.FramePadding.x * 2.0f
                               ? "Restore defaults"
                               : "Defaults";
@@ -3140,12 +3214,12 @@ void ctl_modal() {
             title = "Input already in use";
             const char* input = ctl.tab == 0 ? key_name((SDL_Scancode)ctl.input) : pad_input_label(ctl.input);
             if (ctl.tab == 0) {
-                snprintf(body, sizeof body, "%s is already bound to %s. Move it to %s instead?", input,
-                         k_button_label[ctl.from_row], k_button_label[ctl.to_row]);
+                snprintf(body, sizeof body, tr("%s is already bound to %s. Move it to %s instead?"), input,
+                         button_label(ctl.from_row), button_label(ctl.to_row));
             } else {
-                snprintf(body, sizeof body, "%s is already bound to %s (%s). Move it to %s (%s) instead?", input,
-                         k_button_label[ctl.from_row], k_slot_name[ctl.from_slot], k_button_label[ctl.to_row],
-                         k_slot_name[ctl.to_slot]);
+                snprintf(body, sizeof body, tr("%s is already bound to %s (%s). Move it to %s (%s) instead?"), input,
+                         button_label(ctl.from_row), slot_name(ctl.from_slot), button_label(ctl.to_row),
+                         slot_name(ctl.to_slot));
             }
             buttons[0] = "Cancel";
             buttons[1] = "Move binding";
@@ -3154,11 +3228,12 @@ void ctl_modal() {
         case CTL_DEFAULTS:
             title = "Restore defaults";
             if (ctl.tab == 0) {
-                snprintf(body, sizeof body, "Restore the default keyboard bindings? The controllers are not touched.");
+                snprintf(body, sizeof body, "%s",
+                         tr("Restore the default keyboard bindings? The controllers are not touched."));
             } else {
                 snprintf(body, sizeof body,
-                         "Restore player %d's default controller bindings? The other player and the keyboard are not "
-                         "touched.",
+                         tr("Restore player %d's default controller bindings? The other player and the keyboard are "
+                            "not touched."),
                          ctl.player + 1);
             }
             buttons[0] = "Cancel";
@@ -3166,7 +3241,7 @@ void ctl_modal() {
             break;
         default:
             title = "Unsaved changes";
-            snprintf(body, sizeof body, "Save your new bindings before closing?");
+            snprintf(body, sizeof body, "%s", tr("Save your new bindings before closing?"));
             buttons[0] = "Keep editing";
             buttons[1] = "Discard";
             buttons[2] = "Apply";
@@ -3195,7 +3270,7 @@ void ctl_modal() {
         const float pad = roundf(16.0f * u);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(a, ImVec2(a.x + w, a.y + th), col(k_ce_raised));
-        dl->AddText(ImVec2(a.x + pad, a.y + roundf((th - g_pf) * 0.5f)), col(k_title), title);
+        dl->AddText(ImVec2(a.x + pad, a.y + roundf((th - g_pf) * 0.5f)), col(k_title), tr(title));
         ImGui::Dummy(ImVec2(w, th + roundf(12.0f * u)));
         ImGui::SetCursorPosX(pad);
         ImGui::PushTextWrapPos(w - pad);
@@ -3206,7 +3281,7 @@ void ctl_modal() {
         float bw[3];
         float total = 0.0f;
         for (int i = 0; i < count; ++i) {
-            bw[i] = ImGui::CalcTextSize(buttons[i]).x + roundf(28.0f * u);
+            bw[i] = ImGui::CalcTextSize(tr(buttons[i])).x + roundf(28.0f * u);
             total += bw[i] + roundf(8.0f * u);
         }
         const float y = ImGui::GetCursorPosY();
@@ -3303,22 +3378,22 @@ void dialog_records() {
         game_track_name(r.track, name, sizeof name);
         heading("This race");
         track_records_time_text(r.clock_cs, a, sizeof a);
-        snprintf(line, sizeof line, "%u laps, %s", r.laps_total, track_records_pacing_name(r.pacing));
-        info_row(name[0] != '\0' ? name : "Track", k_text, a, line);
+        snprintf(line, sizeof line, tr("%u laps, %s"), r.laps_total, tr(track_records_pacing_name(r.pacing)));
+        info_row(name[0] != '\0' ? name : tr("Track"), k_text, a, line);
         const track_record* best = track_records_get(r.track, r.pacing);
         for (int i = 0; i < r.laps_timed && i < RECORD_LAPS_MAX; ++i) {
             char label[24];
-            snprintf(label, sizeof label, "Lap %d", i + 1);
+            snprintf(label, sizeof label, tr("Lap %d"), i + 1);
             track_records_time_text(r.lap_cs[i], a, sizeof a);
             info_row(label, r.lap_cs[i] == best->lap_cs ? k_yellow : k_text, a, nullptr);
         }
         if (r.finished) {
             track_records_time_text(r.race_cs, a, sizeof a);
-            info_row("Race", r.race_cs == best->race_cs ? k_yellow : k_text, a, nullptr);
+            info_row(tr("Race"), r.race_cs == best->race_cs ? k_yellow : k_text, a, nullptr);
         }
     }
     const int pacing = track_records_pacing_now();
-    snprintf(line, sizeof line, "Best times (%s)", track_records_pacing_name(pacing));
+    snprintf(line, sizeof line, tr("Best times (%s)"), tr(track_records_pacing_name(pacing)));
     heading(line);
     int shown = 0;
     for (unsigned t = 0; t < GAME_TRACKS; ++t) {
@@ -3340,8 +3415,8 @@ void dialog_records() {
             track_records_time_text(rec->race_cs, b, sizeof b);
         }
         char figure[56];
-        snprintf(figure, sizeof figure, "lap %s   race %s", a, b);
-        snprintf(line, sizeof line, "%s%s%s", system, rec->race_when[0] != '\0' ? "; race set " : "", rec->race_when);
+        snprintf(figure, sizeof figure, tr("lap %s   race %s"), a, b);
+        snprintf(line, sizeof line, "%s%s%s", system, rec->race_when[0] != '\0' ? tr("; race set ") : "", rec->race_when);
         info_row(name, k_green, figure, line);
         ++shown;
     }
@@ -3366,7 +3441,7 @@ void dialog_about() {
     para("Top Gear 3000 is (c) 1994 Kemco / Gremlin Graphics. This is an unofficial fan project, not affiliated "
          "with or endorsed by them or Nintendo.");
     char version[96];
-    snprintf(version, sizeof version, "Version %s", TG3000_VERSION);
+    snprintf(version, sizeof version, tr("Version %s"), TG3000_VERSION);
     info_row(version, k_text_muted, nullptr, nullptr);
 }
 
@@ -3430,11 +3505,12 @@ void draw_dialog(float top) {
             const ImVec2 a = ImGui::GetCursorScreenPos();
             const bool controls = g.dialog == DIALOG_CONTROLS;
             const bool unsaved = controls && ctl.taken && ctl_dirty();
-            const char* sub = controls ? (unsaved ? "Unsaved changes" : "") : (g.paused ? "Game paused" : "Game running");
+            const char* sub = controls ? (unsaved ? tr("Unsaved changes") : "")
+                                       : tr(g.paused ? "Game paused" : "Game running");
             const float sw = ImGui::CalcTextSize(sub).x;
             const float right = wp.x + w - st.WindowPadding.x;
             wdl->AddText(ImVec2(right - sw, a.y), col(unsaved ? k_ce_warn : (g.paused ? k_title : k_text_muted)), sub);
-            text_fit(wdl, a, col(k_title), dialog_title(g.dialog), right - sw - roundf(16.0f * u) - a.x);
+            text_fit(wdl, a, col(k_title), tr(dialog_title(g.dialog)), right - sw - roundf(16.0f * u) - a.x);
             ImGui::Dummy(ImVec2(0.0f, f + roundf(5.0f * u)));
         }
         const bool modal = g.dialog == DIALOG_CONTROLS && ctl.modal != CTL_NONE;
@@ -3486,7 +3562,7 @@ void draw_dialog(float top) {
         } else {
         ImGui::EndDisabled();
         const char* close_label = "Close";
-        const float cw = ImGui::CalcTextSize(close_label).x + st.FramePadding.x * 2.0f;
+        const float cw = ImGui::CalcTextSize(tr(close_label)).x + st.FramePadding.x * 2.0f;
         const float room = ImGui::GetContentRegionAvail().x - cw - st.ItemSpacing.x;
         static const char* const k_hints[] = {"Arrows / d-pad move   Enter / A choose   Esc close", "Esc close"};
         const char* text = g.status[0] != '\0' ? g.status : nullptr;
@@ -3497,7 +3573,8 @@ void draw_dialog(float top) {
             ImGui::PopStyleColor();
         } else {
             bool shown = false;
-            for (const char* hint : k_hints) {
+            for (const char* english : k_hints) {
+                const char* hint = tr(english);
                 if (ImGui::CalcTextSize(hint).x <= room) {
                     ImGui::TextDisabled("%s", hint);
                     shown = true;
@@ -3745,6 +3822,13 @@ extern "C" void overlay_sync(void) {
         now->race_top5 = g.edit.race_top5;
         now->race_map5 = g.edit.race_map5;
         now->race_percent = g.edit.race_percent;
+        if (now->menu_language != g.edit.menu_language) {
+            now->menu_language = g.edit.menu_language;
+            menu_text_use(now->menu_language);
+            for (DropSize& d : g_drop_sizes) {
+                d = DropSize{};  /* the dropdowns' sizes were the other language's */
+            }
+        }
         now->picture_filter = g.edit.picture_filter;
         now->crt_curvature = g.edit.crt_curvature;
         now->internal_scale = g.edit.internal_scale;
@@ -3760,9 +3844,9 @@ extern "C" void overlay_sync(void) {
             set_pause(false);  /* no pause the player cannot see */
         }
         if (settings_save_file(file)) {
-            snprintf(g.status, sizeof g.status, "saved to tg3000.ini");
+            snprintf(g.status, sizeof g.status, "%s", tr("saved to tg3000.ini"));
         } else {
-            snprintf(g.status, sizeof g.status, "tg3000.ini could not be written");
+            snprintf(g.status, sizeof g.status, "%s", tr("tg3000.ini could not be written"));
         }
     }
     if (g.sound_dirty) {
@@ -3851,6 +3935,7 @@ const CaptureStep k_capture_steps[] = {
     {0, {"Current slot"}, 0, 0, -1, "menu_game_slot"},
     {0, {"Load from slot"}, 0, 0, -1, "menu_game_load"},
     {1, {}, 0, 0, -1, "menu_video"},
+    {0, {"Language (idioma)"}, 0, 0, -1, "menu_game_language"},
     {1, {"Window scale"}, 0, 0, -1, "menu_video_scale"},
     {1, {"Picture filter"}, 0, 0, -1, "menu_video_filter"},
     {1, {"Internal resolution"}, 0, 0, -1, "menu_video_internal"},

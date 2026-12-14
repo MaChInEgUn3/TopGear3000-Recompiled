@@ -31,6 +31,8 @@
   defaults, the key and button mapping, per player; main.c reads it, then the command line over it; runs
   with `--frames` or `--movie` skip it; `settings_file()` is the file's own copy, which the
   menu edits and `settings_save_file` writes), `report.c` (`--debug-report`),
+  `menu_text.c` + `menu_text.h` (the port's own texts in Portuguese: `tr(english)` gives the one in the
+  language in use, `[game] menu_language`; the code and the menu's ids stay in English),
   `overlay.cpp` + `overlay.h` (the in-game menu: a menu bar above the picture whose dropdowns hold
   every setting, F10 hides it, F1 / Guide / Back+Start open it; dialogs only for the controls
   editor, the track records and About; in the look of the owner's Forbidden Memories port; the

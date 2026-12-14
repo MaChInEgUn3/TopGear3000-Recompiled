@@ -20,6 +20,7 @@
 #include "frame.h"
 #include "misc.h"
 #include "mixer.h"
+#include "menu_text.h"
 #include "overlay.h"
 #include "password.h"
 #include "password_typer.h"
@@ -313,7 +314,7 @@ void port_fatal(const char* what) {
     if (getenv("TG3000_HEADLESS") == NULL && g_frame_limit == 0) {
         char text[1600];
         if (dir != NULL) {
-            snprintf(text, sizeof text, "%s\n\n(frame %lu) Report saved in:\n%s", what, g_frame_count, dir);
+            snprintf(text, sizeof text, tr("%s\n\n(frame %lu) Report saved in:\n%s"), what, g_frame_count, dir);
         } else {
             snprintf(text, sizeof text, "%s", what);
         }
@@ -1973,31 +1974,31 @@ static void state_point(void) {
     char text[192];
     if (req == SAVESTATE_RESET) {
         if (!savestate_can_reset()) {
-            savestate_notify(window, g_frame_count, "Cannot reset: save states are off in this build");
+            savestate_notify(window, g_frame_count, tr("Cannot reset: save states are off in this build"));
             return;
         }
         if (g_split_active) {
             task_cleanup_split();
         }
         savestate_reset();
-        state_loaded(window, "Game reset", "the game reset");
+        state_loaded(window, tr("Game reset"), "the game reset");
         return;
     }
     if (req == SAVESTATE_SAVE) {
         const int r = savestate_save(slot, screen_label(), g_frame_count);
         if (r == 0) {
-            snprintf(text, sizeof text, "Saved to slot %d", slot + 1);
+            snprintf(text, sizeof text, tr("Saved to slot %d"), slot + 1);
         } else if (r == 1) {
-            snprintf(text, sizeof text, "Saved to slot %d, for this session only (%s)", slot + 1,
+            snprintf(text, sizeof text, tr("Saved to slot %d, for this session only (%s)"), slot + 1,
                      savestate_last_note());
         } else {
-            snprintf(text, sizeof text, "Cannot save on this screen (%s)",
-                     r == -1 ? "save states are off in this build" : "out of memory");
+            snprintf(text, sizeof text, tr("Cannot save on this screen (%s)"),
+                     tr(r == -1 ? "save states are off in this build" : "out of memory"));
         }
         savestate_notify(window, g_frame_count, text);
     } else if (req == SAVESTATE_LOAD) {
         if (!savestate_have(slot)) {
-            snprintf(text, sizeof text, "Nothing in slot %d", slot + 1);
+            snprintf(text, sizeof text, tr("Nothing in slot %d"), slot + 1);
             savestate_notify(window, g_frame_count, text);
             return;
         }
@@ -2011,7 +2012,7 @@ static void state_point(void) {
             task_cleanup_split();
         }
         savestate_load(slot);
-        snprintf(text, sizeof text, "Loaded slot %d", slot + 1);
+        snprintf(text, sizeof text, tr("Loaded slot %d"), slot + 1);
         state_loaded(window, text, "a state loaded");
     }
 }
@@ -2022,7 +2023,7 @@ static void state_slot_step(int d) {
     char what[64];
     char text[96];
     savestate_describe(savestate_current_slot(), what, sizeof what);
-    snprintf(text, sizeof text, "Slot %d: %s", savestate_current_slot() + 1, what);
+    snprintf(text, sizeof text, tr("Slot %d: %s"), savestate_current_slot() + 1, what);
     savestate_notify(SDL_GetRenderWindow(g_renderer), g_frame_count, text);
 }
 

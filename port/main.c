@@ -13,6 +13,7 @@
 #include "gpu_present.h"
 #include "gpu_race3d.h"
 #include "gpu_road.h"
+#include "menu_text.h"
 #include "overlay.h"
 #include "password_typer.h"
 #include "password_vault.h"
@@ -105,10 +106,10 @@ static bool rom_pick(void) {
         return false;
     }
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Top Gear 3000",
-                             "Choose your Top Gear 3000 cartridge file (the USA version, .sfc or .smc). "
-                             "The game remembers it for the next starts.",
+                             tr("Choose your Top Gear 3000 cartridge file (the USA version, .sfc or .smc). "
+                                "The game remembers it for the next starts."),
                              NULL);
-    static const SDL_DialogFileFilter filters[] = {{"SNES cartridge (*.sfc, *.smc)", "sfc;smc"}, {"All files", "*"}};
+    const SDL_DialogFileFilter filters[] = {{tr("SNES cartridge (*.sfc, *.smc)"), "sfc;smc"}, {tr("All files"), "*"}};
     g_pick_path[0] = '\0';
     SDL_SetAtomicInt(&g_pick_done, 0);
     SDL_ShowOpenFileDialog(rom_picked, NULL, NULL, filters, 2, NULL, false);
@@ -158,7 +159,7 @@ static void print_usage(const char* prog) {
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
             "[--state-file-test save|load|build|damage FRAME FRAME] "
             "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
-            "[--race-refresh-replay FILE] [--debug-report] [path/to/TG3000.sfc]\n",
+            "[--race-refresh-replay FILE] [--menu-language auto|en|pt] [--menu-text-check] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
 
@@ -168,6 +169,7 @@ static void start_failed(const char* what, bool box) {
     snprintf(msg, sizeof msg, "%s failed: %s", what, SDL_GetError());
     fprintf(stderr, "%s\n", msg);
     if (box && getenv("TG3000_HEADLESS") == NULL) {
+        snprintf(msg, sizeof msg, tr("%s failed: %s"), what, SDL_GetError());
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear 3000", msg, NULL);
     }
 }
@@ -220,6 +222,7 @@ int main(int argc, char* argv[]) {
     bool whiteout_mod_opt = false;    /* --whiteout-mod */
     bool race_top5_opt = false;       /* --race-top5 */
     bool race_map5_opt = false;       /* --race-map5 */
+    int menu_language_opt = -1;       /* --menu-language; -1: the settings file's */
     bool race_percent_opt = false;    /* --race-percent */
     bool split_smooth_opt = false;     /* --race-refreshes; 0: the settings file's (settings.c) */
     int speed_units_opt = -1;          /* --speed-units: the settings file's when -1 */
@@ -485,6 +488,19 @@ int main(int argc, char* argv[]) {
             expect_return = true;
         } else if (strcmp(argv[i], "--fast") == 0) {
             fast = true;
+        } else if (strcmp(argv[i], "--menu-language") == 0 && i + 1 < argc) {
+            ++i;
+            for (int k = 0; k < MENU_LANGUAGE_COUNT; ++k) {
+                if (strcmp(argv[i], menu_language_names[k]) == 0) {
+                    menu_language_opt = k;
+                }
+            }
+            if (menu_language_opt < 0) {
+                fprintf(stderr, "--menu-language: %s is not one of auto, en, pt\n", argv[i]);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--menu-text-check") == 0) {
+            return menu_text_check() == 0 ? 0 : 1;  /* tests: the menu's translation (menu_text.h) */
         } else if (strcmp(argv[i], "--debug-report") == 0) {
             debug_report = true;
         } else if (argv[i][0] == '-') {
@@ -512,6 +528,9 @@ int main(int argc, char* argv[]) {
         if (race_3d_camera_opt >= 0) {
             want.race_3d_camera = race_3d_camera_opt;
         }
+        if (menu_language_opt >= 0) {
+            want.menu_language = menu_language_opt;
+        }
         if (!settings_round_trip(settings_check_path, &want, &got)) {
             printf("settings check: %s could not be written or read\n", settings_check_path);
             return 1;
@@ -519,9 +538,14 @@ int main(int argc, char* argv[]) {
         printf("settings check: race_3d=%s race_3d_camera=%s%s\n", got.race_3d ? "on" : "off",
                gpu_race3d_camera_names[got.race_3d_camera],
                got.race_3d == want.race_3d && got.race_3d_camera == want.race_3d_camera ? "" : " (not what was written)");
+        printf("settings check: menu_language=%s\n", menu_language_names[got.menu_language]);
         return 0;
     }
 
+    if (!frames_given && movie_path == NULL && !check_rom) {
+        /* a player's start: the boxes before tg3000.ini is read speak the system's language */
+        menu_text_use(menu_language_opt >= 0 ? menu_language_opt : MENU_LANGUAGE_AUTO);
+    }
     uint8_t* rom_data = NULL;
     size_t rom_size = 0;
     const char* used_path = NULL;
@@ -533,6 +557,7 @@ int main(int argc, char* argv[]) {
         static port_settings file;
         settings_defaults(&file);
         settings_load_file(&file);
+        menu_text_use(menu_language_opt >= 0 ? menu_language_opt : file.menu_language);
         if (file.rom_path[0] != '\0') {
             used_path = file.rom_path;
             st = load_rom(used_path, &rom_data, &rom_size);
@@ -578,6 +603,8 @@ int main(int argc, char* argv[]) {
                  used_path, rom_status_text(st), release_err[0] ? ": " : "", release_err);
         fprintf(stderr, "%s\n", msg);
         if (getenv("TG3000_HEADLESS") == NULL) {
+            snprintf(msg, sizeof msg, tr("Failed to load ROM (%s): %s%s%s"), used_path, tr(rom_status_text(st)),
+                     release_err[0] ? ": " : "", release_err);
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear 3000", msg, NULL);
         }
         return 1;
@@ -652,6 +679,7 @@ int main(int argc, char* argv[]) {
     port_settings* cfg = settings_current();
     if (!frames_given && movie_path == NULL) {
         settings_load_file(cfg);
+        menu_text_use(cfg->menu_language);  /* tests and replays stay in English */
         password_vault_use_file();  /* a player's passwords.txt and records.txt, next to the program */
         track_records_use_file();
         /* the save state slots, kept in a folder next to tg3000.ini (savestate.h, phase 2) */
@@ -662,6 +690,10 @@ int main(int argc, char* argv[]) {
     }
     if (state_dir != NULL) {
         savestate_use_dir(state_dir);
+    }
+    if (menu_language_opt >= 0) {
+        cfg->menu_language = menu_language_opt;
+        menu_text_use(menu_language_opt);
     }
     if (speed_units_opt >= 0) {
         cfg->speed_units = speed_units_opt;

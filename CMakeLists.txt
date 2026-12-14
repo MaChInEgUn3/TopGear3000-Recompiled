@@ -195,6 +195,7 @@ add_executable(tg3000
   port/platform/report.c
   port/platform/settings.c
   port/platform/overlay.cpp
+  port/platform/menu_text.c
   port/platform/sound_sets.c
   port/sound/convert_audio.c
   port/sound/device_feed.c
@@ -1452,6 +1453,16 @@ add_test(NAME settings_race_3d_defaults
 )
 set_tests_properties(settings_race_3d_defaults PROPERTIES
   PASS_REGULAR_EXPRESSION "settings check: race_3d=off race_3d_camera=chase\n"
+)
+# The menu's texts in Portuguese (menu_text.c): each with its English's conversions, in the font's
+# letters, none twice; and the language written to a settings file and read back.
+add_test(NAME menu_text_check COMMAND tg3000 --menu-text-check)
+set_tests_properties(menu_text_check PROPERTIES PASS_REGULAR_EXPRESSION " texts, 0 wrong\n")
+add_test(NAME settings_menu_language
+  COMMAND tg3000 --settings-check "${CMAKE_CURRENT_BINARY_DIR}/settings_check_language.ini" --menu-language pt
+)
+set_tests_properties(settings_menu_language PROPERTIES
+  PASS_REGULAR_EXPRESSION "settings check: menu_language=pt\n"
 )
 # The same for the Mode 7 screens (local movies; every picture of the screen in the run is checked,
 # the pass line comes once enough were, past the turned or scaled views): the title with its
