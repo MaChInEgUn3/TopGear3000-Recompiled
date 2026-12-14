@@ -6490,3 +6490,40 @@ something more before the release; most of the players so far are Brazilian.
 - **The suites with the menu in Portuguese:** Windows 332 of 332 run and passed; Linux 331 tests, 284 passed,
   47 skipped (3D and GPU: no GPU renderer there), 0 failed. After them only the language of the boxes shown
   before `tg3000.ini` is read changed (main.c); the 29 menu, settings and save-state tests ran again and passed.
+
+## Very Hard, a mod (2026-12-14)
+
+**A MOD, not in the original game, off by default** (`[game] very_hard_mod`, `--very-hard-mod`, the menu's
+Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/platform/very_hard_mod.c` and
+`very_hard_rivals.c`.
+
+- **The difficulty.** The game has two bits for it and uses three of the four values; at 3 its own code goes
+  wrong (the easy track order, no ending text, the next difficulty carried into the music's bit). So the game
+  stays at hard and a flag of the port's says Very Hard. OPTIONS' line is drawn with the game's own text
+  code; a press on HARD is seen as the step 2 to 0 between two drawings of the line.
+- **The save file, not a password** (the owner's choice, 2026-12-14): `saves/very_hard.sav`, written before each
+  shop visit that follows a race, the one before it kept as `very_hard.bak`. It holds the block the game
+  seals itself (`$0366`, `$7A` bytes), the points, the last order, the next track and the rivals. CONTINUE
+  gives back what `password_entry_check` gives, then the points and the order once the championship's
+  start has cleared them. Out of the first ten, the last save takes the player to that race again.
+- **The rivals' engine is the player's** (`player_car_frame`): power, gears, drag, clutch, nitro, fuel and damage
+  with the cartridge's tables. In a bend they lift where the tires' hold answers the bend's push: `256 x (128
+  - bend / 64) / tires`, which gave 107 to 240 for the six tires, as laps measured with them do.
+- **Measured** with `--auto-drive` (the same parts on both sides, sixteen sets of parts and tracks): at the
+  player's own power a rival laps 1% to 5% faster than a clean driver on tracks 0 and 1, for it never misses
+  a bend and uses its nitro. `VhRival.skill` takes that away and 5% more for the best of them; the last keeps
+  some 83%.
+- **The least prize, 60,000, for all twenty.** Whole seasons of the 47 tracks simulated
+  (`--very-hard-season SEEDS PACE`): with the cartridge's prizes the field splits, most rivals ending with nearly
+  their first car; with it for the rivals only, a player between sixth and tenth falls behind for good.
+  With it, a clean driver wins nearly every race, one at 93% of that some half of them, one at 90% struggles.
+  The simulation knows no traffic, so it compares cars and money, not races.
+- **Contacts** are told by their sound's request (`$FF24`, `car_pair_contact`), the two cars in D+`$14` and
+  D+`$16`.
+- **Jump and Warp** are the player's own: the height table `$86:CB54`, the speed of `car_track_step`. The
+  **Attractor is left out**: used on the player it would slow the car with nothing on the picture to say
+  why. Infra-red only changes the player's view.
+- **1 PLAYER SPLIT:** the second car, which the game gives the player's parts and the next engine, has rival 1's
+  parts; the game still drives it.
+- **Known limits:** rivals do not hit the track's objects (a mistake now and then stands for it), and do not take
+  the branch roads by choice. Lap and race times are kept apart in records.txt (`vh-...`).

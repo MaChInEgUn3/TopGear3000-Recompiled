@@ -15,6 +15,8 @@
 #include "cheats.h"
 #include "bonus_mod.h"
 #include "race_info.h"
+#include "very_hard_mod.h"
+#include "auto_drive.h"
 #include "whiteout_mod.h"
 #include "ending.h"
 #include "frame.h"
@@ -615,6 +617,7 @@ static void poll_events(void) {
     overlay_sync();
     bonus_mod_sync(g_frame_count);  /* bonus B, a mod (off unless asked): the same sync point */
     whiteout_mod_sync(g_frame_count);  /* White out, a mod (off unless asked): the same */
+    very_hard_mod_sync(g_frame_count);  /* Very Hard, a mod (off unless asked): the same */
     port_input_set_blocked(overlay_open());  /* the menu open: the game sees no button */
 }
 
@@ -1148,6 +1151,7 @@ static void pump_events_and_input(void) {
     }
     /* a password typed in (QoL): this refresh's buttons, from where the game's cursor is */
     password_typer_frame(g_frame_count, SDL_GetRenderWindow(g_renderer));
+    auto_drive_frame(g_frame_count);  /* developers: --auto-drive */
     test_effects_for_frame(g_frame_count);
     if (port_report_dir() != NULL) {  /* --debug-report: this frame's buttons, as the game reads them */
         uint16_t pad[4] = {input_pad1(), 0, 0, 0};

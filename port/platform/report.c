@@ -111,10 +111,12 @@ bool port_report_start(int argc, char* argv[]) {
     fprintf(g_rec, "# menu settings: speed_units=%s\n", speed_units_names[cfg->speed_units]);
     /* the cheats in effect at the start (a change in the menu is a "# menu:" line below) */
     fprintf(g_rec, "# cheats: shop_unlock=%s\n", cfg->cheat_shop_unlock ? "true" : "false");
-    fprintf(g_rec, "# mods: whiteout_mod=%s\n", cfg->whiteout_mod ? "true" : "false");
-    fprintf(g_rec, "# replay options: --race-refreshes %d%s%s%s%s\n", cfg->race_refreshes,
+    fprintf(g_rec, "# mods: whiteout_mod=%s very_hard_mod=%s\n", cfg->whiteout_mod ? "true" : "false",
+            cfg->very_hard_mod ? "true" : "false");
+    fprintf(g_rec, "# replay options: --race-refreshes %d%s%s%s%s%s\n", cfg->race_refreshes,
             cfg->split_smooth ? " --split-smooth" : "", cfg->race_60 ? " --race-60" : "",
-            cfg->cheat_shop_unlock ? " --cheat-shop-unlock" : "", cfg->whiteout_mod ? " --whiteout-mod" : "");
+            cfg->cheat_shop_unlock ? " --cheat-shop-unlock" : "", cfg->whiteout_mod ? " --whiteout-mod" : "",
+            cfg->very_hard_mod ? " --very-hard-mod" : "");
     fflush(g_rec);
     return true;
 }

@@ -144,6 +144,13 @@ static text_pair g_text[] = {
      "WARP active (as the nitro's). A replay of a session with it on will not match.",
      "Um MOD, não existe no jogo original: o bônus B, nunca usado, é pago quando a linha da última volta é cruzada "
      "com um JUMP ou um WARP ativo (como o do nitro). A repetição de uma sessão com ele ligado não vai bater."},
+    {"Very Hard mod", "Mod Very Hard"},
+    {"in OPTIONS", "nas OPTIONS"},
+    {"A MOD: a fourth DIFFICULTY after HARD in the game's own OPTIONS. All 20 cars race by your rules, "
+     "win prizes and buy parts. Saved by itself after each race: CONTINUE in the game's menu.",
+     "Um MOD: uma quarta DIFFICULTY depois do HARD, nas OPTIONS do próprio jogo. Os 20 carros correm com as "
+     "suas regras, ganham prêmios e compram peças. Salva sozinho depois de cada corrida: CONTINUE no menu do jogo."},
+    {"The Very Hard championship could not be saved", "Não deu para salvar o campeonato Very Hard"},
     {"White out mod", "Mod do White out"},
     {"unfinished item", "item inacabado"},
     {"A MOD: White out, the item the original left unfinished, sold (180,000) after Infra-red, or at once with "
@@ -276,6 +283,7 @@ static text_pair g_text[] = {
     {"Easy", "Fácil"},
     {"Medium", "Médio"},
     {"Hard", "Difícil"},
+    {"Very Hard", "Muito difícil"},
     {"No password yet", "Nenhuma senha ainda"},
     {"The game shows one when a system's races are done.", "O jogo mostra uma quando as corridas de um sistema acabam."},
     {"Track records...", "Recordes das pistas..."},
@@ -439,6 +447,11 @@ static text_pair g_text[] = {
     {"Lap %d", "Volta %d"},
     {"split race", "tela dividida"},
     {"split race, smoother", "tela dividida, mais suave"},
+    {"Very Hard, 2 refreshes a step", "Very Hard, 2 atualizações por passo"},
+    {"Very Hard, 3 refreshes a step", "Very Hard, 3 atualizações por passo"},
+    {"Very Hard, 60 pictures a second", "Very Hard, 60 quadros por segundo"},
+    {"Very Hard, split race", "Very Hard, tela dividida"},
+    {"Very Hard, split race, smoother", "Very Hard, tela dividida, mais suave"},
     {"Best times (%s)", "Melhores tempos (%s)"},
     {"lap %s   race %s", "volta %s   corrida %s"},
     {"; race set ", "; corrida em "},

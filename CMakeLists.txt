@@ -36,6 +36,15 @@ set_source_files_properties(
   "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/vs.c"
   PROPERTIES COMPILE_DEFINITIONS
   "dsp4_objects_begin=port_tap_begin;dsp4_objects_scenery=port_tap_scenery;dsp4_objects_car=port_tap_car;dsp4_objects_part=port_tap_part;dsp4_objects_end=port_tap_end")
+# The Very Hard mod (port/platform/very_hard_mod.h): where it meets the game's menus, championship and race.
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/menus.c" APPEND PROPERTY COMPILE_DEFINITIONS
+  "text_print_centered=port_vh_text_print_centered;password_screen_open=port_vh_password_screen_open;password_entry=port_vh_password_entry;password_show=port_vh_password_show")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/boot.c" APPEND PROPERTY COMPILE_DEFINITIONS
+  "track_snap=port_vh_track_snap;result_tally=port_vh_result_tally;prize_money_award=port_vh_prize_money_award")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/race.c" APPEND PROPERTY COMPILE_DEFINITIONS
+  "track_settings_load=port_vh_track_settings_load;sound_request_cooldown=port_vh_sound_request_cooldown")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/mode1.c" APPEND PROPERTY COMPILE_DEFINITIONS
+  "track_settings_load=port_vh_track_settings_load")
 target_include_directories(tg3000_logic PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src"
 )
@@ -175,6 +184,9 @@ add_executable(tg3000
   port/platform/bonus_helper.c
   port/platform/bonus_mod.c
   port/platform/whiteout_mod.c
+  port/platform/very_hard_mod.c
+  port/platform/very_hard_rivals.c
+  port/platform/auto_drive.c
   port/platform/race_info.c
   port/platform/cheats.c
   port/platform/coroutine.c
@@ -781,6 +793,105 @@ add_test(NAME game_whiteout_mod_off
 set_tests_properties(game_whiteout_mod_off PROPERTIES
   PASS_REGULAR_EXPRESSION "bonus: race start frame"
   FAIL_REGULAR_EXPRESSION "FATAL|unported|white out mod:"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+# Very Hard, a mod (docs/DECISIONS.md, "Very Hard, a mod"): the fourth DIFFICULTY in OPTIONS (on, off and
+# on again with the steps; its picture; without the mod the three of the cartridge), CONTINUE with
+# nothing saved, a race of the rivals with their own engines, the same after a save state, and a race
+# run to its end by the test driver (--auto-drive), saved, and continued by a second run: the third race's
+# rivals. The save is written in the build folder.
+set(_vh_race --movie extern/tg3000-decomp/tools/bench/movies/race1.txt --movie-offset 150 --fast --wram-poke 2800 0x3DC 0x0200 --very-hard-mod --very-hard-start --very-hard-trace --auto-drive 7840)
+set(_vh_saves "${CMAKE_CURRENT_BINARY_DIR}/very_hard_saves")
+add_test(NAME game_very_hard_options
+  COMMAND tg3000 --movie tests/movies/very_hard_options.txt --movie-offset 150 --fast --frames 3700 --very-hard-mod --very-hard-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_options PROPERTIES
+  PASS_REGULAR_EXPRESSION "very hard mod: on [(]options[)] at frame 3211.*very hard mod: off [(]options[)] at frame 3271.*very hard mod: on [(]options[)] at frame 3451"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_options_picture
+  COMMAND tg3000 --movie tests/movies/very_hard_options.txt --movie-offset 150 --fast --frames 3252 --shot 3250 - --very-hard-mod
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_options_picture PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 3250 picture hash c4c310f15ad1ae52"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_off
+  COMMAND tg3000 --movie tests/movies/very_hard_options.txt --movie-offset 150 --fast --frames 3252 --shot 3250 - --very-hard-trace
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_off PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 3250 picture hash c24704142d27aa3e"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported|very hard mod:"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_continue_nothing
+  COMMAND tg3000 --movie tests/movies/very_hard_continue.txt --movie-offset 150 --fast --very-hard-mod --very-hard-trace --frames 3702 --shot 3700 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_continue_nothing PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 3700 picture hash f1098471b8abe7c6"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_race
+  COMMAND tg3000 ${_vh_race} --frames 12000
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_race PROPERTIES
+  PASS_REGULAR_EXPRESSION "at 11940 1:1[+]580/100/11/0/3 2:1[+]528/93/19/0/3 3:1[+]456/93/12/0/3"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_state
+  COMMAND tg3000 ${_vh_race} --frames 11500 --state-test 9500 10500
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_state PROPERTIES
+  PASS_REGULAR_EXPRESSION "state test: PASS"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_save
+  COMMAND tg3000 ${_vh_race} --frames 20500 --save-dir ${_vh_saves} --wram-poke 7000 0x393 2 --wram-poke 7000 0x394 2 --wram-poke 7000 0x395 2 --wram-poke 7000 0x396 2 --wram-poke 7000 0x397 2
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_save PROPERTIES
+  PASS_REGULAR_EXPRESSION "very hard mod: saved, track 1, at frame [0-9]+.*very hard mod: rival 19 "
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+  FIXTURES_SETUP very_hard_save
+)
+add_test(NAME game_very_hard_continue
+  COMMAND tg3000 --movie tests/movies/very_hard_continue.txt --movie-offset 150 --fast --very-hard-mod --very-hard-trace --frames 8600 --save-dir ${_vh_saves}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_continue PROPERTIES
+  PASS_REGULAR_EXPRESSION "very hard mod: continued, track 1, at frame 3637.*very hard mod: race frame 8441 track 1 laps 8"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+  FIXTURES_REQUIRED very_hard_save
+)
+add_test(NAME game_very_hard_season
+  COMMAND tg3000 --very-hard-season 1 230
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_season PROPERTIES
+  PASS_REGULAR_EXPRESSION "season: seed 1 pace 230 player won [0-9]+, out of the first ten 0, systems failed 0 of 12"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )

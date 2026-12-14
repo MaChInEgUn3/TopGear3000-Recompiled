@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef TG3000_VERY_HARD_RIVALS_H
+#define TG3000_VERY_HARD_RIVALS_H
+
+/* Very Hard's rivals (very_hard_mod.h; docs/proposals/very-hard.md): nineteen cars with the player's
+   own rules. The cartridge's rivals only tend to a top speed drawn at the start of each race
+   (race_grid_setup, car_road_step). Here each has parts, credits and a way of choosing, and in a race
+   its speed comes from the same sums as the player's (player_car_frame, $83:EAC6): engine, gears,
+   drag, nitro, fuel and damage, with the cartridge's tables, read from the player's ROM.
+
+   The game still moves the cars, sorts them, makes them touch and draws them; this module writes, once
+   a refresh at the sync point, each rival's speed ($FACB, $FAC9), the target it tends to ($FAD7) and
+   its sideways speed ($FADB). */
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { VH_CARS = 20, VH_PARTS = 5 };
+enum { VH_ENGINE, VH_TIRES, VH_GEARBOX, VH_ARMOR, VH_BOOST };  /* the shop's lists 1-5 */
+
+/* What a rival keeps between races: the save file holds it. Car 0 is the player's and unused. */
+typedef struct {
+    uint32_t credits;
+    uint8_t part[VH_PARTS];  /* levels 0-5, as $0393-$0397 */
+    uint8_t taste;           /* which parts it looks at first */
+    uint8_t skill;           /* its pace beside the player's with the same car, in 256ths */
+    uint8_t thrift;          /* how long it saves for a better part, 0-255 */
+    uint8_t wish;            /* the items it wants: bit 0 the Jump, bit 1 the Warp */
+    uint8_t items;           /* ... and owns */
+} VhRival;
+
+typedef struct {
+    VhRival car[VH_CARS];
+    uint32_t rng;
+} VhField;
+
+VhField* vh_rivals_field(void);
+void vh_rivals_trace(bool on);
+void vh_rivals_test_parts(int digits);  /* --very-hard-parts ETGAB, tests */
+/* Developers: whole seasons of the 47 tracks simulated, car 0 a player at `pace` 256ths. */
+void vh_rivals_season(int seeds, int pace);
+/* A new championship's rivals, alike; `skipped` races already passed (a star's name) pay them what
+   they pay the player. */
+void vh_rivals_new(unsigned skipped);
+/* The prizes of the race just run: the order at $0446. */
+void vh_rivals_prizes(void);
+/* The least a race pays any of the twenty cars, the players' too (a player past the tenth is out). */
+uint32_t vh_rivals_least_prize(void);
+/* Their visit to the shop: the rows open to the player ($036F-$0373), at the player's prices. */
+void vh_rivals_shop(void);
+/* One refresh of a race (players: the cars with a player's record, 1 or 2). */
+void vh_rivals_race(unsigned long frame, int players);
+void vh_rivals_race_over(void);
+/* Two cars touched (car_pair_contact): `x` ran into `y` (record offsets). */
+void vh_rivals_contact(uint16_t x, uint16_t y);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -20,6 +20,9 @@ SECTIONS
     *tg3000.dir/port/platform/bonus_helper.c.o*(.data .data.rel .data.rel.local)
     *tg3000.dir/port/platform/bonus_mod.c.o*(.data .data.rel .data.rel.local)
     *tg3000.dir/port/platform/whiteout_mod.c.o*(.data .data.rel .data.rel.local)
+    *tg3000.dir/port/platform/very_hard_mod.c.o*(.data .data.rel .data.rel.local)
+    *tg3000.dir/port/platform/very_hard_rivals.c.o*(.data .data.rel .data.rel.local)
+    *tg3000.dir/port/platform/auto_drive.c.o*(.data .data.rel .data.rel.local)
     *tg3000.dir/port/platform/cheats.c.o*(.data .data.rel .data.rel.local)
     *tg3000.dir/port/platform/ignored.c.o*(.data .data.rel .data.rel.local)
     __tg3000_state_data_end = .;
@@ -43,6 +46,9 @@ SECTIONS
     *tg3000.dir/port/platform/bonus_helper.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/bonus_mod.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/whiteout_mod.c.o*(.bss COMMON)
+    *tg3000.dir/port/platform/very_hard_mod.c.o*(.bss COMMON)
+    *tg3000.dir/port/platform/very_hard_rivals.c.o*(.bss COMMON)
+    *tg3000.dir/port/platform/auto_drive.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/cheats.c.o*(.bss COMMON)
     *tg3000.dir/port/platform/ignored.c.o*(.bss COMMON)
     __tg3000_state_bss_end = .;

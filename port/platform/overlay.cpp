@@ -44,6 +44,7 @@ extern "C" {
 #include "bonus_helper.h"
 #include "bonus_mod.h"
 #include "race_info.h"
+#include "very_hard_mod.h"
 #include "whiteout_mod.h"
 #include "cheats.h"
 #include "game_codes.h"
@@ -1459,6 +1460,12 @@ void menu_race() {
                   "player's view goes white. The effect is this port's own.")) {
         g.edit.whiteout_mod = !g.edit.whiteout_mod;
         changed("whiteout_mod=%s", g.edit.whiteout_mod ? "true" : "false");
+    }
+    if (drop_item("Very Hard mod", "in OPTIONS", MARK_CHECK, g.edit.very_hard_mod, true,
+                  "A MOD: a fourth DIFFICULTY after HARD in the game's own OPTIONS. All 20 cars race by your rules, "
+                  "win prizes and buy parts. Saved by itself after each race: CONTINUE in the game's menu.")) {
+        g.edit.very_hard_mod = !g.edit.very_hard_mod;
+        changed("very_hard_mod=%s", g.edit.very_hard_mod ? "true" : "false");
     }
     if (drop_item("Top 5 on the picture", "one player", MARK_CHECK, g.edit.race_top5, true,
                   "The names of the first five cars, on the race's picture. Not on the split screen.")) {
@@ -3819,6 +3826,8 @@ extern "C" void overlay_sync(void) {
         bonus_mod_set(now->bonus_b_mod);  /* at once: the mod watches from the next refresh */
         now->whiteout_mod = g.edit.whiteout_mod;
         whiteout_mod_set(now->whiteout_mod);  /* a race: at once; the shop: at the next visit */
+        now->very_hard_mod = g.edit.very_hard_mod;
+        very_hard_mod_set(now->very_hard_mod);  /* OPTIONS: at once; a championship under way: after its race */
         now->race_top5 = g.edit.race_top5;
         now->race_map5 = g.edit.race_map5;
         now->race_percent = g.edit.race_percent;

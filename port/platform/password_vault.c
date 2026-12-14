@@ -14,6 +14,7 @@
 #include "game_names.h"
 #include "screens.h"
 #include "tg3000.h"
+#include "very_hard_mod.h"
 
 #define VAULT_FILE "passwords.txt"
 #define TEXT_MAX 30  /* the letters at $0D40: (bits / 5) + 3, about 22 for the game's fields */
@@ -219,7 +220,7 @@ void password_vault_frame(unsigned long frame) {
     game_track_name(track, track_name, sizeof track_name);
     game_system_name(system < 0 ? 0xFFu : (unsigned)system, system_name, sizeof system_name);
     const uint32_t money = bcd16(rd16(0x0390)) * 10000u + bcd16(rd16(0x038E));
-    const unsigned difficulty = (rd16(0x03DC) >> 8) & 3u;
+    const unsigned difficulty = very_hard_difficulty();
 
     vault_entry e;
     memset(&e, 0, sizeof e);

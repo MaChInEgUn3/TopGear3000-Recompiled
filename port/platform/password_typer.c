@@ -15,6 +15,7 @@
 #include "savestate.h"
 #include "screens.h"
 #include "tg3000.h"
+#include "very_hard_mod.h"
 
 #define ALPHABET 0x8ABC5Fu  /* the password's 32 letters (password_decode's alphabet_index) */
 #define GRID 0x8AC572u      /* the entry's letters, 12 a row (password_press_a) */
@@ -214,7 +215,7 @@ static void finish(unsigned long frame) {
     const uint32_t money = bcd16(rd16(0x0390u)) * 10000u + bcd16(rd16(0x038Eu));
     printf("password type: entered frame %lu \"%s\" %s track %u money %lu difficulty %u (%lu refreshes, %u presses)\n",
            frame, g_text, valid ? "accepted" : "refused", (unsigned)rd16(0x0444u), (unsigned long)money,
-           (unsigned)((rd16(0x03DCu) >> 8) & 3u), frame - g_start, g_presses);
+           very_hard_difficulty(), frame - g_start, g_presses);
     fflush(stdout);
     stop();
 }

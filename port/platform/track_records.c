@@ -16,13 +16,17 @@
 #include "screens.h"
 #include "settings.h"
 #include "tg3000.h"
+#include "very_hard_mod.h"
 
 #define RECORDS_FILE "records.txt"
 
 /* The pacings, as records.txt names them. */
-static const char* const k_pacing_tag[RECORD_PACINGS] = {"2", "3", "60", "split", "split-smooth"};
+static const char* const k_pacing_tag[RECORD_PACINGS] = {
+    "2", "3", "60", "split", "split-smooth", "vh-2", "vh-3", "vh-60", "vh-split", "vh-split-smooth"};
 static const char* const k_pacing_name[RECORD_PACINGS] = {
-    "2 refreshes a step", "3 refreshes a step", "60 pictures a second", "split race", "split race, smoother"};
+    "2 refreshes a step", "3 refreshes a step", "60 pictures a second", "split race", "split race, smoother",
+    "Very Hard, 2 refreshes a step", "Very Hard, 3 refreshes a step", "Very Hard, 60 pictures a second",
+    "Very Hard, split race", "Very Hard, split race, smoother"};
 
 static bool g_trace = false;
 static bool g_file = false;
@@ -76,7 +80,7 @@ static void save_file(void) {
     fprintf(f, "; Top Gear 3000 Recompiled: player 1's best lap and best race per track, by the game's own\n"
                "; race clock. Written by the port at each new record (the in-game menu's Records section\n"
                "; shows them); delete this file to start again. Kept per pacing: 2 or 3 refreshes a\n"
-               "; step, 60 (60 pictures a second), split, split-smooth.\n"
+               "; step, 60 (60 pictures a second), split, split-smooth; vh-...: the Very Hard mod's.\n"
                "; lap.<pacing> / race.<pacing> = time (minutes:seconds.hundredths), when\n");
     for (unsigned t = 0; t < GAME_TRACKS; ++t) {
         bool any = false;
@@ -177,10 +181,11 @@ void track_records_set_trace(bool on) { g_trace = on; }
 
 int track_records_pacing_now(void) {
     const port_settings* s = settings_current();
+    const int very = very_hard_active() ? 5 : 0;  /* twice the laps and another field: its own times */
     if ((rd16(0x03DC) & 0x0003) != 0) {  /* the split screen (bonus_helper.c's test) */
-        return (s->split_smooth || s->race_60) ? 4 : 3;
+        return very + ((s->split_smooth || s->race_60) ? 4 : 3);
     }
-    return s->race_60 ? 2 : (s->race_refreshes == 3 ? 1 : 0);
+    return very + (s->race_60 ? 2 : (s->race_refreshes == 3 ? 1 : 0));
 }
 
 const char* track_records_pacing_name(int pacing) {

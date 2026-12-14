@@ -70,6 +70,7 @@ const char* game_difficulty_name(unsigned difficulty) {
         case 0: return "Easy";
         case 1: return "Medium";
         case 2: return "Hard";
+        case 3: return "Very Hard";  /* the mod's (very_hard_mod.h) */
         default: return "?";
     }
 }

@@ -83,7 +83,14 @@
   `whiteout_mod.c` + `.h` (White out, a MOD, off by default: `[game] whiteout_mod` or
   `--whiteout-mod`; the race's unfinished item 4: at the same sync point spends a charge, turns the
   cars ahead to the sides (`$FADB`) and gives `overlay.cpp` a glare to draw; `cheats.c` opens the
-  shop's list 10 for it; a saved module), `race_info.c` + `.h` (read only: the top five, fuel and
+  shop's list 10 for it; a saved module),
+  `very_hard_mod.c` + `very_hard_rivals.c` (Very Hard, a MOD, off by default: `[game] very_hard_mod` or
+  `--very-hard-mod`; the first: the fourth DIFFICULTY, CONTINUE, `saves/very_hard.sav`, the laps, hooked by
+  renamed calls in the decomp's menus.c, boot.c, race.c and mode1.c (CMakeLists.txt); the second: the rivals'
+  careers and, at the sync point, their engines, lines, fuel, damage, nitro, Jump and Warp, written as
+  speeds (`$FACB`), sideways speeds (`$FADB`) and heights (`$FABF`); saved modules), `auto_drive.c`
+  (developers, `--auto-drive`: drives player 1's car through controller 1, to measure and test races),
+  `race_info.c` + `.h` (read only: the top five, fuel and
   protection, written as words of the race panel's BG3 map by `race_info_hud`, which
   `race_screen.c` calls; `[game] race_top5`, `race_percent`; `race_info_map`
   gives `race_bg3_pixel` the first five cars' marks on the map, `race_map5`),

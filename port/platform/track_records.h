@@ -33,7 +33,7 @@
 extern "C" {
 #endif
 
-enum { RECORD_PACINGS = 5, RECORD_LAPS_MAX = 16 };
+enum { RECORD_PACINGS = 10, RECORD_LAPS_MAX = 16 };
 
 typedef struct {
     uint32_t lap_cs;     /* the best lap in hundredths, 0: none */

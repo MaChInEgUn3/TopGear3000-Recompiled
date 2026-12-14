@@ -97,6 +97,7 @@ void settings_defaults(port_settings* s) {
     s->bonus_helper = true;
     s->bonus_b_mod = false;
     s->whiteout_mod = false;
+    s->very_hard_mod = false;
     s->race_top5 = false;
     s->race_map5 = false;
     s->race_percent = false;
@@ -194,6 +195,9 @@ static bool write_file(const char* path, const port_settings* s) {
             "; true: a MOD (not in the original game): White out, the item the game's makers left\n"
             "; unfinished, is sold after Infra-red (180000) and works in a race\n"
             "whiteout_mod=%s\n"
+            "; true: a MOD (not in the original game): Very Hard, a fourth DIFFICULTY in the game's\n"
+            "; own OPTIONS\n"
+            "very_hard_mod=%s\n"
             "; true: in a race with the whole screen, the first five cars' names on the picture\n"
             "race_top5=%s\n"
             "; true: in a race, the first five cars on the map: the leader yellow, the others white\n"
@@ -247,7 +251,7 @@ static bool write_file(const char* path, const port_settings* s) {
             SETTINGS_WINDOW_SCALE_MAX,
             s->window_scale, s->fullscreen ? "true" : "false", s->show_menu ? "true" : "false",
             s->bonus_helper ? "true" : "false", s->bonus_b_mod ? "true" : "false",
-            s->whiteout_mod ? "true" : "false", s->race_top5 ? "true" : "false",
+            s->whiteout_mod ? "true" : "false", s->very_hard_mod ? "true" : "false", s->race_top5 ? "true" : "false",
             s->race_map5 ? "true" : "false", s->race_percent ? "true" : "false",
             menu_language_names[s->menu_language],
             present_filter_names[s->picture_filter],
@@ -403,6 +407,8 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
         ok = parse_bool(value, &s->bonus_b_mod);
     } else if (strcmp(key, "whiteout_mod") == 0) {
         ok = parse_bool(value, &s->whiteout_mod);
+    } else if (strcmp(key, "very_hard_mod") == 0) {
+        ok = parse_bool(value, &s->very_hard_mod);
     } else if (strcmp(key, "race_top5") == 0) {
         ok = parse_bool(value, &s->race_top5);
     } else if (strcmp(key, "race_map5") == 0) {

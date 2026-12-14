@@ -246,6 +246,9 @@ controller4=auto
   unfinished, sold (180,000) after Infra-red, or at once with the shop unlock cheat; the cars just
   ahead pull over, and a second player's view goes white for a moment (docs/DECISIONS.md, "White
   out, a mod"),
+  `very_hard_mod` turns on a third **mod** (`false` by default): **Very Hard**, a fourth DIFFICULTY after
+  HARD in the game's OPTIONS, where all twenty cars race with your own rules, earn and buy parts; its
+  championship is saved by itself in `saves/very_hard.sav` (docs/DECISIONS.md, "Very Hard, a mod"),
   `race_top5` writes the first five drivers' names on a one-player race, `race_map5` marks the first
   five cars on the race's map (the leader yellow, the others white; one or two players) and
   `race_percent` writes the fuel and the car's protection as percentages (all `false` by default),
@@ -415,7 +418,7 @@ track records and About open a box of their own.
   sub-menu says which one draws now). Applied at once and saved to `tg3000.ini`.
 * **Sound:** the music's and the effects' volume (0 to 100%, in tens), and mute while the window
   is not in front.
-* **Race:** the secret bonuses on the bar; the Bonus B and White out mods (not in the original
+* **Race:** the secret bonuses on the bar; the Bonus B, White out and Very Hard mods (not in the original
   game); the top 5 on the picture and on the map; fuel and protection in %; speed units
   for both players (from the next race); and the pacing, which waits for the **next start** (marked so): the smoother split race, the race
   pacing (2 or 3 refreshes a step) and the experimental 60 pictures a second. The last row says

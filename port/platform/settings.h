@@ -75,6 +75,7 @@ typedef struct {
     int music_volume;    /* [sound] music: 0 to 100 (%), the songs */
     int effects_volume;  /* [sound] effects: 0 to 100 (%), the sound effects and the race's engine */
     bool mute_unfocused; /* [sound] mute_unfocused: silent while the window is not in front */
+    bool very_hard_mod;  /* [game] very_hard_mod: a MOD: Very Hard, a fourth DIFFICULTY in the game's OPTIONS (very_hard_mod.h) */
     bool whiteout_mod;   /* [game] whiteout_mod: a MOD, not the original game: the unfinished item White out, sold and working (whiteout_mod.h) */
     bool race_top5;      /* [game] race_top5: the first five cars' names on the race's picture (race_info.h) */
     bool race_map5;      /* [game] race_map5: the first five cars on the race's map (race_info.h) */

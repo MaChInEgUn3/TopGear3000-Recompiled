@@ -1,7 +1,8 @@
 # Very Hard, a mod (planned for v0.3.0)
 
-The owner's idea (2026-12-13): the fair mode. Today the 20 cars all move, but only a few race. Nothing
-of it is written yet; this page keeps the decisions and the facts read in the decomp's C.
+The owner's idea (2026-12-13): the fair mode. In the cartridge the 20 cars all move, but only a few race.
+Written on 2026-12-14 (docs/DECISIONS.md, "Very Hard, a mod"); this page keeps the owner's decisions and the
+facts read in the decomp's C.
 
 ## What the game does
 
@@ -40,11 +41,26 @@ of it is written yet; this page keeps the decisions and the facts read in the de
 7. The rivals are kept in a file of the port's own (a password has no room for them); a password with no
    file gets rivals made for that point of the championship.
 8. Off by default, a mod, like White out.
+9. (2026-12-14) The port's menu only makes the mode available; it is then chosen in the game itself, a
+   fourth DIFFICULTY after HARD in its OPTIONS.
+10. (2026-12-14) No screen of the rivals' parts and credits: 19 rivals and the player make a list nobody reads.
+
+11. (2026-12-14) It is continued from a save file, not from a password: written by itself after each race, the
+   player's championship and the rivals' together. With DIFFICULTY at VERY HARD the menu's PASSWORD line is
+   CONTINUE, and the password screen is not shown. (This replaces decision 7.) The other three difficulties
+   keep their passwords.
+
+## How it is built
+
+- The game keeps running at hard (`$03DC` bits 8-9 = 2); a flag of the port's, kept in save states, says Very
+  Hard. At 3 the game's own code goes wrong: `track_next` / `track_snap` take the easy list, the ending has no
+  text, the step to the next difficulty carries into the music's bit, and the fourth word of OPTIONS' list is
+  "MUSIC  ON".
+- A password's field for the difficulty is 2 bits wide, so 3 could be typed in: it is taken as hard.
+- The rivals' speeds must come from the player's measured lap pace, not from the top speed: `car_road_step`
+  never brakes or crashes, so a rival at 95% of the player's top would be far faster over a lap.
 
 ## Open
 
-- Where it is chosen: the port's menu, or a fourth DIFFICULTY in the game's own OPTIONS (password bits 8-9
-  of `$03DC` hold 0-3; every table read by them treats 3 as hard or easy, to be checked one by one).
-- A screen with the rivals' parts and credits (offered, not answered).
-- The computer's car in 1 PLAYER SPLIT: where its parts come from.
-- The balance: simulated over many championships before the owner plays it.
+- The balance, once the owner has played it.
+- The Attractor for the rivals: it would need something on the picture to say who is pulling.

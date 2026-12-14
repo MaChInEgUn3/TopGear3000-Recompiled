@@ -246,6 +246,10 @@ controller4=auto
   (`false` por padrão): o White out, o item que o original deixou inacabado, à venda (180.000) depois
   do Infra-red, ou na hora com o cheat que libera a loja; os carros logo à frente vão para os lados, e
   a tela de um segundo jogador fica branca por um momento (docs/DECISIONS.md, "White out, a mod"),
+  `very_hard_mod` liga um terceiro **mod** (`false` por padrão): o **Very Hard**, uma quarta DIFFICULTY
+  depois do HARD nas OPTIONS do jogo, em que os vinte carros correm de verdade, com as mesmas regras do
+  seu, ganham prêmios e compram peças; o campeonato é salvo sozinho em `saves/very_hard.sav`
+  (docs/DECISIONS.md, "Very Hard, a mod"),
   `race_top5` escreve os nomes dos cinco primeiros na corrida de um jogador, `race_map5` marca os
   cinco primeiros no mapa da corrida (o líder em amarelo, os outros em branco; um ou dois jogadores) e
   `race_percent` mostra a
@@ -418,7 +422,7 @@ About abrem uma caixa própria.
   jogo abrir; o submenu diz qual desenha agora). Vale na hora e fica salvo no `tg3000.ini`.
 * **Sound:** o volume da música e dos efeitos (0 a 100%, de dez em dez) e o mudo enquanto a janela
   não está na frente.
-* **Race:** os bônus secretos na barra; os mods do bônus B e do White out (fora do jogo
+* **Race:** os bônus secretos na barra; os mods do bônus B, do White out e do Very Hard (fora do jogo
   original); o top 5 na tela e no mapa; combustível e proteção em %; as unidades de velocidade dos dois jogadores (a partir da próxima corrida); e o ritmo, que espera a **próxima vez que o jogo abrir** (marcado assim): a
   corrida dividida mais fluida, o ritmo da corrida (2 ou 3 atualizações por passo) e os 60 quadros
   por segundo experimentais. A última linha diz o que vale agora.

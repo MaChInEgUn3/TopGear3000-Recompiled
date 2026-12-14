@@ -1,5 +1,20 @@
 # Changelog
 
+## Not released yet
+
+**New, off by default (menu: Race > Very Hard mod): Very Hard, the fair mode.** It adds a fourth
+DIFFICULTY after HARD in the game's own OPTIONS.
+- **All twenty cars race.** Every rival starts with the same car as yours and drives by the same sums:
+  engine, gears, bends, fuel, protection, nitro. The best of them keeps 95% of a clean driver's pace.
+- **They have careers.** Prizes, the shop at your prices, each with its own preferences; later the Jump
+  and the Warp.
+- **They need what you need:** they drive over the fuel and repair lanes, run dry, and make mistakes.
+- **Cars that bump lose protection,** the one behind more.
+- **Twice the laps** (at most 8), the 47 tracks of Hard, and a prize of at least 60,000 for everyone who
+  goes on.
+- **Saved by itself after each race** in `saves/very_hard.sav`: with VERY HARD chosen, the menu's PASSWORD
+  is CONTINUE. The other difficulties keep their passwords.
+
 ## v0.2.3-beta (2026-12-14)
 
 **New: the menu in Portuguese.** The menu, its notices and the boxes at the start come in Brazilian
