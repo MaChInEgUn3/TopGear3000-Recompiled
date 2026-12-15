@@ -18,7 +18,7 @@ enum {
     PLAYERS_FUEL = 0x28,
     LANES = 24,
     NITROS = 4,               /* a race's, the player's own count */
-    REACT = 10,               /* road segments ahead it looks for a slower car */
+    REACT = 14,               /* road segments ahead it looks for a slower car */
     SEES = 24,                /* ... and for an object on the road */
     ROOM = 0x50,              /* two cars side by side (car_pair_contact: $40) */
     /* The least a race pays, to all twenty cars alike. With the cartridge's prizes alone the field
@@ -26,7 +26,7 @@ enum {
        enough, 30,000 is (--very-hard-season). Only the eighth place on is paid more than before. */
     LEAST = 30000,
     HELP = 2,                 /* the ten last of a system get the gap to the tenth's winnings divided by this */
-    MISTAKE = 2500,           /* refreshes in bends for one bend judged too late */
+    MISTAKE = 5000,           /* refreshes in bends for one bend judged too late */
     HALF = 0x8000,            /* half the shield gone (D+$5A) */
     FIFTH = 0x3334,           /* a fifth of it */
     BLEED = 0x2000,           /* 16.16, the speed lost a refresh by a car over what its shield allows */
@@ -60,6 +60,7 @@ typedef struct {
     int16_t placed;     /* the place last written ($FABB) */
     int16_t knock;      /* D+$1C: thrown aside by an object */
     uint16_t seg;       /* the segment at the last step */
+    uint16_t fast;      /* the step's own limit in a bend: how fast the road's width lets it go */
     uint8_t late;       /* refreshes a bend goes unseen: no wheel, too fast */
     bool own;           /* the place across is this module's this step */
     bool off;           /* on the grass */
@@ -127,12 +128,17 @@ static Lane s_lane[LANES];
 /* A player's car between two steps (the shield's rules, players_step). */
 typedef struct {
     uint32_t speed, top;
+    uint32_t money;  /* ($038E, player 2's $03BD) */
     uint16_t damage;
     bool dead;
 } PlayerCar;
 static PlayerCar s_player[2];
 static int s_lanes;
 static bool s_racing;
+
+static int bend_push(unsigned seg);
+static bool straight_ahead(unsigned seg, unsigned lap);
+static int road_half(unsigned seg);
 
 VhField* vh_rivals_field(void) {
     return &s_field;
@@ -545,6 +551,13 @@ static void choose_line(int c, RaceCar* k, unsigned seg, unsigned lap) {
     }
     k->hold = 8;
     int wish = k->line * 16;
+    int bend = 0;  /* a bend coming: its inside, to have the road's width for the push */
+    for (unsigned s = 6; s <= 22; ++s) {
+        bend += bend_push((seg + s) % lap);
+    }
+    if (bend > 120 || bend < -120) {
+        wish = bend > 0 ? -0x90 : 0x90;
+    }
     int pull = 1;
     const Lane* lane = k->fuel < fuel_wanted(c, k, seg, lap) ? lane_ahead(1, seg, 40) : NULL;
     if (lane == NULL && k->damage > 0x2800) {
@@ -676,6 +689,11 @@ static uint32_t player_at(int p, uint32_t field) {  /* a player's record */
     return (p == 0 ? 0x0200u : 0x02B3u) + field;
 }
 
+static uint32_t player_money(int p) {
+    const uint32_t m = p == 0 ? 0x038Eu : 0x03BDu;
+    return bcd(rd16(m + 2u)) * 10000u + bcd(rd16(m));
+}
+
 static uint32_t player_part(int p, int part) {
     return (p == 0 ? 0x0393u : 0x03C2u) + (unsigned)part;
 }
@@ -701,6 +719,17 @@ static void players_step(unsigned steps) {
         for (int i = 0; i < VH_PARTS; ++i) {
             r.part[i] = rd8(player_part(p, i));
         }
+        /* the money found on the road: what a player picks up, every rival is paid too (the owner's catch) */
+        const uint32_t money = player_money(p);
+        if (money > q->money) {
+            for (int c = players(); c < VH_CARS; ++c) {
+                s_field.car[c].credits += money - q->money;
+            }
+            if (s_trace) {
+                printf("very hard mod: player %d found %lu, the rivals too\n", p + 1, (unsigned long)(money - q->money));
+            }
+        }
+        q->money = money;
         uint16_t damage = rd16(player_at(p, 0x5Au));
         if (damage < q->damage && q->damage > HALF && damage != 0) {  /* on a repair lane: half of it taken back */
             damage = (uint16_t)(q->damage - (q->damage - damage) / 2u);
@@ -756,6 +785,7 @@ static void race_start(int first) {
             part[i] = rd8(player_part(p, i));
         }
         s_player[p].top = top_speed(part);
+        s_player[p].money = player_money(p);
     }
     for (int c = first; c < VH_CARS; ++c) {
         RaceCar* k = &s_car[c];
@@ -821,11 +851,14 @@ static int nitros_by_now(const Style* st, const RaceCar* k, int c, unsigned seg,
         return most;  /* the last lap: none is taken home */
     }
     const int way = done < 0 ? 0 : (int)(256u * ((unsigned)done * lap + seg) / ((unsigned)laps * lap));
-    int now = 1 + (4 * way + k->luck) / 256;
+    /* the first one at each driver's own moment of the first lap (but those who start with it): lit all together,
+       they gain nobody anything */
+    const bool first = st->nitro == AT_START || done > 0 || (done == 0 && seg >= (unsigned)k->luck * lap / 160u);
+    int now = (first ? 1 : 0) + (4 * way + k->luck) / 256;
     if (st->nitro == EARLY) {
         now = (8 * way + 128 + 2 * k->luck) / 256;
     } else if (st->nitro == LATE) {
-        now = way < 60 + k->luck ? 1 : 2 + (way - 60 - k->luck) / 40;
+        now = way < 60 + k->luck ? (first ? 1 : 0) : 2 + (way - 60 - k->luck) / 40;
     }
     return now < most ? now : most;
 }
@@ -844,17 +877,22 @@ static bool wants_nitro(const Style* st, const RaceCar* k, int c, unsigned limit
     if (st->nitro == FIGHT && next_ahead(c, seg, lap) > 12) {
         return rnd(1200) == 0;
     }
-    return rnd(90) == 0;
+    return straight_ahead(seg, lap) ? rnd(30) == 0 : rnd(600) == 0;  /* on a long straight */
 }
 
-/* A slower car right ahead, on its own line: what the Jump is for. */
+/* What the Jump is for: a slower car close ahead on its own line, or an object on the road there. */
 static bool blocked(int c, unsigned seg, unsigned lap) {
     const int side = (int16_t)rd16(at(c, 0xFABB));
     const int mine = (int16_t)rd16(at(c, 0xFACB));
     for (int o = 0; o < VH_CARS; ++o) {
         const unsigned ahead = ((unsigned)rd16(at(o, 0xFAB6)) + lap - seg) % lap;
         const int gap = (int16_t)rd16(at(o, 0xFABB)) - side;
-        if (o != c && ahead >= 1 && ahead <= 4 && gap < 0x40 && gap > -0x40 && (int16_t)rd16(at(o, 0xFACB)) + 3 < mine) {
+        if (o != c && ahead >= 1 && ahead <= 6 && gap < 0x50 && gap > -0x50 && (int16_t)rd16(at(o, 0xFACB)) < mine) {
+            return true;
+        }
+    }
+    for (unsigned s = 2; s <= 7; ++s) {
+        if (object_at((seg + s) % lap, side) != 0) {
             return true;
         }
     }
@@ -1033,11 +1071,55 @@ static void move_across(const VhRival* r, RaceCar* k, int c, unsigned seg, unsig
     }
 }
 
+/* How fast a car may take the bends ahead using the road's width (a good player's way): the push it cannot
+   answer at speed `v` carries it out by (push - wheel) / 4 a segment; while that stays inside the road it keeps
+   its foot down. Its line before a bend is the inside (choose_line), so the room is the road's width. */
+static unsigned room_speed(const VhRival* r, unsigned seg, unsigned lap, int side) {
+    const unsigned tires = part_word(0x86DD41, r->part[VH_TIRES]);
+    unsigned lo = vh_bend_speed(r->part[VH_TIRES], seg, lap), hi = 320;
+    while (lo + 2 < hi) {
+        const unsigned v = (lo + hi) / 2;
+        int most = 128 - (int)(v * tires / 256u);
+        most = most < 0 ? 0 : most;
+        int out = 0, dir = 0;
+        bool ok = true;
+        for (unsigned s = 1; s <= 24 && ok; ++s) {
+            const int p = bend_push((seg + s) % lap);
+            const int d = p > 0 ? 1 : (p < 0 ? -1 : 0);
+            const int over = (p < 0 ? -p : p) - most;
+            if (d != dir && d != 0) {
+                dir = d;
+                out = 0;
+            }
+            out += over > 0 ? over / 4 : over / 8;  /* (what the wheel has left brings it back, slower) */
+            out = out < 0 ? 0 : out;
+            ok = out < road_half((seg + s) % lap) - 0x18 - side * dir;
+        }
+        if (ok) {
+            lo = v;
+        } else {
+            hi = v;
+        }
+    }
+    return lo;
+}
+
+/* A long clear road ahead: where a nitro is worth most. */
+static bool straight_ahead(unsigned seg, unsigned lap) {
+    for (unsigned s = 1; s <= 40; ++s) {
+        const int p = bend_push((seg + s) % lap);
+        if (p > 10 || p < -10) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* One refresh's worth of a rival. */
 static void rival_step(const VhRival* r, RaceCar* k, int c, unsigned seg, unsigned lap) {
     const Style* st = style_of(c);
     const unsigned speed = k->speed >> 16;
-    unsigned limit = bend_speed(r, seg, lap);
+    unsigned limit = k->fast != 0 ? k->fast : bend_speed(r, seg, lap);
     const Lane* under = k->air == 0 ? lane_under(c, seg) : NULL;
     if (under != NULL && speed > 0) {
         /* the lane gives by the time on it: the foot off only if what is left of it, at this speed, is too little */
@@ -1127,6 +1209,7 @@ void vh_rivals_car_step(uint16_t record) {
         k->speed = (uint32_t)now << 16;
         k->rev = rev_of(k->speed, gear_word(0x86DAF5, r, k->gear));
     }
+    k->fast = (uint16_t)room_speed(r, seg, lap, (int)(k->across >> 16));
     /* as many refreshes as this step of the game stands for, as the player's car ($1E9E) */
     for (unsigned n = rd16(0x1E9E) < 8 ? rd16(0x1E9E) : 8; n != 0; --n) {
         rival_step(r, k, c, seg, lap);

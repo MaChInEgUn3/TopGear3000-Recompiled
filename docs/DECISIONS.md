@@ -6520,7 +6520,8 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   has few revs at the light (`Style.start` and some luck: 8 to 38 refreshes of wait). The test driver starts 15
   refreshes after the light.
 - **Nitros.** Four, as the player's; before, all were spent at the same three moments of a race, and nothing
-  showed them. When: one early for all (a driver without it stayed shut in behind the others: sixty races), the
+  showed them. When: the first at the light by some, by the others each at a moment of its own in the first lap (all
+  together it gained nobody anything: 2 or 3 units over the pack, where one alone gains 7 to 30), the
   other three by style (`AT_START`, `EARLY`, `EVEN`, `LATE`, `FIGHT`: with a car close ahead), none taken home.
   Seen: `rival_flame.c` sends the player's fire lists (`$86:C8B2`) before the rival's car in the sprite
   stream, so the 2D, 3D and split pictures all have it. The game keeps one place for the fire's tiles a view
@@ -6569,6 +6570,13 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   colours of six tracks, the 7th, 27th, 28th, 29th, 45th and 47th, and nothing else; the cartridge sells it for
   160,000 before the 35th, four of them gone. The shop's menu ends at the first closed list, so in Very Hard it is
   the line after the Jump: shop.c goes by a list's number through tables, read here in that order.
+- **Better drivers, all alike** (the owner, after playing: he won nearly every race of the first system): in a
+  bend a rival keeps its foot down while the push it cannot answer still leaves it inside the road
+  (`room_speed`), taking the bend from its inside; fewer misses (one in 5,000 refreshes of bend), more room
+  kept from the car ahead, the nitros on long straights. The test driver, which was the rivals' match, fell
+  from a mean place of 9 to 16 in sixty races, with no win; seventeen of the nineteen won at least once.
+  The Jump is also used over an object on the road and behind any slower car close ahead.
+- **Money on the road** (the owner's catch): a rise of a player's credits in a race is paid to every rival too.
 - **A hand to the ten last of a system** (`vh_rivals_system_end`): half of what each won less than the tenth did in
   it, so nobody stays behind for good and nobody is paid more for being last.
 - **The first grid is drawn by lot** among the rivals. The cartridge has one order for every championship's

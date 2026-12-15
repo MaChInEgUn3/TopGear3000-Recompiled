@@ -853,7 +853,7 @@ add_test(NAME game_very_hard_race
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_race PROPERTIES
-  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]253/108/9/9/2/-185 2:2[+]264/123/30/0/2/-82 3:2[+]259/122/9/0/2/1"
+  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]225/138/28/0/2/56 2:2[+]252/110/29/0/2/-186 3:2[+]286/122/22/8/2/-65"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -863,7 +863,7 @@ add_test(NAME game_very_hard_rival_nitro  # a rival's nitro seen: the game's own
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_rival_nitro PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 8780 picture hash 30bf7d768198dd02"
+  PASS_REGULAR_EXPRESSION "frame 8780 picture hash 5dbe123aa5bfb4d7"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -873,7 +873,7 @@ add_test(NAME game_very_hard_both_nitros  # ... and the player's own fire starti
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_both_nitros PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 8780 picture hash eb92fb4135068182"
+  PASS_REGULAR_EXPRESSION "frame 8780 picture hash 863fae6ba8e31969"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -883,7 +883,7 @@ add_test(NAME game_very_hard_shield  # the shield at half: the items fail, the I
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_shield PROPERTIES
-  PASS_REGULAR_EXPRESSION "player 1's items fail.*frame 9600 picture hash 5d6014e1f21afa50"
+  PASS_REGULAR_EXPRESSION "player 1's items fail.*frame 9600 picture hash c9094b9f27ff4033"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -903,7 +903,7 @@ add_test(NAME game_very_hard_long_clock  # the race clock past ten minutes: 10 a
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_long_clock PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 9300 picture hash 36a03092160141ce"
+  PASS_REGULAR_EXPRESSION "frame 9300 picture hash 9dc15f801b79baf0"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
