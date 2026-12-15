@@ -78,6 +78,14 @@ static text_pair g_text[] = {
     {"The bar above the picture. Hidden, F1 or the controller's Guide button still opens the menus.",
      "A barra acima da imagem. Com ela escondida, F1 ou o botão Guide do controle ainda abrem os menus."},
     {"Picture filter", "Filtro de imagem"},
+    {"RetroArch preset", "Preset do RetroArch"},
+    {"RetroArch preset...", "Preset do RetroArch..."},
+    {"No preset", "Sem preset"},
+    {"A .slangp shader preset drawn over the picture by librashader, a library of your own: "
+     "librashader.dll beside the program (librashader.so on Linux).",
+     "Um preset de shader .slangp desenhado sobre a imagem pelo librashader, uma biblioteca sua: "
+     "librashader.dll ao lado do programa (librashader.so no Linux)."},
+    {"RetroArch shader preset (*.slangp)", "Preset de shader do RetroArch (*.slangp)"},
     {"Sharp", "Nítido"},
     {"Smooth", "Suave"},
     {"The original: every pixel sharp.", "O original: cada pixel bem definido."},

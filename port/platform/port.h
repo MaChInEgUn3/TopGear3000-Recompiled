@@ -69,6 +69,14 @@ void port_set_split_smooth(bool on);
 /* Test only (--hd-check K): every one-player race, title, intro (Mode 7 phases) and ticker picture
    drawn again at K, checked against itself. */
 void port_set_hd_check(int k);
+/* Developers (--window-shot FRAME FILE): the window's own pixels at FRAME (after the preset and
+   the menu bar) saved as a BMP, once; the game goes on. */
+void port_set_window_shot(unsigned long frame, const char* path);
+/* Tests: the last picture put on the window by frame.c's own path (draw_game_texture), with
+   the picture and the renderer given first (port_set_present_picture). A preset, when one is
+   loaded, draws it; else the picture filters. */
+void port_set_present_picture(SDL_Renderer* renderer, SDL_Texture* texture, const uint32_t* argb, int w, int h);
+void port_present_picture(void);
 /* Tests: --gpu-road-check K, the GPU road against the CPU road at K (frame.c). */
 void port_set_gpu_road_check(int k);
 /* Tests: --race-3d-check N, the one-player race pictures drawn in 3D counted, a pass line after N

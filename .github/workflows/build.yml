@@ -59,6 +59,28 @@ jobs:
           name: tg3000-linux
           path: build/tg3000
 
+      # librashader (the RetroArch preset filter): there is no prebuilt librashader.so upstream, so
+      # a version tag builds it from source. Only for tags; the pinned tag is checked out.
+      - name: Setup Rust (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build librashader (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          # the pinned release (tools/fetch_deps.cmake fetches the Windows DLL of the same one)
+          git clone --depth 1 --branch librashader-v0.12.0 \
+            https://github.com/SnowflakePowered/librashader.git librashader-src
+          cd librashader-src
+          # the librashader README's documented command (checked against the v0.12.0
+          # README): the C library in the optimized profile
+          cargo run -p librashader-build-script -- --profile optimized
+          # its product, librashader.so (somewhere under target/)
+          mkdir -p ../librashader-tag
+          find target -name "librashader.so" -exec cp {} ../librashader-tag/librashader.so \;
+          test -f ../librashader-tag/librashader.so
+          cp LICENSE.md ../librashader-tag/LICENSE
+
       - name: Package (version tags)
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -68,6 +90,13 @@ jobs:
           cp deps/SDL3/LICENSE.txt $pkg/licenses/SDL3-LICENSE.txt
           cp deps/imgui/LICENSE.txt $pkg/licenses/imgui-LICENSE.txt
           cp deps/imgui/fonts/LICENSE-Roboto.txt $pkg/licenses/Roboto-LICENSE.txt
+          # librashader.so and its licence, in the tag build's folder (the steps above)
+          if [ -f librashader-tag/librashader.so ]; then
+            cp librashader-tag/librashader.so $pkg/
+            cp librashader-tag/LICENSE $pkg/licenses/librashader-LICENSE.txt
+          fi
+          # the RetroArch presets shipped with the game (the build copies them to build/shaders)
+          cp -r build/shaders $pkg/shaders
           tar czf $pkg.tar.gz $pkg
 
       - name: Upload package (version tags)
@@ -140,6 +169,12 @@ jobs:
           cp deps/SDL3/LICENSE.txt $pkg/licenses/SDL3-LICENSE.txt
           cp deps/imgui/LICENSE.txt $pkg/licenses/imgui-LICENSE.txt
           cp deps/imgui/fonts/LICENSE-Roboto.txt $pkg/licenses/Roboto-LICENSE.txt
+          # librashader.dll (fetched by tools/fetch_deps.cmake, its hash checked): the preset
+          # filter's library, next to the program, with its MPL-2.0 licence
+          cp deps/librashader/win/librashader.dll $pkg/
+          cp deps/librashader/MPL-2.0.md $pkg/licenses/librashader-LICENSE.txt
+          # the RetroArch presets shipped with the game (the build copies them to build/shaders)
+          cp -r build/shaders $pkg/shaders
           zip -r $pkg.zip $pkg
 
       - name: Upload package (version tags)

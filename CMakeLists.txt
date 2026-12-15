@@ -176,8 +176,8 @@ target_include_directories(tg3000_rom PUBLIC
 target_compile_options(tg3000_rom PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(tg3000_rom PUBLIC tg3000_logic)
 
-add_executable(tg3000
-  port/main.c
+# the program's sources, so that a test can run one of its paths (frame.c's present) too
+set(TG3000_PORT_SOURCES
   port/platform/ignored.c
   port/platform/video_events.c
   port/platform/input.c
@@ -199,6 +199,7 @@ add_executable(tg3000
   port/platform/track_records.c
   port/platform/speed_units.c
   port/video/present_filter.c
+  port/video/slang_present.c
   port/video/gpu_present.c
   port/video/gpu_road.c
   port/video/gpu_race3d.c
@@ -228,12 +229,14 @@ add_executable(tg3000
   port/screens/race_start_screen.c
   port/screens/race_screen.c
 )
+add_executable(tg3000 port/main.c ${TG3000_PORT_SOURCES})
 target_include_directories(tg3000 PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/port"
   "${CMAKE_CURRENT_SOURCE_DIR}/port/platform"
   "${CMAKE_CURRENT_SOURCE_DIR}/port/sound"
   "${CMAKE_CURRENT_SOURCE_DIR}/port/video"
   "${CMAKE_CURRENT_SOURCE_DIR}/port/screens"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/third_party/librashader"
 )
 target_compile_options(tg3000 PRIVATE -Wall -Wextra -Wpedantic)
 if(WIN32)
@@ -257,6 +260,28 @@ tg3000_enable_save_states(tg3000)
 if(MINGW)
   target_link_options(tg3000 PRIVATE -static)
 endif()
+# What the program finds next to itself at run time, copied after each build:
+# - librashader.dll (fetched by tools/fetch_deps.cmake into deps/librashader/win/; Windows only,
+#   the program loads it at run time, slang_present.c): skipped silently when it was not fetched,
+#   the game then runs with its own filters;
+# - shaders/ (port/third_party/slang-shaders: the RetroArch presets shipped with the game; the
+#   menu's "RetroArch preset..." dialog opens there).
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/deps/librashader/win/librashader.dll")
+  add_custom_command(TARGET tg3000 POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+      "${CMAKE_CURRENT_SOURCE_DIR}/deps/librashader/win/librashader.dll"
+      "$<TARGET_FILE_DIR:tg3000>"
+    COMMENT "Copying librashader.dll next to the program"
+    VERBATIM
+  )
+endif()
+add_custom_command(TARGET tg3000 POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory
+    "${CMAKE_CURRENT_SOURCE_DIR}/port/third_party/slang-shaders"
+    "$<TARGET_FILE_DIR:tg3000>/shaders"
+  COMMENT "Copying the shader presets to shaders/"
+  VERBATIM
+)
 if(UNIX)
   # The sound conversions and mixer use the C maths library.
   target_link_libraries(tg3000 PRIVATE m)
@@ -287,6 +312,58 @@ if(UNIX)
 endif()
 add_test(NAME sound_device_feed COMMAND tg3000_device_feed_test)
 set_tests_properties(sound_device_feed PROPERTIES PASS_REGULAR_EXPRESSION "PASS: [0-9]+ checks, 0 failed")
+# A RetroArch shader preset drawn by librashader, loaded at run time, on a hidden OpenGL context:
+# a generated picture through a preset the test writes itself, the pixels read back. No game data.
+# Skips (77) without the library or OpenGL 3.3 (the library: next to the program first).
+add_executable(tg3000_slang_present_test tests/slang_present_test.c port/video/slang_present.c)
+target_include_directories(tg3000_slang_present_test PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/video"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/third_party/librashader"
+)
+target_compile_options(tg3000_slang_present_test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(tg3000_slang_present_test PRIVATE ${TG3000_SDL_TARGET})
+if(MINGW)
+  target_link_options(tg3000_slang_present_test PRIVATE -static)
+endif()
+if(UNIX)
+  target_link_libraries(tg3000_slang_present_test PRIVATE m)
+endif()
+add_test(NAME video_slang_present COMMAND tg3000_slang_present_test)
+set_tests_properties(video_slang_present PROPERTIES
+  PASS_REGULAR_EXPRESSION "PASS: [0-9]+ checks, 0 failed"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+)
+# The preset on the real present path (frame.c's port_present_picture, what draw_game_texture
+# calls): a generated picture on a hidden window, the GPU renderer and the classic one, and the
+# window's pixels checked. Skips (77) without the library or a renderer. Needs a graphics card: one
+# at a time (docs/DECISIONS.md, "A crash's last words").
+add_executable(tg3000_slang_real_path_test tests/slang_real_path_test.c ${TG3000_PORT_SOURCES})
+target_include_directories(tg3000_slang_real_path_test PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/port"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/platform"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/sound"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/video"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/screens"
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/third_party/librashader"
+)
+target_compile_options(tg3000_slang_real_path_test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(tg3000_slang_real_path_test PRIVATE tg3000_rom tg3000_logic tg3000_imgui ${TG3000_SDL_TARGET})
+include(tools/savestate.cmake)
+tg3000_enable_save_states(tg3000_slang_real_path_test)
+if(MINGW)
+  target_link_options(tg3000_slang_real_path_test PRIVATE -static)
+endif()
+if(UNIX)
+  target_link_libraries(tg3000_slang_real_path_test PRIVATE m)
+endif()
+add_test(NAME video_slang_real_path COMMAND tg3000_slang_real_path_test)
+set_tests_properties(video_slang_real_path PROPERTIES
+  PASS_REGULAR_EXPRESSION "PASS: [0-9]+ checks, 0 failed"
+  ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+  SKIP_RETURN_CODE 77
+  RUN_SERIAL TRUE
+)
 add_test(NAME game_smoke_title_card
   COMMAND tg3000 --screen title_card --frames 300 --expect-return
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

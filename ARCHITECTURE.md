@@ -116,7 +116,11 @@
   `gpu_present.c` (a player's window on SDL's GPU renderer, Vulkan or Direct3D 12: `[game] renderer`
   auto|gpu|classic, any failure falls back to the classic renderer; the filters as our own fragment
   shaders, `shaders/present_filters.hlsl`, compiled into `shaders/present_filters_blobs.h` by
-  `tools/shaders.sh`; and the developers' `--present-timing`), `gpu_road.c` (GPU phase 3: on the
+  `tools/shaders.sh`; and the developers' `--present-timing`), `slang_present.c` (RetroArch shader
+  presets: `[game] slang_preset` or `--slang-preset FILE`, the librashader library loaded at run
+  time and the preset drawn on a hidden OpenGL 3.3 context of its own, the result an SDL texture;
+  the menu's Video > Picture filter > RetroArch preset... chooses one too, its dialog opening in
+  the shipped `shaders/` folder; off by default, a failure falls back to the filters), `gpu_road.c` (GPU phase 3: on the
   GPU renderer, the one-player race's larger road at the internal resolution drawn by our shader
   `shaders/race_road.hlsl` (blobs in `shaders/race_road_blobs.h`) into a 256k x 224k texture,
   from `race_screen_gpu_facts`: the 256x224 picture, the plain-road mask, 224 rows of road facts
@@ -190,8 +194,12 @@
   test's byte-for-byte check), `shaders.sh` (DXC: the HLSL to SPIR-V and DXIL C arrays, an entry
   point named `*_vs` a vertex shader; DXC itself goes in the git-ignored `tools/dxc/`, BUILDING.md
   "Shaders").
-- `deps/` — third-party dependencies: `deps/SDL3` (fetched, git-ignored) and `deps/imgui`
-  (Dear ImGui, vendored in git; `deps/imgui/VERSION.txt`).
+- `deps/` — third-party dependencies: `deps/SDL3` and `deps/librashader` (fetched, git-ignored:
+  SDL3 built with the program, librashader's DLL loaded next to it), `deps/imgui` (Dear ImGui,
+  vendored in git; `deps/imgui/VERSION.txt`).
+- `port/third_party/slang-shaders/` — the RetroArch presets shipped with the game (a few CRT ones,
+  copied to `shaders/` next to the program by the build; their README lists the files and
+  licences).
 - `input/` — default user ROM location (`input/TG3000.sfc`, git-ignored).
 - `build/` — out-of-source build directory (git-ignored).
 - `docs/` — architectural decisions (`docs/DECISIONS.md`) and `docs/img/` (original banner).

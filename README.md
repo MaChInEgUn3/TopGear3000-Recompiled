@@ -387,6 +387,23 @@ The cards are still flat pictures (a car seen from a higher camera shows the sam
 draws). How it works, what is exact and what is approximated, and why it is not an emulator:
 docs/DECISIONS.md, "3D mode (experimental)" and "3D mode, phase 2" to "3D mode, phase 5: hardening".
 
+## RetroArch shader presets (librashader)
+
+Off by default: the finished picture can be drawn through a RetroArch shader preset (`.slangp`)
+by [librashader](https://github.com/SnowflakePowered/librashader). It works out of the box: the
+program ships with the library beside it (`librashader.dll` next to `tg3000.exe`; on Linux
+`librashader.so` beside the program or wherever the system looks) and a small set of CRT presets in
+the `shaders/` folder next to it.
+
+To pick one: open the menu and choose Video > Picture filter > RetroArch preset...: the file
+dialog opens in `shaders/` (for example `shaders/crt/crt-lottes.slangp`). The same can be done
+without the menu: set `[game] slang_preset=` in `tg3000.ini` to a preset file, or give
+`--slang-preset FILE`. More presets come from the RetroArch slang-shader collections (for example
+[slang-shaders](https://github.com/libretro/slang-shaders)); what is shipped is listed in
+`shaders/README.md`. If the library or the preset is missing or fails, the game goes on with its
+own filters, and says why once. A preset replaces the picture filter; choosing a filter turns it
+off.
+
 ## In-game menu
 
 A menu bar sits above the game's picture: **Game**, **Video**, **Sound**, **Race**, **Extras**,
@@ -552,8 +569,10 @@ port/sound/             the native sound player
 tests/movies/           button recordings the tests replay (no game data)
 tools/                  helper scripts (fetch_deps.cmake, reference memory recorder, shaders.sh)
 docs/                   decisions (DECISIONS.md) and accepted design proposals (proposals/)
-deps/                   fetched dependencies (SDL3, git-ignored) and Dear ImGui (deps/imgui,
-                        vendored: the in-game menu)
+port/third_party/       third-party files kept in git (librashader's C headers; slang-shaders:
+                        the RetroArch presets shipped, copied to shaders/ next to the program)
+deps/                   fetched dependencies (SDL3, librashader, git-ignored) and Dear ImGui
+                        (deps/imgui, vendored: the in-game menu)
 input/                  default user ROM location (TG3000.sfc, git-ignored)
 build/                  out-of-source build directory (git-ignored)
 ```

@@ -56,6 +56,7 @@ extern "C" {
 #include "password_vault.h"
 #include "port.h"
 #include "savestate.h"
+#include "slang_present.h"
 #include "present_filter.h"
 #include "savestate.h"
 #include "menu_text.h"
@@ -284,6 +285,14 @@ struct State {
     /* the sound (mixer.h): the window in front, and the volumes to tell the mixer at overlay_sync */
     bool focused = true;
     bool sound_dirty = true;
+    /* a RetroArch shader preset chosen in the file dialog: its callback may run on another
+       thread, so it only sets this flag and copies the path under the lock; overlay_sync loads
+       it (slang_present_load), on the game's thread */
+    SDL_AtomicInt preset_picked;
+    SDL_Mutex* preset_lock = nullptr;
+    char preset_path[512] = {};
+    bool preset_failed = false;
+    char preset_error[256] = {};
 };
 
 State g;
@@ -1306,6 +1315,36 @@ void menu_game() {
     }
 }
 
+/* The file dialog's answer (it may come on another thread): the path copied under the lock and
+   the flag set; overlay_sync does the loading. */
+void SDLCALL preset_picked(void* userdata, const char* const* list, int filter) {
+    (void)userdata;
+    (void)filter;
+    if (list == nullptr || list[0] == nullptr || g.preset_lock == nullptr) {
+        return;
+    }
+    SDL_LockMutex(g.preset_lock);
+    SDL_strlcpy(g.preset_path, list[0], sizeof g.preset_path);
+    SDL_UnlockMutex(g.preset_lock);
+    SDL_SetAtomicInt(&g.preset_picked, 1);
+}
+
+/* The system's file dialog for a shader preset (*.slangp), as main.c asks for the cartridge. */
+void open_preset_dialog() {
+    if (g.preset_lock == nullptr) {
+        g.preset_lock = SDL_CreateMutex();
+    }
+    const SDL_DialogFileFilter filters[] = {{tr("RetroArch shader preset (*.slangp)"), "slangp"},
+                                            {tr("All files"), "*"}};
+    /* the presets shipped with the game (shaders/, copied by the build next to the program):
+       the dialog opens there when the folder is there, else where the system last was */
+    const char* base = SDL_GetBasePath();
+    char dir[1024] = {};
+    snprintf(dir, sizeof dir, "%sshaders", base != nullptr ? base : "");
+    SDL_ShowOpenFileDialog(preset_picked, nullptr, g.window, filters, 2,
+                           SDL_GetPathInfo(dir, nullptr) ? dir : nullptr, false);
+}
+
 void menu_video() {
     char hint[32];
     snprintf(hint, sizeof hint, "%dx", g.edit.window_scale);
@@ -1332,13 +1371,35 @@ void menu_video() {
         changed("show_menu=%s", g.edit.show_menu ? "true" : "false");
     }
     drop_separator();
-    if (drop_sub_begin("Picture filter", k_filter_label[g.edit.picture_filter])) {
+    if (drop_sub_begin("Picture filter", g.edit.slang_preset[0] != '\0' ? tr("RetroArch preset") : k_filter_label[g.edit.picture_filter])) {
         for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
-            if (drop_item(k_filter_label[i], nullptr, MARK_RADIO, g.edit.picture_filter == i, true, k_filter_tip[i])
-                && g.edit.picture_filter != i) {
+            if (drop_item(k_filter_label[i], nullptr, MARK_RADIO,
+                          g.edit.picture_filter == i && g.edit.slang_preset[0] == '\0', true, k_filter_tip[i])
+                && (g.edit.picture_filter != i || g.edit.slang_preset[0] != '\0')) {
                 g.edit.picture_filter = i;
-                changed("picture_filter=%s", present_filter_names[i]);
+                g.edit.slang_preset[0] = '\0';  /* a filter turns the preset off */
+                changed("picture_filter=%s (no shader preset)", present_filter_names[i]);
             }
+        }
+        drop_separator();
+        /* a RetroArch shader preset (slang_present.h): chosen in the system's file dialog, loaded
+           by overlay_sync; the library is a player's own file next to the program */
+        const bool preset_on = g.edit.slang_preset[0] != '\0';
+        const char* preset_name = preset_on ? strrchr(g.edit.slang_preset, '/') : nullptr;
+        preset_name = preset_on ? (preset_name != nullptr ? preset_name + 1 : g.edit.slang_preset) : nullptr;
+        if (drop_item("RetroArch preset...", preset_on ? preset_name : nullptr, MARK_NONE, false, true,
+                      "A .slangp shader preset drawn over the picture by librashader, a library of your own: "
+                      "librashader.dll beside the program (librashader.so on Linux). The presets in "
+                      "shaders/ are ready to use.")) {
+            open_preset_dialog();
+        }
+        if (preset_on && drop_item("No preset", nullptr, MARK_RADIO, false)) {
+            g.edit.slang_preset[0] = '\0';
+            slang_present_shutdown();
+            changed("slang_preset= (off)");
+        }
+        if (g.preset_failed && g.preset_error[0] != '\0') {
+            drop_note(g.preset_error);  /* why the preset chosen last could not be used */
         }
         drop_sub_end();
     }
@@ -3807,6 +3868,28 @@ extern "C" void overlay_sync(void) {
         port_input_hide_key(g.hide_key);
         g.hide_key = SDL_SCANCODE_UNKNOWN;
     }
+    /* a shader preset chosen in the file dialog (its callback only flagged it): loaded here, on
+       the game's thread, and saved; a failure keeps the game's filters and says why */
+    if (g.preset_picked.value != 0) {
+        char path[512] = {};
+        SDL_LockMutex(g.preset_lock);
+        SDL_strlcpy(path, g.preset_path, sizeof path);
+        SDL_UnlockMutex(g.preset_lock);
+        SDL_SetAtomicInt(&g.preset_picked, 0);
+        if (path[0] != '\0') {
+            g.preset_failed = !slang_present_load(path);
+            if (g.preset_failed) {
+                snprintf(g.preset_error, sizeof g.preset_error, "%s", slang_present_error());
+                snprintf(g.status, sizeof g.status, "%s", g.preset_error);
+                overlay_toast(g.preset_error);
+            } else {
+                g.preset_failed = false;
+                g.preset_error[0] = '\0';
+                SDL_strlcpy(g.edit.slang_preset, path, sizeof g.edit.slang_preset);
+                changed("slang_preset=%s", path);
+            }
+        }
+    }
     if (g.dirty) {
         g.dirty = false;
         port_settings* file = settings_file();
@@ -3908,6 +3991,7 @@ int g_capture_paused = 0;  /* paused refreshes before the paused bar is saved */
 void capture_save(const char* name) {
     SDL_Surface* sf = SDL_RenderReadPixels(g.renderer, nullptr);
     if (sf == nullptr) {
+        fprintf(stderr, "menu capture: %s not saved: %s\n", name, SDL_GetError());
         return;
     }
     int w = 0;
@@ -3917,6 +4001,8 @@ void capture_save(const char* name) {
     snprintf(path, sizeof path, "%s/menu_%dx%d_%s.bmp", g_capture_dir, w, h, name);
     if (SDL_SaveBMP(sf, path)) {
         printf("menu capture: %s\n", path);
+    } else {
+        fprintf(stderr, "menu capture: %s not saved: %s\n", path, SDL_GetError());
     }
     SDL_DestroySurface(sf);
 }

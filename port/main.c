@@ -28,6 +28,7 @@
 #include "sequencer.h"
 #include "settings.h"
 #include "sha1.h"
+#include "slang_present.h"
 #include "speed_units.h"
 #include "tg3000.h"
 #include "track_records.h"
@@ -152,7 +153,7 @@ static void print_usage(const char* prog) {
     fprintf(stderr,
             "Usage: %s [--selftest] [--check-rom] [--screen NAME] [--frames N] [--press F] "
             "[--movie FILE] [--movie-offset N] [--movie-offset-from FRAME N] [--expect-return] "
-            "[--fast] [--shot F PATH] [--shots FIRST LAST EVERY DIR] "
+            "[--fast] [--shot F PATH] [--window-shot F PATH] [--shots FIRST LAST EVERY DIR] "
             "[--wram FILE] [--wram-out F PATH] [--wram-at F FILE] [--wram-poke F ADDR VALUE] [--wram-chain DIR S0 S1 F0] [--compare F PNG] "
             "[--sound-events FILE] [--sound-wav FILE] [--sound-device-check] "
             "[--sound-effect FRAME ID] [--sound-replay FILE] [--race-refreshes 2|3] [--race-60] [--split-smooth] "
@@ -161,7 +162,7 @@ static void print_usage(const char* prog) {
             "[--race-3d on|off] [--race-3d-check N] [--race-3d-shots FIRST EVERY DIR] [--race-3d-camera chase|low|high|game] [--race-3d-cards F] [--settings-check FILE] "
             "[--state-test SAVE_FRAME LOAD_FRAME] [--reset-test FRAME] [--state-dir DIR] "
             "[--state-file-test save|load|build|damage FRAME FRAME] "
-            "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--present-timing F N] "
+            "[--renderer auto|gpu|classic] [--picture-filter NAME] [--crt-curvature] [--slang-preset FILE] [--present-timing F N] "
             "[--race-refresh-replay FILE] [--menu-language auto|en|pt] [--menu-text-check] [--debug-report] [path/to/TG3000.sfc]\n",
             prog);
 }
@@ -235,6 +236,7 @@ int main(int argc, char* argv[]) {
     bool race_60_opt = false;          /* --race-60: experimental, one refresh a race step */
     int renderer_opt = -1;             /* --renderer; -1: the settings file's */
     int picture_filter_opt = -1;       /* --picture-filter; -1: the settings file's */
+    const char* slang_preset_opt = NULL; /* --slang-preset FILE */
     bool crt_curvature_opt = false;    /* --crt-curvature */
     bool shop_unlock_opt = false;      /* --cheat-shop-unlock: over the settings file's [cheats] shop_unlock */
 
@@ -305,6 +307,10 @@ int main(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "--shot") == 0 && i + 2 < argc) {
             shot_frame = strtoul(argv[++i], NULL, 10);
             shot_path = argv[++i];
+        } else if (strcmp(argv[i], "--window-shot") == 0 && i + 2 < argc) {
+            /* developers: the window's own pixels at a frame, after the preset and the menu bar */
+            const unsigned long wf = strtoul(argv[++i], NULL, 10);
+            port_set_window_shot(wf, argv[++i]);
         } else if (strcmp(argv[i], "--shots") == 0 && i + 4 < argc) {
             shots_first = strtoul(argv[++i], NULL, 10);
             shots_last = strtoul(argv[++i], NULL, 10);
@@ -372,6 +378,8 @@ int main(int argc, char* argv[]) {
             }
         } else if (strcmp(argv[i], "--crt-curvature") == 0) {
             crt_curvature_opt = true;
+        } else if (strcmp(argv[i], "--slang-preset") == 0 && i + 1 < argc) {
+            slang_preset_opt = argv[++i];  /* a RetroArch shader preset drawn over the picture (slang_present.h) */
         } else if (strcmp(argv[i], "--present-timing") == 0 && i + 2 < argc) {
             /* developers: the time putting each picture on the window takes (gpu_present.c) */
             const unsigned long first = strtoul(argv[++i], NULL, 10);
@@ -777,6 +785,9 @@ int main(int argc, char* argv[]) {
     if (crt_curvature_opt) {
         cfg->crt_curvature = true;
     }
+    if (slang_preset_opt != NULL) {
+        SDL_strlcpy(cfg->slang_preset, slang_preset_opt, sizeof cfg->slang_preset);
+    }
     if (shop_unlock_opt) {
         cfg->cheat_shop_unlock = true;
     }
@@ -896,6 +907,16 @@ int main(int argc, char* argv[]) {
         && !overlay_init(window, renderer)) {
         fprintf(stderr, "the in-game menu could not start; the game runs without it\n");
     }
+    /* A RetroArch shader preset ([game] slang_preset, --slang-preset): drawn over the finished
+       picture by librashader on a hidden GL context of its own (slang_present.c). A player's
+       window only; a missing library or a bad preset says why once and the game goes on. */
+    if (cfg->slang_preset[0] != '\0'
+        && (frames_given || movie_path != NULL || hidden_check
+            || getenv("TG3000_HEADLESS") != NULL || (video_driver != NULL && SDL_strcasecmp(video_driver, "dummy") == 0))) {
+        fprintf(stderr, "shader preset: %s (only a player's window draws it)\n", cfg->slang_preset);
+    } else if (cfg->slang_preset[0] != '\0' && !slang_present_load(cfg->slang_preset)) {
+        fprintf(stderr, "the game's own filters draw; see above\n");
+    }
     if (menu_capture_dir != NULL) {
         if (menu_capture_w > 0 && menu_capture_h > 0) {
             SDL_SetWindowSize(window, menu_capture_w, menu_capture_h);
@@ -937,6 +958,7 @@ int main(int argc, char* argv[]) {
     int rc = port_run(renderer, screen, frame_limit);
 
     overlay_shutdown();
+    slang_present_shutdown();
     gpu_present_shutdown();
     present_filter_shutdown();
     SDL_DestroyRenderer(renderer);

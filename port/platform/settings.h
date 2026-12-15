@@ -69,6 +69,7 @@ typedef struct {
     int picture_filter;  /* [game] picture_filter: present_filter.h's PICTURE_* (sharp, smooth, scanlines, crt) */
     bool crt_curvature;  /* [game] crt_curvature: the CRT filter's glass bent (the GPU renderer's shader only) */
     int renderer;        /* [game] renderer: gpu_present.h's RENDERER_* (auto, gpu, classic), as --renderer; next start */
+    char slang_preset[512]; /* [game] slang_preset: a RetroArch shader preset (.slangp) drawn over the picture by librashader (slang_present.h); empty: off */
     int speed_units;     /* [game] speed_units: speed_units.h's SPEED_UNITS_* (game, kph, mph) */
     bool race_3d;        /* [video] race_3d: EXPERIMENTAL, the one-player race drawn as a 3D scene (gpu_race3d.h); on|off */
     int race_3d_camera;  /* [video] race_3d_camera: gpu_race3d.h's RACE3D_CAMERA_* (chase, low, high, game) */

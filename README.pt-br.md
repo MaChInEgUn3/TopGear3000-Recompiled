@@ -391,6 +391,23 @@ que o jogo desenha). Como funciona, o que é exato e o que é aproximado, e por 
 emulador: docs/DECISIONS.md, "3D mode (experimental)" e de "3D mode, phase 2" a "3D mode, phase 5: hardening"
 (em inglês).
 
+## Presets de shader do RetroArch (librashader)
+
+Desligado por padrão: a imagem final pode ser desenhada através de um preset de shader do
+RetroArch (`.slangp`) pelo [librashader](https://github.com/SnowflakePowered/librashader). Funciona
+sem baixar nada: o programa vem com a biblioteca ao lado (`librashader.dll` ao lado de
+`tg3000.exe`; no Linux, `librashader.so` ao lado do programa ou onde o sistema procura) e com um
+pequeno conjunto de presets de CRT na pasta `shaders/` ao lado dele.
+
+Para escolher um: abra o menu e escolha Vídeo > Filtro de imagem > Preset do RetroArch...: o
+diálogo de arquivos abre em `shaders/` (por exemplo `shaders/crt/crt-lottes.slangp`). Sem o menu:
+defina `[game] slang_preset=` no `tg3000.ini` com um arquivo de preset, ou use
+`--slang-preset FILE`. Mais presets vêm das coleções de shaders slang do RetroArch (por exemplo
+[slang-shaders](https://github.com/libretro/slang-shaders)); o que acompanha o jogo está em
+`shaders/README.md`. Se a biblioteca ou o preset estiver faltando ou falhar, o jogo segue com os
+filtros dele e diz o motivo uma vez. Um preset substitui o filtro de imagem; escolher um filtro o
+desliga.
+
 ## Menu dentro do jogo
 
 Uma barra de menu fica acima da imagem do jogo: **Game**, **Video**, **Sound**, **Race**,
@@ -559,7 +576,10 @@ port/sound/             o reprodutor de som nativo
 tests/movies/           gravações de botões que os testes repetem (sem dados do jogo)
 tools/                  scripts auxiliares (fetch_deps.cmake, gravador de memória de referência, shaders.sh)
 docs/                   decisões (DECISIONS.md) e propostas de desenho aceitas (proposals/)
-deps/                   dependências baixadas (SDL3, ignorado pelo git) e o Dear ImGui
+port/third_party/       arquivos de terceiros mantidos no git (os cabeçalhos C do librashader;
+                        slang-shaders: os presets do RetroArch que acompanham o jogo, copiados para
+                        shaders/ ao lado do programa)
+deps/                   dependências baixadas (SDL3, librashader, ignorado pelo git) e o Dear ImGui
                         (deps/imgui, copiado no repositório: o menu dentro do jogo)
 input/                  local padrão da ROM do usuário (TG3000.sfc, ignorado pelo git)
 build/                  diretório de compilação (ignorado pelo git)

@@ -105,6 +105,7 @@ void settings_defaults(port_settings* s) {
     s->picture_filter = PICTURE_SHARP;
     s->crt_curvature = false;
     s->renderer = RENDERER_AUTO;
+    s->slang_preset[0] = '\0';
     s->internal_scale = 1;
     s->race_3d = false;
     s->race_3d_camera = RACE3D_CAMERA_CHASE;
@@ -215,6 +216,9 @@ static bool write_file(const char* path, const port_settings* s) {
             "; gpu (the same, asked outright) or classic (SDL's default renderer); as\n"
             "; --renderer, at the next start\n"
             "renderer=%s\n"
+            "; a RetroArch shader preset (.slangp) the finished picture is drawn through, by\n"
+            "; librashader (librashader.dll beside the program); empty: off, the game's filters\n"
+            "slang_preset=%s\n"
             "; 1 (the original) to 8: the race's road and the Mode 7 screens (title,\n"
             "; intro, ticker) drawn at that many times the lines (up to the window's own scale)\n"
             "internal_scale=%d\n"
@@ -255,7 +259,8 @@ static bool write_file(const char* path, const port_settings* s) {
             s->race_map5 ? "true" : "false", s->race_percent ? "true" : "false",
             menu_language_names[s->menu_language],
             present_filter_names[s->picture_filter],
-            s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->internal_scale,
+            s->crt_curvature ? "true" : "false", gpu_present_renderer_names[s->renderer], s->slang_preset,
+            s->internal_scale,
             speed_units_names[s->speed_units], s->rom_path, s->race_3d ? "on" : "off",
             gpu_race3d_camera_names[s->race_3d_camera], s->music_volume,
             s->effects_volume,
@@ -446,6 +451,9 @@ static void read_game(port_settings* s, int line, const char* key, const char* v
                 ok = true;
             }
         }
+    } else if (strcmp(key, "slang_preset") == 0) {
+        SDL_strlcpy(s->slang_preset, value, sizeof s->slang_preset);
+        ok = true;
     } else if (strcmp(key, "speed_units") == 0) {
         ok = false;
         for (int i = 0; i < SPEED_UNITS_COUNT; ++i) {

@@ -6579,3 +6579,53 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
 - **The suites:** Windows 342 of 342 run and passed; Linux 341 tests, 294 passed, 47 skipped (no GPU renderer there),
   0 failed (`game_very_hard_season` ran again there after its numbers were brought up to date). The Japanese and
   European cartridges: OPTIONS' fourth step and the first laps of a race, by hand.
+
+## RetroArch shader presets (librashader) (2026-12-14)
+
+The player may choose a RetroArch shader preset (`.slangp`) and have the finished picture drawn
+through it: `[game] slang_preset=` in tg3000.ini, or `--slang-preset FILE`. Off by default.
+
+- **Loaded at run time, never built in.** librashader is a player's own library, not distributed
+  with the game: `librashader.dll` next to the program (Windows; the program's folder is searched
+  first) or `librashader.so` (Linux, next to the program or the system's search path). Its two MIT
+  C headers are vendored in `port/third_party/librashader/`. The presets are the player's files too.
+- **A second, hidden device.** SDL's GPU renderer, the default one for the 3D race, does not expose
+  its native device, so the preset is not drawn on it: a hidden window with an OpenGL 3.3 core
+  context of our own (`SDL_GL_CreateContext`, entry points from `SDL_GL_GetProcAddress`) runs
+  librashader's OpenGL runtime, one code for Windows and Linux. The window's current GL context is
+  saved and restored around every call (the classic renderer may use OpenGL itself).
+- **It filters the finished picture only.** The picture (the larger one of the internal resolution
+  when there is one) is uploaded as a texture, the chain draws it at the size of the picture's
+  rectangle on the window, the result is read back and put into a streaming SDL texture that the
+  window's renderer draws: the 3D race, the GPU renderer and every screen work the same, and
+  nothing of the game sees it. It gets the picture and the frame counter, nothing else. When the
+  picture was drawn on the GPU (the 3D race), it is first drawn into a render target and read back
+  (at most 640 pixels a side, the aspect kept), never replaced by the 2D picture.
+- **The read-back costs**: the pixel-pack ring and the conversion into the texture's pixels bring
+  a 1280x1120 picture to about 3 to 5 ms (the chain itself is under 1 ms on an RTX 3080); the
+  upload of the picture, a copy by the driver, is most of it.
+- **The real presets tried** (slang-shaders, the 256x224 picture, 30 pictures each): crt-geom
+  (1.3 s to load), crt-lottes (1.2 s), crt-royale (**fails**: its preset names
+  `blurs/shaders/royale/blur9fast-vertical.slang`, not in the files), mdapt (0.3 s),
+  checkerboard-dedither (0.2 s), gendither (0.04 s), crt-aperture, crt-easymode, crt-hyllian,
+  crt-pi and bayer_4x4: all drawn without a crash. A preset taking over half a second only makes
+  the game wait at the load; nothing is shown wrongly meanwhile.
+- **Failure is soft.** A missing library, a bad preset or a GL failure says why once on stderr and
+  the game goes on with its own filters.
+- **Out of the box: the presets in the repository, the DLL fetched (2026-12-15).** The player had
+  to bring both the library and a preset. Now the release has them: seven CRT presets are in
+  `port/third_party/slang-shaders/` (copied to `shaders/` next to the program, where the menu's
+  preset dialog opens), and `tools/fetch_deps.cmake` fetches librashader's Windows DLL from its
+  pinned release, with its SHA256 checked.
+  - **Why the presets are in git**: they are small (167 KB, 21 files: the presets, their passes,
+    the two Hyllian LUT pictures) and their licences are free (GPL, MIT or public domain, listed
+    file by file in `shaders/README.md`), so they are data the program ships, read once.
+  - **Why the DLL is fetched, not in git**: it is 15 MB a version, and a version kept forever in
+    git history is 15 MB nobody can remove; the release it comes from already exists, and the
+    pinned hash makes the download the same bytes every time (like SDL3, git-ignored under
+    `deps/`). The build copies it next to the program when it is there.
+  - **Linux** has no prebuilt `librashader.so` upstream: the release workflow builds it from the
+    pinned tag with Rust, for version tags only (the library is not needed to build the game).
+  - **The licence text**: the release's ZIP holds none of librashader's files, so
+    `fetch_deps.cmake` also downloads `LICENSE` (MPL-2.0) from the pinned tag into
+    `deps/librashader/MPL-2.0.md`, which the packages ship. Its hash is a TODO for the owner.

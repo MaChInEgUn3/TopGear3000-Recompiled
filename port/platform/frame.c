@@ -35,6 +35,7 @@
 #include "gpu_race3d.h"
 #include "gpu_road.h"
 #include "present_filter.h"
+#include "slang_present.h"
 #include "coroutine.h"
 #include "rom_release.h"
 #include "savestate.h"
@@ -71,6 +72,8 @@ static bool g_test_expect_return PORT_UNSAVED = false;
 static unsigned long g_shot_frame PORT_UNSAVED = 0;
 static const char* g_start_wram_path PORT_UNSAVED = NULL;
 static const char* g_shot_path PORT_UNSAVED = NULL;
+static unsigned long g_window_shot_frame PORT_UNSAVED;
+static const char* g_window_shot_path PORT_UNSAVED;
 static unsigned long g_shots_first PORT_UNSAVED = 0;
 static unsigned long g_shots_last PORT_UNSAVED = 0;
 static const char* g_shots_dir PORT_UNSAVED = NULL;
@@ -634,6 +637,9 @@ static uint32_t* g_hd PORT_UNSAVED;
 static int g_hd_k PORT_UNSAVED;
 static SDL_Texture* g_hd_tex PORT_UNSAVED;
 static SDL_Texture* g_present_tex PORT_UNSAVED;  /* the texture the last picture was drawn from */
+static const uint32_t* g_present_argb PORT_UNSAVED; /* the last picture's pixels, w x h, for a shader preset */
+static int g_present_argb_w PORT_UNSAVED;
+static int g_present_argb_h PORT_UNSAVED;
 static int g_hd_check PORT_UNSAVED;              /* --hd-check K (tests) */
 
 /* The screens that draw at k, by the name present_frame gives the picture drawn. */
@@ -1080,18 +1086,50 @@ static SDL_Texture* race_3d_picture(void) {
 }
 
 static void draw_game_texture(void) {
+    port_present_picture();
+}
+
+/* The last picture on the window (frame.c's own path, draw_game_texture): a preset when one is
+   loaded and drew, else the picture filters; the menu's rectangle, or the whole window without
+   the menu. Tests call it (a generated picture, a hidden window). */
+void port_present_picture(void) {
     SDL_Texture* tex = g_present_tex != NULL ? g_present_tex : g_texture;
     SDL_FRect dst;
     if (overlay_game_rect(&dst)) {
         /* a player's window: the chosen picture filter, as a shader on the GPU renderer
            (gpu_present.c), else present_filter.c's (sharp is the plain draw) */
         const port_settings* s = settings_current();
-        if (!gpu_present_draw(g_renderer, tex, &dst, s->picture_filter, s->crt_curvature)) {
+        /* a RetroArch shader preset (slang_present.c), when one is loaded: it draws the finished
+           picture instead of the filters (its own texture at the picture's rectangle) */
+        SDL_Texture* slang = NULL;
+        if (slang_present_loaded()) {
+            if (tex == g_texture && g_present_argb != NULL) {
+                slang = slang_present_draw(g_renderer, g_present_argb, g_present_argb_w, g_present_argb_h,
+                                           g_present_argb_w * (int)sizeof(uint32_t), (int)dst.w, (int)dst.h,
+                                           g_frame_count);
+            } else if (tex != g_texture) {
+                /* the picture the GPU drew (the 3D race, the larger internal resolution): read
+                   back and through the preset, never the 2D picture in its place */
+                slang = slang_present_draw_gpu(g_renderer, tex, (int)dst.w, (int)dst.h, g_frame_count);
+            }
+        }
+        if (slang != NULL) {
+            SDL_RenderTexture(g_renderer, slang, NULL, &dst);
+        } else if (!gpu_present_draw(g_renderer, tex, &dst, s->picture_filter, s->crt_curvature)) {
             present_filter_draw(g_renderer, tex, &dst, s->picture_filter);
         }
     } else {
         SDL_RenderTexture(g_renderer, tex, NULL, NULL);
     }
+}
+
+void port_set_present_picture(SDL_Renderer* renderer, SDL_Texture* texture, const uint32_t* argb, int w, int h) {
+    g_renderer = renderer;
+    g_texture = texture;
+    g_present_tex = texture;
+    g_present_argb = argb;
+    g_present_argb_w = w;
+    g_present_argb_h = h;
 }
 
 /* "Pause game" in the in-game menu: no refresh runs (no game frame, no sound, no frame counted
@@ -1460,6 +1498,9 @@ static void present_frame(bool before_nmi) {
         SDL_UpdateTexture(g_texture, NULL, g_fb, SCREEN_WIDTH * (int)sizeof(uint32_t));
         present_timing_add(PRESENT_PART_UPLOAD, pt);
         g_present_tex = g_texture;
+        g_present_argb = g_fb;
+        g_present_argb_w = SCREEN_WIDTH;
+        g_present_argb_h = SCREEN_HEIGHT;
         hd_screen* hd_sc = hd_screen_for(drawn_name);
         if (hd_sc != NULL && g_hd_check >= 2) {
             hd_check_screen(hd_sc);
@@ -1498,6 +1539,9 @@ static void present_frame(bool before_nmi) {
             SDL_UpdateTexture(g_hd_tex, NULL, g_hd, SCREEN_WIDTH * hk * (int)sizeof(uint32_t));
             present_timing_add(PRESENT_PART_UPLOAD, pt);
             g_present_tex = g_hd_tex;
+            g_present_argb = g_hd;
+            g_present_argb_w = SCREEN_WIDTH * hk;
+            g_present_argb_h = SCREEN_HEIGHT * hk;
         }
         pt = present_timing_now();
         SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
@@ -1620,6 +1664,20 @@ static void present_frame(bool before_nmi) {
     SDL_RenderPresent(g_renderer);
     present_timing_add(PRESENT_PART_PRESENT, pt);
     present_timing_frame(g_frame_count);
+    if (g_window_shot_path != NULL && g_frame_count == g_window_shot_frame) {
+        /* --window-shot (developers): the window's own pixels, after the preset and the menu bar */
+        SDL_Surface* surface = SDL_RenderReadPixels(g_renderer, NULL);
+        if (surface == NULL || !SDL_SaveBMP(surface, g_window_shot_path)) {
+            fprintf(stderr, "window shot: %s not saved: %s\n", g_window_shot_path, SDL_GetError());
+        } else {
+            printf("window shot: %s\n", g_window_shot_path);
+            fflush(stdout);
+        }
+        if (surface != NULL) {
+            SDL_DestroySurface(surface);
+        }
+        g_window_shot_path = NULL; /* once, then the game goes on */
+    }
 }
 
 static void pace_frame(void) {
@@ -2098,6 +2156,12 @@ void port_set_start_wram(const char* path) {
 void port_set_shot(unsigned long frame, const char* path) {
     g_shot_frame = frame;
     g_shot_path = path;
+}
+
+/* --window-shot FRAME FILE (developers): the window's own pixels at FRAME, saved as a BMP */
+void port_set_window_shot(unsigned long frame, const char* path) {
+    g_window_shot_frame = frame;
+    g_window_shot_path = path;
 }
 
 void port_set_shots(unsigned long first, unsigned long last, unsigned long every, const char* dir) {
