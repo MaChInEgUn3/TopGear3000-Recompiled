@@ -171,6 +171,9 @@ static struct {
     size_t pixels_cap;
     bool active; /* a preset is loaded and drew its last picture */
     char error[512];
+    int lib_problem;       /* SLANG_LIBRARY_*: why the library could not be used */
+    char lib_folder[512];  /* the program's folder, where the library is looked for first */
+    char lib_detail[256];  /* the system's reason when the file was there but not opened */
     bool unsupported; /* the failure was the library or OpenGL 3.3 not being there */
     bool timeout; /* the last failure was a wait that timed out */
 } g;
@@ -234,15 +237,71 @@ static void take_libra_error(libra_error_t err) {
    DLL put next to the program); on Linux the program's folder is tried by its whole path first,
    kept loaded, so that the loader's plain "librashader.so" finds it; else the system's search
    (installed, LD_LIBRARY_PATH) applies. */
+#ifdef _WIN32
+/* Load the DLL at `path` (UTF-8), kept loaded; on failure `why` is Windows' own reason, in the
+   system's language, and its number (126: a library it needs is missing; 193: not a valid DLL;
+   225: blocked as a virus). */
+static bool win_load(const char* path, char* why, size_t n) {
+    wchar_t wpath[1024];
+    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, (int)(sizeof wpath / sizeof wpath[0])) == 0) {
+        snprintf(why, n, "(the folder's name is too long)");
+        return false;
+    }
+    if (LoadLibraryW(wpath) != NULL) {
+        return true;
+    }
+    const DWORD code = GetLastError();
+    wchar_t msg[256];
+    char text[384] = "";
+    if (FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, code, 0, msg,
+                       (DWORD)(sizeof msg / sizeof msg[0]), NULL) > 0) {
+        WideCharToMultiByte(CP_UTF8, 0, msg, -1, text, (int)sizeof text, NULL, NULL);
+    }
+    size_t len = strlen(text);
+    while (len > 0 && (text[len - 1] == '\r' || text[len - 1] == '\n' || text[len - 1] == ' ')) {
+        text[--len] = '\0';
+    }
+    /* the message's "%1" (inserts not filled in) is the file */
+    const char* const at = strstr(text, "%1");
+    if (at != NULL) {
+        snprintf(why, n, "%.*slibrashader.dll%s (%lu).", (int)(at - text), text, at + 2, (unsigned long)code);
+    } else {
+        snprintf(why, n, "%s (%lu).", text, (unsigned long)code);
+    }
+    return false;
+}
+#endif
+
 static bool load_library(void) {
 #ifdef _WIN32
     const char* const name = "librashader.dll";
 #else
     const char* const name = "librashader.so";
 #endif
+    g.lib_problem = SLANG_LIBRARY_NONE;
+    g.lib_detail[0] = '\0';
     const char* base = SDL_GetBasePath();
-    if (base != NULL && name[0] != '\0') {
-#ifndef _WIN32
+    snprintf(g.lib_folder, sizeof g.lib_folder, "%s", base != NULL ? base : "");
+#ifdef _WIN32
+    /* Windows: the one beside the program, by its whole path, so that a failure can say whether
+       the file is missing or was there but not opened (an antivirus, or a library it needs absent;
+       SDL's error has the system's own reason). Kept loaded: the loader's plain "librashader.dll"
+       then gets this same module. */
+    if (base != NULL) {
+        char path[1024];
+        snprintf(path, sizeof path, "%s%s", base, name);
+        if (SDL_GetPathInfo(path, NULL)) {
+            if (!win_load(path, g.lib_detail, sizeof g.lib_detail)) {
+                g.lib_problem = SLANG_LIBRARY_BLOCKED;
+                set_error(true, "%s is in %s but Windows did not open it: %s", name, base, g.lib_detail);
+                return false;
+            }
+        } else {
+            g.lib_problem = SLANG_LIBRARY_MISSING;
+        }
+    }
+#else
+    if (base != NULL) {
         char path[1024];
         snprintf(path, sizeof path, "%s%s", base, name);
         /* (kept loaded for the program's life: the handle is never freed) */
@@ -253,15 +312,34 @@ static bool load_library(void) {
                 return true;
             }
         }
-#endif
     }
+#endif
     g.libra = librashader_load_instance();
     if (!g.libra.instance_loaded) {
+        /* the file opened (beside the program or found by the system) but its ABI is not this
+           program's: an other version of librashader */
+        if (g.lib_problem == SLANG_LIBRARY_NONE && SDL_LoadObject(name) != NULL) {
+            g.lib_problem = SLANG_LIBRARY_VERSION;
+            set_error(true, "%s is not the version this program was built for", name);
+            return false;
+        }
+        g.lib_problem = SLANG_LIBRARY_MISSING;
         set_error(true, "librashader not found (%s: next to the program or in the system's search)", name);
         return false;
     }
+    g.lib_problem = SLANG_LIBRARY_NONE;
     g.library_loaded = true;
     return true;
+}
+
+int slang_present_library_problem(const char** folder, const char** detail) {
+    if (folder != NULL) {
+        *folder = g.lib_folder;
+    }
+    if (detail != NULL) {
+        *detail = g.lib_detail;
+    }
+    return g.lib_problem;
 }
 
 static const void* gl_loader(const char* name) {

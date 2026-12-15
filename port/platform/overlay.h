@@ -46,6 +46,9 @@ bool overlay_paused(void);
 /* A short notice on the game's picture for two seconds ("Saved to slot 3"), drawn even with the
    bar hidden (fullscreen). */
 void overlay_toast(const char* text);
+/* The preset of tg3000.ini could not be loaded at the start (slang_present_load false): the
+   reason, in the player's language, on the picture and under Video > Picture filter. */
+void overlay_preset_failed(void);
 /* Developers (--menu-capture): from game frame `frame`, the bar, each dropdown, sub-menu and dialog,
    the keyboard's and the mouse's scripted steps, saved as BMPs in `dir` with a trace of the mouse
    scripts (dir/trace.txt; window pixels; never in a player's run). */

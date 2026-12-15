@@ -916,6 +916,7 @@ int main(int argc, char* argv[]) {
         fprintf(stderr, "shader preset: %s (only a player's window draws it)\n", cfg->slang_preset);
     } else if (cfg->slang_preset[0] != '\0' && !slang_present_load(cfg->slang_preset)) {
         fprintf(stderr, "the game's own filters draw; see above\n");
+        overlay_preset_failed();
     }
     if (menu_capture_dir != NULL) {
         if (menu_capture_w > 0 && menu_capture_h > 0) {

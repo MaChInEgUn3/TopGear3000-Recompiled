@@ -95,6 +95,14 @@ static text_pair g_text[] = {
     {"Light scanlines, made for small computers.", "Linhas leves, feito para computadores pequenos."},
     {"The lightest one, for slow computers.", "O mais leve, para computadores lentos."},
     {"RetroArch shader preset (*.slangp)", "Preset de shader do RetroArch (*.slangp)"},
+    {"The filters need %s, and it is not in the game's folder (%s). Take it from the game's "
+     "zip again: an antivirus may have removed it.",
+     "Os filtros precisam do %s, e ele não está na pasta do jogo (%s). Pegue-o de novo do zip "
+     "do jogo: um antivírus pode ter apagado."},
+    {"Windows did not open %s, in the game's folder: %s An antivirus may have blocked it.",
+     "O Windows não abriu o %s, que está na pasta do jogo: %s Um antivírus pode ter bloqueado."},
+    {"%s is not the one that came with the game: take it from the game's zip again.",
+     "O %s não é o que veio com o jogo: pegue-o de novo do zip do jogo."},
     {"Sharp", "Nítido"},
     {"Smooth", "Suave"},
     {"The original: every pixel sharp.", "O original: cada pixel bem definido."},

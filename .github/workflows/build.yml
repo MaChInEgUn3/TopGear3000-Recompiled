@@ -143,6 +143,40 @@ jobs:
         shell: msys2 {0}
         run: cmake -P tools/fetch_deps.cmake
 
+      # librashader.dll built here for the package (version tags, hand-started runs), over the one
+      # fetched above: the release's own DLL needs the DirectX 9 runtime (D3DX9_43.dll) and the
+      # Visual C++ runtime, which a clean Windows does not have, and there Windows does not open it
+      # ("librashader not found"). Built with only the OpenGL runtime (the one the port uses) and
+      # the C runtime inside it, it needs only Windows' own libraries (checked below).
+      - name: Setup Rust (version tags)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build librashader.dll (version tags)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          # the same pinned release as the Linux build and tools/fetch_deps.cmake
+          git clone --depth 1 --branch librashader-v0.12.0 https://github.com/SnowflakePowered/librashader.git librashader-src
+          cd librashader-src
+          # the C runtime linked in (no VCRUNTIME140/MSVCP140); with --target, only the DLL is
+          # built so (not the build's own tools)
+          $env:RUSTFLAGS = "-C target-feature=+crt-static"
+          cargo run --locked -p librashader-build-script -- --profile optimized --target x86_64-pc-windows-msvc -- --locked --no-default-features --features runtime-opengl
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $dll = Get-ChildItem target/x86_64-pc-windows-msvc/optimized -Filter librashader.dll | Select-Object -First 1
+          if (-not $dll) { Write-Error "no librashader.dll"; exit 1 }
+          Copy-Item $dll.FullName ../deps/librashader/win/librashader.dll -Force
+
+      - name: Check librashader.dll needs only Windows (version tags)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        shell: msys2 {0}
+        run: |
+          objdump -p deps/librashader/win/librashader.dll | grep "DLL Name" | tee dll-imports.txt
+          if grep -iE "d3dx9|msvcp|vcruntime" dll-imports.txt; then
+            echo "librashader.dll needs a runtime that Windows does not have"; exit 1
+          fi
+
       - name: Configure
         shell: msys2 {0}
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -161,6 +195,13 @@ jobs:
           name: tg3000-windows
           path: build/tg3000.exe
 
+      - name: Upload librashader.dll (version tags)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: librashader-windows
+          path: deps/librashader/win/librashader.dll
+
       - name: Package (version tags)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: msys2 {0}
@@ -172,7 +213,7 @@ jobs:
           cp deps/SDL3/LICENSE.txt $pkg/licenses/SDL3-LICENSE.txt
           cp deps/imgui/LICENSE.txt $pkg/licenses/imgui-LICENSE.txt
           cp deps/imgui/fonts/LICENSE-Roboto.txt $pkg/licenses/Roboto-LICENSE.txt
-          # librashader.dll (fetched by tools/fetch_deps.cmake, its hash checked): the preset
+          # librashader.dll (built above, needing only Windows' own libraries): the preset
           # filter's library, next to the program, with its MPL-2.0 licence
           cp deps/librashader/win/librashader.dll $pkg/
           cp deps/librashader/MPL-2.0.md $pkg/licenses/librashader-LICENSE.txt

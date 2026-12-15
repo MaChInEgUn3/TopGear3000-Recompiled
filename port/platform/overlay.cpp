@@ -292,7 +292,7 @@ struct State {
     SDL_Mutex* preset_lock = nullptr;
     char preset_path[512] = {};
     bool preset_failed = false;
-    char preset_error[256] = {};
+    char preset_error[640] = {};
 };
 
 State g;
@@ -791,6 +791,35 @@ bool drop_item(const char* label, const char* hint = nullptr, Mark mark = MARK_N
     }
     ImGui::PopID();
     return pressed && enabled;
+}
+
+/* Why a preset could not be used, in the player's language when it is the library itself (the
+   reason a player can act on: the file missing beside the program, or there but not opened). */
+static void preset_failure_text(char* out, size_t n) {
+#ifdef _WIN32
+    const char* const name = "librashader.dll";
+#else
+    const char* const name = "librashader.so";
+#endif
+    const char* folder = nullptr;
+    const char* detail = nullptr;
+    switch (slang_present_library_problem(&folder, &detail)) {
+    case SLANG_LIBRARY_MISSING:
+        snprintf(out, n, tr("The filters need %s, and it is not in the game's folder (%s). Take it from the game's "
+                            "zip again: an antivirus may have removed it."),
+                 name, folder);
+        break;
+    case SLANG_LIBRARY_BLOCKED:
+        snprintf(out, n, tr("Windows did not open %s, in the game's folder: %s An antivirus may have blocked it."),
+                 name, detail);
+        break;
+    case SLANG_LIBRARY_VERSION:
+        snprintf(out, n, tr("%s is not the one that came with the game: take it from the game's zip again."), name);
+        break;
+    default:
+        snprintf(out, n, "%s", slang_present_error());
+        break;
+    }
 }
 
 /* A grey line of text that is not a choice (a group's note), with a figure at the right. */
@@ -1482,7 +1511,8 @@ void menu_video() {
             changed("slang_preset= (off)");
         }
         if (g.preset_failed && g.preset_error[0] != '\0') {
-            drop_note(g.preset_error);  /* why the preset chosen last could not be used */
+            /* why the preset chosen last could not be used; the whole text in its tip (the row cuts it) */
+            drop_note(g.preset_error, nullptr, g.preset_error);
         }
         drop_sub_end();
     }
@@ -3962,7 +3992,7 @@ extern "C" void overlay_sync(void) {
         if (path[0] != '\0') {
             g.preset_failed = !slang_present_load(path);
             if (g.preset_failed) {
-                snprintf(g.preset_error, sizeof g.preset_error, "%s", slang_present_error());
+                preset_failure_text(g.preset_error, sizeof g.preset_error);
                 snprintf(g.status, sizeof g.status, "%s", g.preset_error);
                 overlay_toast(g.preset_error);
             } else {
@@ -4608,6 +4638,12 @@ static void draw_toast(float top) {
     dl->AddRect(ImVec2(x - pad_x, y - pad_y), ImVec2(x + ts.x + pad_x, y + ts.y + pad_y), ImGui::GetColorU32(line),
                 0.0f, 0, 1.0f);
     dl->AddText(ImVec2(x, y), ImGui::GetColorU32(text), g.toast);
+}
+
+extern "C" void overlay_preset_failed(void) {
+    g.preset_failed = true;
+    preset_failure_text(g.preset_error, sizeof g.preset_error);
+    overlay_toast(g.preset_error);
 }
 
 extern "C" void overlay_toast(const char* text) {

@@ -5,7 +5,8 @@
 **New, off by default: RetroArch shader presets.** `[game] slang_preset=` (or `--slang-preset FILE`,
 or the menu's Video > Picture filter) draws the finished picture through a
 `.slangp` preset by librashader, loaded at run time (`librashader.dll` next to the program, or the
-system's). It works without downloads: the library ships next to the program and seven CRT presets
+system's). It works without downloads: the library ships next to the program (built to need only
+Windows itself: no DirectX 9 or Visual C++ runtime to install) and seven CRT presets
 (crt-geom, crt-lottes, crt-easymode, crt-hyllian, crt-pi, crt-aperture, zfast-crt) in `shaders/`,
 each a click in the menu by name (any other preset through its file dialog). Without them the game's own picture filters draw, and a
 failure says why once. The 3D race's picture goes through it too.

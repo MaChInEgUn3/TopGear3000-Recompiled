@@ -50,7 +50,16 @@ SDL_Texture* slang_present_draw(SDL_Renderer* renderer, const void* argb, int w,
 SDL_Texture* slang_present_draw_gpu(SDL_Renderer* renderer, SDL_Texture* picture, int out_w, int out_h,
                                    unsigned long frame);
 
-/* The last failure's reason (never NULL, empty before any). */const char* slang_present_error(void);
+/* The last failure's reason (never NULL, empty before any). */
+const char* slang_present_error(void);
+
+/* Why the library itself could not be used, for the menu to say it in the player's words:
+   MISSING (not beside the program; `folder` is the program's folder), BLOCKED (the file is there
+   but the system would not open it, as when an antivirus blocks it or a library it needs is
+   absent; `detail` is the system's reason), VERSION (not the version this program was built
+   for). NONE when the library loaded or was not tried. The pointers may be NULL. */
+enum { SLANG_LIBRARY_NONE, SLANG_LIBRARY_MISSING, SLANG_LIBRARY_BLOCKED, SLANG_LIBRARY_VERSION };
+int slang_present_library_problem(const char** folder, const char** detail);
 
 /* True when the last failure was the library or OpenGL 3.3 not being there (a test skips then);
    false for a failure of the preset itself. */

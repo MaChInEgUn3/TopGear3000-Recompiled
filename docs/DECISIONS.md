@@ -6690,6 +6690,27 @@ through it: `[game] slang_preset=` in tg3000.ini, or `--slang-preset FILE`. Off 
   - **The licence text**: the release's ZIP holds none of librashader's files, so
     `fetch_deps.cmake` also downloads `LICENSE` (MPL-2.0) from the pinned tag into
     `deps/librashader/MPL-2.0.md`, which the packages ship, its hash checked.
+- **librashader.dll built by the CI, needing only Windows (2026-12-15).** The owner's run of test 7
+  said "librashader not found" with the DLL in the package. The release's own Windows DLL
+  (librashader-v0.12.0 optimized) imports `D3DX9_43.dll` (the DirectX 9 runtime, not part of
+  Windows) and `MSVCP140`/`VCRUNTIME140(_1)` (the Visual C++ runtime): on a PC without them Windows
+  does not open it, and the loader could only say "not found". The CI's Windows job (version tags,
+  hand-started runs) now builds the same pinned source with only the OpenGL runtime
+  (`--no-default-features --features runtime-opengl`, the only one the port uses) and the C runtime
+  linked in (`+crt-static`, `--target x86_64-pc-windows-msvc`), checks with `objdump -p` that no
+  D3DX9/MSVCP/VCRUNTIME import is left, packages it and uploads it (artifact `librashader-windows`).
+  The D3D/Vulkan entry points absent from it are no-ops in `librashader_ld.h`'s loader, which needs
+  only the ABI version to match. Developer builds still fetch the release's DLL
+  (`tools/fetch_deps.cmake`); a player's package always has the CI's.
+- **A library failure says why, in the player's words (2026-12-15).** `load_library` (Windows)
+  loads the DLL beside the program by its whole path and tells three cases apart
+  (`slang_present_library_problem`): the file is not there (MISSING: "an antivirus may have
+  removed it"), it is there but Windows did not open it (BLOCKED, with Windows' own reason and
+  number: 126 a library it needs is missing, 193 not a valid DLL, 225 blocked as a virus), or it
+  is another version (VERSION, the ABI). The menu (`preset_failure_text`, `tr()` with Portuguese)
+  shows it as a toast and as the note under Video > Picture filter, the whole text in the note's
+  tip; a preset from tg3000.ini that fails at the start now does the same
+  (`overlay_preset_failed`), where before only the terminal said it.
 - **The shipped presets by name in the menu (2026-12-15, the owner's ask).** The owner asked why the
   presets were not simply choices. Video > Picture filter now lists the seven by name (CRT Geom, CRT
   Lottes, CRT Easymode, CRT Aperture, CRT Hyllian, CRT Pi, zfast CRT), a radio row each with a one-line
