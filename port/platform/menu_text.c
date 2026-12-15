@@ -79,12 +79,21 @@ static text_pair g_text[] = {
      "A barra acima da imagem. Com ela escondida, F1 ou o botão Guide do controle ainda abrem os menus."},
     {"Picture filter", "Filtro de imagem"},
     {"RetroArch preset", "Preset do RetroArch"},
-    {"RetroArch preset...", "Preset do RetroArch..."},
+    {"Other RetroArch preset...", "Outro preset do RetroArch..."},
     {"No preset", "Sem preset"},
-    {"A .slangp shader preset drawn over the picture by librashader, a library of your own: "
-     "librashader.dll beside the program (librashader.so on Linux).",
-     "Um preset de shader .slangp desenhado sobre a imagem pelo librashader, uma biblioteca sua: "
-     "librashader.dll ao lado do programa (librashader.so no Linux)."},
+    {"A .slangp shader preset of your own, drawn over the picture by librashader "
+     "(librashader.dll beside the program, librashader.so on Linux).",
+     "Um preset de shader .slangp seu, desenhado sobre a imagem pelo librashader "
+     "(librashader.dll ao lado do programa, librashader.so no Linux)."},
+    {"An old TV's tube: scanlines, a shadow mask and curved glass.",
+     "O tubo de uma TV antiga: linhas, máscara de sombra e vidro curvo."},
+    {"A flat tube with a shadow mask and a soft glow.", "Um tubo plano com máscara de sombra e um brilho suave."},
+    {"A flat tube with soft scanlines.", "Um tubo plano com linhas suaves."},
+    {"The fine vertical stripes of an aperture grille tube.",
+     "As listras verticais finas de um tubo de grade de abertura."},
+    {"Sharp scanlines and the colours of a Sony TV.", "Linhas nítidas e as cores de uma TV Sony."},
+    {"Light scanlines, made for small computers.", "Linhas leves, feito para computadores pequenos."},
+    {"The lightest one, for slow computers.", "O mais leve, para computadores lentos."},
     {"RetroArch shader preset (*.slangp)", "Preset de shader do RetroArch (*.slangp)"},
     {"Sharp", "Nítido"},
     {"Smooth", "Suave"},

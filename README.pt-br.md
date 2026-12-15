@@ -401,10 +401,11 @@ sem baixar nada: o programa vem com a biblioteca ao lado (`librashader.dll` ao l
 `tg3000.exe`; no Linux, `librashader.so` ao lado do programa ou onde o sistema procura) e com um
 pequeno conjunto de presets de CRT na pasta `shaders/` ao lado dele.
 
-Para escolher um: abra o menu e escolha Vídeo > Filtro de imagem > Preset do RetroArch...: o
-diálogo de arquivos abre em `shaders/` (por exemplo `shaders/crt/crt-lottes.slangp`). Sem o menu:
-defina `[game] slang_preset=` no `tg3000.ini` com um arquivo de preset, ou use
-`--slang-preset FILE`. Mais presets vêm das coleções de shaders slang do RetroArch (por exemplo
+Para escolher um: abra o menu, Vídeo > Filtro de imagem, e clique num dos sete pelo nome (CRT Geom,
+CRT Lottes, CRT Easymode, CRT Aperture, CRT Hyllian, CRT Pi, zfast CRT); "Outro preset do
+RetroArch..." abre o diálogo de arquivos para um preset seu. Sem o menu: defina
+`[game] slang_preset=` no `tg3000.ini` com um arquivo de preset (um caminho relativo ao programa,
+como `shaders/crt/crt-lottes.slangp`, é achado ao lado dele), ou use `--slang-preset FILE`. Mais presets vêm das coleções de shaders slang do RetroArch (por exemplo
 [slang-shaders](https://github.com/libretro/slang-shaders)); o que acompanha o jogo está em
 `shaders/README.md`. Se a biblioteca ou o preset estiver faltando ou falhar, o jogo segue com os
 filtros dele e diz o motivo uma vez. Um preset substitui o filtro de imagem; escolher um filtro o

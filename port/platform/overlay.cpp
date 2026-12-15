@@ -1345,6 +1345,71 @@ void open_preset_dialog() {
                            SDL_GetPathInfo(dir, nullptr) ? dir : nullptr, false);
 }
 
+/* The RetroArch presets shipped with the game (port/third_party/slang-shaders, copied by the build to
+   shaders/ beside the program): offered by name in the Picture filter menu, a click each; any other
+   .slangp through the file dialog. Kept in the settings as "shaders/crt/<file>.slangp", found beside the
+   program (slang_present_load). */
+struct ShippedPreset {
+    const char* file;
+    const char* label;
+    const char* tip;
+};
+static const ShippedPreset k_shipped[] = {
+    {"crt-geom", "CRT Geom", "An old TV's tube: scanlines, a shadow mask and curved glass."},
+    {"crt-lottes", "CRT Lottes", "A flat tube with a shadow mask and a soft glow."},
+    {"crt-easymode", "CRT Easymode", "A flat tube with soft scanlines."},
+    {"crt-aperture", "CRT Aperture", "The fine vertical stripes of an aperture grille tube."},
+    {"crt-hyllian", "CRT Hyllian", "Sharp scanlines and the colours of a Sony TV."},
+    {"crt-pi", "CRT Pi", "Light scanlines, made for small computers."},
+    {"zfast-crt", "zfast CRT", "The lightest one, for slow computers."},
+};
+static const int SHIPPED_COUNT = (int)(sizeof k_shipped / sizeof k_shipped[0]);
+
+/* Which shipped preset `path` is (a menu pick, or the same file picked in the dialog), or -1. */
+static int shipped_index(const char* path) {
+    char tail[64];
+    const size_t n = strlen(path);
+    for (int i = 0; i < SHIPPED_COUNT; ++i) {
+        snprintf(tail, sizeof tail, "shaders/crt/%s.slangp", k_shipped[i].file);
+        const size_t t = strlen(tail);
+        if (n < t) {
+            continue;
+        }
+        bool same = true;
+        for (size_t k = 0; k < t && same; ++k) {
+            const char c = path[n - t + k] == '\\' ? '/' : path[n - t + k];
+            same = c == tail[k];
+        }
+        if (same && (n == t || path[n - t - 1] == '/' || path[n - t - 1] == '\\')) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* A shipped preset is there beside the program (a build or package without shaders/ offers none). */
+static bool shipped_present(int i) {
+    static int known[16];  /* 0 not looked yet, 1 there, 2 not */
+    if (known[i] == 0) {
+        const char* base = SDL_GetBasePath();
+        char path[1024];
+        snprintf(path, sizeof path, "%sshaders/crt/%s.slangp", base != nullptr ? base : "", k_shipped[i].file);
+        known[i] = SDL_GetPathInfo(path, nullptr) ? 1 : 2;
+    }
+    return known[i] == 1;
+}
+
+/* A preset chosen in the menu: loaded by overlay_sync, as one from the dialog. */
+static void pick_preset(const char* path) {
+    if (g.preset_lock == nullptr) {
+        g.preset_lock = SDL_CreateMutex();
+    }
+    SDL_LockMutex(g.preset_lock);
+    SDL_strlcpy(g.preset_path, path, sizeof g.preset_path);
+    SDL_UnlockMutex(g.preset_lock);
+    SDL_SetAtomicInt(&g.preset_picked, 1);
+}
+
 void menu_video() {
     char hint[32];
     snprintf(hint, sizeof hint, "%dx", g.edit.window_scale);
@@ -1371,7 +1436,9 @@ void menu_video() {
         changed("show_menu=%s", g.edit.show_menu ? "true" : "false");
     }
     drop_separator();
-    if (drop_sub_begin("Picture filter", g.edit.slang_preset[0] != '\0' ? tr("RetroArch preset") : k_filter_label[g.edit.picture_filter])) {
+    const int shipped_on = g.edit.slang_preset[0] != '\0' ? shipped_index(g.edit.slang_preset) : -1;
+    if (drop_sub_begin("Picture filter", g.edit.slang_preset[0] == '\0' ? k_filter_label[g.edit.picture_filter]
+                                         : shipped_on >= 0 ? k_shipped[shipped_on].label : tr("RetroArch preset"))) {
         for (int i = 0; i < PICTURE_FILTER_COUNT; ++i) {
             if (drop_item(k_filter_label[i], nullptr, MARK_RADIO,
                           g.edit.picture_filter == i && g.edit.slang_preset[0] == '\0', true, k_filter_tip[i])
@@ -1382,15 +1449,31 @@ void menu_video() {
             }
         }
         drop_separator();
-        /* a RetroArch shader preset (slang_present.h): chosen in the system's file dialog, loaded
-           by overlay_sync; the library is a player's own file next to the program */
+        /* the RetroArch presets shipped with the game, by name (k_shipped), loaded by overlay_sync */
+        bool any_shipped = false;
+        for (int i = 0; i < SHIPPED_COUNT; ++i) {
+            if (!shipped_present(i)) {
+                continue;
+            }
+            any_shipped = true;
+            if (drop_item(k_shipped[i].label, nullptr, MARK_RADIO, shipped_on == i, true, k_shipped[i].tip)
+                && shipped_on != i) {
+                char path[64];
+                snprintf(path, sizeof path, "shaders/crt/%s.slangp", k_shipped[i].file);
+                pick_preset(path);
+            }
+        }
+        if (any_shipped) {
+            drop_separator();
+        }
+        /* any other RetroArch shader preset (slang_present.h): chosen in the system's file dialog, loaded
+           by overlay_sync; the library is a file next to the program */
         const bool preset_on = g.edit.slang_preset[0] != '\0';
-        const char* preset_name = preset_on ? strrchr(g.edit.slang_preset, '/') : nullptr;
-        preset_name = preset_on ? (preset_name != nullptr ? preset_name + 1 : g.edit.slang_preset) : nullptr;
-        if (drop_item("RetroArch preset...", preset_on ? preset_name : nullptr, MARK_NONE, false, true,
-                      "A .slangp shader preset drawn over the picture by librashader, a library of your own: "
-                      "librashader.dll beside the program (librashader.so on Linux). The presets in "
-                      "shaders/ are ready to use.")) {
+        const char* preset_name = preset_on && shipped_on < 0 ? strrchr(g.edit.slang_preset, '/') : nullptr;
+        preset_name = preset_on && shipped_on < 0 ? (preset_name != nullptr ? preset_name + 1 : g.edit.slang_preset) : nullptr;
+        if (drop_item("Other RetroArch preset...", preset_name, MARK_NONE, false, true,
+                      "A .slangp shader preset of your own, drawn over the picture by librashader "
+                      "(librashader.dll beside the program, librashader.so on Linux).")) {
             open_preset_dialog();
         }
         if (preset_on && drop_item("No preset", nullptr, MARK_RADIO, false)) {

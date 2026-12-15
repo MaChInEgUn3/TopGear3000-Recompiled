@@ -3,11 +3,11 @@
 ## Not released yet
 
 **New, off by default: RetroArch shader presets.** `[game] slang_preset=` (or `--slang-preset FILE`,
-or the menu's Video > Picture filter > RetroArch preset...) draws the finished picture through a
+or the menu's Video > Picture filter) draws the finished picture through a
 `.slangp` preset by librashader, loaded at run time (`librashader.dll` next to the program, or the
 system's). It works without downloads: the library ships next to the program and seven CRT presets
 (crt-geom, crt-lottes, crt-easymode, crt-hyllian, crt-pi, crt-aperture, zfast-crt) in `shaders/`,
-where the menu's preset dialog opens. Without them the game's own picture filters draw, and a
+each a click in the menu by name (any other preset through its file dialog). Without them the game's own picture filters draw, and a
 failure says why once. The 3D race's picture goes through it too.
 
 **New, off by default (menu: Race > Very Hard mod): Very Hard, the fair mode.** It adds a fourth

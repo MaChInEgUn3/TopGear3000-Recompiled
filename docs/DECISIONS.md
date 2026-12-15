@@ -6674,18 +6674,26 @@ through it: `[game] slang_preset=` in tg3000.ini, or `--slang-preset FILE`. Off 
   the game goes on with its own filters.
 - **Out of the box: the presets in the repository, the DLL fetched (2026-12-15).** The player had
   to bring both the library and a preset. Now the release has them: seven CRT presets are in
-  `port/third_party/slang-shaders/` (copied to `shaders/` next to the program, where the menu's
-  preset dialog opens), and `tools/fetch_deps.cmake` fetches librashader's Windows DLL from its
+  `port/third_party/slang-shaders/` (copied to `shaders/` next to the program), and `tools/fetch_deps.cmake` fetches librashader's Windows DLL from its
   pinned release, with its SHA256 checked.
   - **Why the presets are in git**: they are small (167 KB, 21 files: the presets, their passes,
-    the two Hyllian LUT pictures) and their licences are free (GPL, MIT or public domain, listed
+    the two Hyllian LUT pictures, which the `*.png` rule had kept out until b15e6ae: crt-hyllian
+    failed to load in zip 5; `.gitignore` and the CI's game-data check now allow that folder) and their licences are free (GPL, MIT or public domain, listed
     file by file in `shaders/README.md`), so they are data the program ships, read once.
   - **Why the DLL is fetched, not in git**: it is 15 MB a version, and a version kept forever in
     git history is 15 MB nobody can remove; the release it comes from already exists, and the
     pinned hash makes the download the same bytes every time (like SDL3, git-ignored under
     `deps/`). The build copies it next to the program when it is there.
   - **Linux** has no prebuilt `librashader.so` upstream: the release workflow builds it from the
-    pinned tag with Rust, for version tags only (the library is not needed to build the game).
+    pinned tag with Rust, for version tags and a hand-started run (workflow_dispatch, which checked
+    it on 2026-12-15: 2m52s); the library is not needed to build the game.
   - **The licence text**: the release's ZIP holds none of librashader's files, so
     `fetch_deps.cmake` also downloads `LICENSE` (MPL-2.0) from the pinned tag into
-    `deps/librashader/MPL-2.0.md`, which the packages ship. Its hash is a TODO for the owner.
+    `deps/librashader/MPL-2.0.md`, which the packages ship, its hash checked.
+- **The shipped presets by name in the menu (2026-12-15, the owner's ask).** The owner asked why the
+  presets were not simply choices. Video > Picture filter now lists the seven by name (CRT Geom, CRT
+  Lottes, CRT Easymode, CRT Aperture, CRT Hyllian, CRT Pi, zfast CRT), a radio row each with a one-line
+  tip, after the game's own four filters; "Other RetroArch preset..." keeps the file dialog for any
+  other `.slangp`. A row shows only when its file is in `shaders/` beside the program. A pick is kept
+  as `shaders/crt/<file>.slangp`, relative, and `slang_present_load` finds a relative path beside the
+  program when the current folder does not have it, so a moved game folder keeps its preset.

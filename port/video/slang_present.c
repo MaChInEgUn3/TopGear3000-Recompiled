@@ -442,6 +442,17 @@ bool slang_present_load(const char* preset) {
     if (preset == NULL || preset[0] == '\0') {
         return false;
     }
+    /* a path relative to the program (the menu's shipped presets, "shaders/crt/..."): found beside the
+       program wherever it is started from, unless it is there relative to the current folder */
+    char beside[1024];
+    const bool absolute = preset[0] == '/' || preset[0] == '\\' || (preset[0] != '\0' && preset[1] == ':');
+    if (!absolute && !SDL_GetPathInfo(preset, NULL)) {
+        const char* base = SDL_GetBasePath();
+        if (base != NULL) {
+            snprintf(beside, sizeof beside, "%s%s", base, preset);
+            preset = beside;
+        }
+    }
     free_chain();
     g.error[0] = '\0';
     g.unsupported = false;
