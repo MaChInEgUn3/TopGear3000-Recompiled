@@ -7,6 +7,8 @@
 *.png
 # The owner's decision (2026-12-02): pictures of the port running, for the README only.
 !docs/img/screens/*.png
+# Colour lookup pictures of the vendored RetroArch presets (port/third_party/slang-shaders/README.md): not game data.
+!port/third_party/slang-shaders/**/*.png
 *.jpg
 *.jpeg
 *.bmp
