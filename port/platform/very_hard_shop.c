@@ -10,10 +10,11 @@
 
 enum {
     OPEN = 0x036E,           /* the lists' open rows, a byte a list */
-    JUMP = 6,                /* the cartridge's numbers: Jump, Attractor, Warp, Infra-red */
+    JUMP = 6,                /* the cartridge's numbers: Jump, Attractor, Warp, Infra-red, White out */
     ATTRACTOR = 7,
     WARP = 8,
     INFRARED = 9,
+    WHITEOUT = 10,
     INFRARED_PRICE = 40000,  /* (160,000 in the cartridge): it only changes the colours of six tracks */
 };
 enum { LISTS = 5, LEVELS = 6, ENTRY = 16 };  /* the parts' lists 1-5 and their rows, $10 bytes each */
@@ -71,10 +72,17 @@ static uint32_t trade_price(int player) {
     return to_bcd(full);  /* the items: one level each, nothing to trade */
 }
 
-/* The menu's lines in Very Hard: the Infra-red right after the Jump. The shop's code goes by a list's number
-   everywhere through three tables, so its tables are read as if the lists were in that order. */
+/* The menu's lines in Very Hard: the Infra-red right after the Jump, White out after it. The shop's code goes
+   by a list's number everywhere through three tables, so its tables are read as if the lists were in that
+   order: line 6 Jump, 7 Infra-red, 8 White out, 9 Attractor, 10 Warp. */
 static unsigned list_at(unsigned line) {
-    return line == ATTRACTOR ? INFRARED : (line == WARP ? ATTRACTOR : (line == INFRARED ? WARP : line));
+    switch (line) {
+    case ATTRACTOR: return INFRARED;
+    case WARP: return WHITEOUT;
+    case INFRARED: return ATTRACTOR;
+    case WHITEOUT: return WARP;
+    default: return line;
+    }
 }
 
 /* Whether the championship has opened a list by now (results_tally's steps: $036C / 4 of them done, hard's row
@@ -89,7 +97,7 @@ static bool opened(unsigned list) {
 }
 
 unsigned very_hard_shop_line(unsigned list) {
-    for (unsigned line = 0; line <= INFRARED; ++line) {
+    for (unsigned line = 0; line <= WHITEOUT; ++line) {
         if (list_at(line) == list) {
             return line;
         }
@@ -101,7 +109,13 @@ void very_hard_shop_sync(void) {
     if (!very_hard_active() || settings_current()->cheat_shop_unlock || rd8(OPEN + JUMP) == 0) {
         return;
     }
+    /* White out's count is left at 1 when it is already open (the White out mod raises it before the shop
+       runs, cheats_shop_split): the menu stops at the first closed list, so it must not close here. */
+    const unsigned whiteout = very_hard_shop_line(WHITEOUT);
     wr8(OPEN + very_hard_shop_line(INFRARED), 1);
+    if (rd8(OPEN + whiteout) == 0) {
+        wr8(OPEN + whiteout, 1);
+    }
     wr8(OPEN + very_hard_shop_line(ATTRACTOR), opened(ATTRACTOR) ? 1 : 0);
     wr8(OPEN + very_hard_shop_line(WARP), opened(WARP) ? 1 : 0);
 }
@@ -109,7 +123,7 @@ void very_hard_shop_sync(void) {
 /* A table with a word a list, from `table`: the address for the line asked. */
 static uint32_t by_line(uint32_t bus, uint32_t table) {
     const uint32_t line = (bus - table) / 2u;
-    return bus >= table && line <= INFRARED && (bus - table) % 2u == 0 ? table + 2u * list_at((unsigned)line) : bus;
+    return bus >= table && line <= WHITEOUT && (bus - table) % 2u == 0 ? table + 2u * list_at((unsigned)line) : bus;
 }
 
 /* shop_level_marks lights the mark of an item owned by its line's own byte (shop_list_level, a switch): the
@@ -117,9 +131,9 @@ static uint32_t by_line(uint32_t bus, uint32_t table) {
 uint16_t port_vh_shop_rd16(uint32_t at) {
     static int s_next;  /* reads since the rows' */
     if (very_hard_active()) {
-        static const uint16_t k_owned[4] = {0x0398, 0x0399, 0x039A, 0x039C};  /* the lists 6-9's */
+        static const uint16_t k_owned[5] = {0x0398, 0x0399, 0x039A, 0x039C, 0x039B};  /* the lists 6-10's */
         static unsigned s_line;
-        if (at >= OPEN + JUMP && at <= OPEN + INFRARED) {
+        if (at >= OPEN + JUMP && at <= OPEN + WHITEOUT) {
             s_line = (unsigned)(at - OPEN);
             s_next = 4;
         } else if (s_next > 0) {

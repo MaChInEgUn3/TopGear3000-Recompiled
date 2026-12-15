@@ -28,6 +28,9 @@ enum {
     HELP = 2,                 /* the ten last of a system get the gap to the tenth's winnings divided by this */
     MISTAKE = 5000,           /* refreshes in bends for one bend judged too late */
     HALF = 0x8000,            /* half the shield gone (D+$5A) */
+    LANE_FUEL = 0x2000,       /* the fuel a refresh of a fuel lane gives (race.c, D+$53 = 1) */
+    LANE_REPAIR = 0x0200,     /* the shield a refresh of a repair lane gives, and half of it past half
+                                (race.c, D+$53 = 2) */
     FIFTH = 0x3334,           /* a fifth of it */
     BLEED = 0x2000,           /* 16.16, the speed lost a refresh by a car over what its shield allows */
     FAR_OUT = 0x280,          /* the farthest from the road's middle a car goes (player_car_frame, F35C) */
@@ -88,27 +91,27 @@ enum { AT_START, EARLY, EVEN, LATE, FIGHT };  /* when the nitros are spent */
 typedef struct {
     uint8_t like[VH_PARTS];  /* engine, tires, gearbox, armor, boost: what it wants most in the shop */
     uint8_t thrift;          /* how long it saves for a better part, 0-255 */
-    uint8_t wish;            /* the items it wants: bit 0 the Jump, bit 1 the Warp */
+    uint8_t wish;            /* the items it wants: bit 0 the Jump, bit 1 the Warp, bit 2 White out */
     uint8_t nitro;
     uint8_t start;           /* the revs it has at the green light, 1/8: 2 refreshes of wait each */
     int8_t line;             /* the line it likes, 1/16 of the road's units */
 } Style;
 
 static const Style k_style[VH_CARS] = {
-    {{16, 7, 8, 5, 8}, 20, 0, AT_START, 4, -6},   /* engine first, spends it all, off the line with a nitro */
+    {{16, 7, 8, 5, 8}, 20, 4, AT_START, 4, -6},   /* engine first, spends it all, White out, off the line with a nitro */
     {{13, 14, 11, 4, 3}, 160, 1, EVEN, 2, 4},     /* the saver: tires and engine, the Jump */
     {{10, 9, 8, 3, 1}, 20, 0, LATE, 2, 0},         /* a little of each, spends at once, strikes late */
-    {{9, 11, 13, 8, 1}, 120, 0, EVEN, 2, 8},     /* gearbox, then engine and armor, patient */
+    {{9, 11, 13, 8, 1}, 120, 4, EVEN, 2, 8},     /* gearbox, then engine and armor, White out, patient */
     {{14, 12, 13, 3, 9}, 130, 1, FIGHT, 2, -3},   /* engine and boost, the Jump, fights */
-    {{10, 16, 13, 7, 2}, 90, 0, LATE, 2, 6},     /* tires and gearbox, strikes late */
-    {{17, 12, 10, 5, 2}, 150, 2, EARLY, 2, -8},   /* engine, leads from the front */
+    {{10, 16, 13, 7, 2}, 90, 4, LATE, 2, 6},     /* tires and gearbox, White out, strikes late */
+    {{17, 12, 10, 5, 2}, 150, 6, EARLY, 2, -8},   /* engine, the Warp and White out, leads from the front */
     {{9, 14, 20, 4, 6}, 80, 1, FIGHT, 2, 2},      /* gearbox above all, the Jump, fights */
     {{16, 17, 12, 1, 6}, 90, 2, LATE, 2, -2},     /* tires above all, the Warp, strikes late */
-    {{15, 12, 16, 6, 2}, 15, 0, EVEN, 2, 9},      /* engine and gearbox, never saves */
+    {{15, 12, 16, 6, 2}, 15, 4, EVEN, 2, 9},      /* engine and gearbox, White out, never saves */
     {{11, 14, 10, 3, 4}, 150, 1, EARLY, 2, -5},   /* tires, a bit of all, the Jump, early */
-    {{19, 10, 15, 5, 2}, 100, 0, LATE, 2, 1},     /* the big engine and its gearbox, strikes late */
+    {{19, 10, 15, 5, 2}, 100, 4, LATE, 2, 1},     /* the big engine and its gearbox, White out, strikes late */
     {{11, 12, 11, 2, 7}, 120, 3, AT_START, 4, 5}, /* even, boost and both items, off the line with a nitro */
-    {{13, 15, 14, 8, 3}, 50, 0, FIGHT, 2, -7},   /* grip first, some armor, fights */
+    {{13, 15, 14, 8, 3}, 50, 4, FIGHT, 2, -7},   /* grip first, some armor, White out, fights */
     {{18, 15, 13, 3, 3}, 80, 0, EARLY, 2, 7},     /* engine above all, early */
     {{11, 15, 9, 5, 1}, 120, 2, EVEN, 2, -1},    /* engine and tires, the Warp */
     {{12, 18, 10, 2, 3}, 100, 1, AT_START, 4, -9},/* tires, the Jump, first away */
@@ -129,6 +132,7 @@ static Lane s_lane[LANES];
 typedef struct {
     uint32_t speed, top;
     uint32_t money;  /* ($038E, player 2's $03BD) */
+    uint32_t fuel;   /* D+$56/$58, 16.16 */
     uint16_t damage;
     bool dead;
 } PlayerCar;
@@ -200,7 +204,7 @@ static uint32_t bcd(uint16_t v) {
 }
 
 /* A price, as the shop reads it (shop_item_entry, shop_money_after_price): list 1-5 the parts, 6 the
-   Jump, 8 the Warp. */
+   Jump, 8 the Warp, 10 White out (its row at $81:A892 + 2 * 10, the cartridge's 180,000). */
 static uint32_t price(int list, int level) {
     const uint16_t entry = (uint16_t)(level * 16 + bus_rd16(0x81A892u + 2u * (unsigned)list));
     const uint16_t p = bus_rd16(0x81A89Bu + entry);
@@ -332,17 +336,23 @@ void vh_rivals_shop(void) {
         VhRival* r = &s_field.car[c];
         const Style* st = style_of(c);
         bool saving = false;
-        for (int i = 0; i < 2; ++i) {  /* the items it wants, once the shop has them */
-            const int list = i == 0 ? 6 : 8;
-            if ((st->wish & ~r->items & (1u << i)) == 0 || rd8(0x036Eu + (s_sim ? (unsigned)list : very_hard_shop_line((unsigned)list))) == 0) {
+        for (int i = 0; i < 3; ++i) {  /* the items it wants, once the shop has them */
+            static const int k_list[3] = {6, 8, 10};  /* the Jump, the Warp, White out */
+            const int list = k_list[i];
+            /* the simulated season opens lists as the cartridge does; in Very Hard White out opens with the Jump */
+            const unsigned open = s_sim ? (list == 10 ? 6u : (unsigned)list) : very_hard_shop_line((unsigned)list);
+            if ((st->wish & ~r->items & (1u << i)) == 0 || rd8(0x036Eu + open) == 0) {
                 continue;
             }
             const uint32_t pr = price(list, 0);
-            if (pr <= r->credits) {
+            /* White out last, and only with money to spare: its parts matter more than its
+               extra fuel (two races' least prize set aside) */
+            const bool keeps = i < 2 || r->credits >= pr + 2u * LEAST;
+            if (pr <= r->credits && keeps) {
                 r->credits -= pr;
                 r->items |= (uint8_t)(1u << i);
-            } else {
-                saving = saving || pr <= r->credits + 2u * LEAST;  /* two races away: it waits */
+            } else if (pr > r->credits && pr <= r->credits + 2u * LEAST) {
+                saving = true;  /* two races away: it waits */
             }
         }
         for (int buys = 0; buys < 8 && !saving; ++buys) {
@@ -698,6 +708,12 @@ static uint32_t player_part(int p, int part) {
     return (p == 0 ? 0x0393u : 0x03C2u) + (unsigned)part;
 }
 
+/* White out's byte of a player's car: list 10, $039B ($0393 + 8, player 2's $03CA). Not player_part(p, 9):
+   that is $039C, the Infra-red. */
+static uint32_t player_whiteout(int p) {
+    return (p == 0 ? 0x0393u : 0x03C2u) + 8u;
+}
+
 bool vh_shield_dead(int c) {
     return s_racing && c >= 0 && c < VH_CARS && (c < players() ? s_player[c].dead : s_car[c].dead);
 }
@@ -730,11 +746,34 @@ static void players_step(unsigned steps) {
             }
         }
         q->money = money;
+        /* White out's owner (the owner's rule), while its items work: twice the fuel from a fuel
+           lane, half the shield from a repair lane. Dead, the lanes give as they do anybody: the
+           repair half while more than half is gone. */
+        const bool whiteout = rd8(player_whiteout(p)) != 0 && !q->dead;
+        uint32_t fuel = rd16(player_at(p, 0x56u)) | (uint32_t)rd16(player_at(p, 0x58u)) << 16;
         uint16_t damage = rd16(player_at(p, 0x5Au));
+        bool halved = false;
         if (damage < q->damage && q->damage > HALF && damage != 0) {  /* on a repair lane: half of it taken back */
             damage = (uint16_t)(q->damage - (q->damage - damage) / 2u);
             wr16(player_at(p, 0x5Au), damage);
+            halved = true;
         }
+        if (whiteout) {
+            if (damage < q->damage && damage != 0) {  /* on a repair lane: the other half of it */
+                if (!halved) {
+                    damage = (uint16_t)(q->damage - (q->damage - damage) / 2u);
+                    wr16(player_at(p, 0x5Au), damage);
+                }
+            }
+            if (fuel > q->fuel) {  /* on a fuel lane: twice the fuel the cartridge just gave */
+                const uint32_t full = (PLAYERS_FUEL + 1u) * 65536u - 1u;
+                const uint32_t more = fuel + (fuel - q->fuel);
+                fuel = more < full ? more : full;  /* kept as written: the next rise is the cartridge's alone */
+                wr16(player_at(p, 0x56u), (uint16_t)fuel);
+                wr16(player_at(p, 0x58u), (uint16_t)(fuel >> 16));
+            }
+        }
+        q->fuel = fuel;
         q->damage = damage;
         const bool dead = damage >= HALF;
         if (dead != q->dead && s_trace) {
@@ -765,7 +804,7 @@ static void players_step(unsigned steps) {
 static void race_start(int first) {
     lanes_read();
     for (int c = 1; c < VH_CARS && s_test_parts >= 0; ++c) {
-        s_field.car[c].items = 3;
+        s_field.car[c].items = 7;  /* every item: the Jump, the Warp, White out */
         for (int p = VH_PARTS - 1, v = s_test_parts; p >= 0; --p, v /= 10) {
             s_field.car[c].part[p] = (uint8_t)(v % 10 > 5 ? 5 : v % 10);
         }
@@ -786,6 +825,8 @@ static void race_start(int first) {
         }
         s_player[p].top = top_speed(part);
         s_player[p].money = player_money(p);
+        s_player[p].fuel = rd16(player_at(p, 0x56u)) | (uint32_t)rd16(player_at(p, 0x58u)) << 16;
+        s_player[p].damage = rd16(player_at(p, 0x5Au));
     }
     for (int c = first; c < VH_CARS; ++c) {
         RaceCar* k = &s_car[c];
@@ -1115,16 +1156,27 @@ static bool straight_ahead(unsigned seg, unsigned lap) {
     return true;
 }
 
+/* White out's owner, its items working: the lanes give it twice the fuel and half the shield. */
+static bool whiteout_works(const VhRival* r, const RaceCar* k) {
+    return (r->items & 4u) != 0 && !k->dead;  /* bit 2 of items */
+}
+
 /* One refresh's worth of a rival. */
 static void rival_step(const VhRival* r, RaceCar* k, int c, unsigned seg, unsigned lap) {
     const Style* st = style_of(c);
     const unsigned speed = k->speed >> 16;
     unsigned limit = k->fast != 0 ? k->fast : bend_speed(r, seg, lap);
     const Lane* under = k->air == 0 ? lane_under(c, seg) : NULL;
+    /* what a refresh on a lane gives this car: White out doubles the fuel and halves the repair
+       while its items work (dead, the shield already gives half past half damage) */
+    const bool whiteout = whiteout_works(r, k);
+    const uint32_t lane_fuel = whiteout ? 2u * LANE_FUEL : LANE_FUEL;
+    const uint32_t lane_repair = whiteout ? LANE_REPAIR / 2u : LANE_REPAIR;
     if (under != NULL && speed > 0) {
         /* the lane gives by the time on it: the foot off only if what is left of it, at this speed, is too little */
         const uint32_t time = (uint32_t)(under->to - seg) * 256u / speed;
-        if (under->kind == 1 ? k->fuel + time * 0x2000u < fuel_wanted(c, k, seg, lap) : k->damage > 0x5000u + time * 0x0200u) {
+        if (under->kind == 1 ? k->fuel + time * lane_fuel < fuel_wanted(c, k, seg, lap)
+                             : k->damage > 0x5000u + time * lane_repair) {
             limit = limit < STRIP ? limit : STRIP;
         }
     }
@@ -1168,9 +1220,9 @@ static void rival_step(const VhRival* r, RaceCar* k, int c, unsigned seg, unsign
     if (under != NULL && k->air == 0) {
         if (under->kind == 1) {
             const uint32_t full = (PLAYERS_FUEL + 1u) * 65536u - 1u;
-            k->fuel = k->fuel + 0x2000u < full ? k->fuel + 0x2000u : full;
+            k->fuel = k->fuel + lane_fuel < full ? k->fuel + lane_fuel : full;
         } else {
-            const unsigned gives = k->damage > HALF ? 0x0100u : 0x0200u;
+            const unsigned gives = k->damage > HALF ? lane_repair / 2u : lane_repair;
             k->damage = k->damage > gives ? (uint16_t)(k->damage - gives) : 0;
         }
     }
@@ -1266,6 +1318,9 @@ void vh_rivals_race_trace(unsigned long frame) {
                (unsigned)k->written, (unsigned)(k->fuel >> 16), (unsigned)(k->damage >> 8), (unsigned)k->nitros,
                (int)(int16_t)rd16(at(c, 0xFABB)));
     }
+    for (int p = 0; p < players(); ++p) {  /* the players' fuel and shield, as written for the rivals */
+        printf(" p%d:%u/%u", p, (unsigned)rd16(player_at(p, 0x58u)), (unsigned)(rd16(player_at(p, 0x5Au)) >> 8));
+    }
     printf("\n");
 }
 
@@ -1275,7 +1330,8 @@ void vh_rivals_race_over(void) {
 
 /* ---- the balance, simulated (--very-hard-season SEEDS PACE): developers ---- */
 
-/* Segments a car covers alone in `time` refreshes of the track in $047B. */
+/* Segments a car covers alone in `time` refreshes of the track in $047B. No lanes here: the fuel is held at
+   30 units and the shield only grows, so White out (which changes what lanes give) changes nothing. */
 static unsigned long solo(const VhRival* r, unsigned pace, unsigned time) {
     RaceCar k;
     memset(&k, 0, sizeof k);

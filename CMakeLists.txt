@@ -49,6 +49,15 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/sr
   COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_shop.h\"")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/mode1.c" APPEND PROPERTY COMPILE_DEFINITIONS
   "track_settings_load=port_vh_track_settings_load")
+# ... and the shop's texts of the unfinished item, read through very_hard_text.h ("Fuel pump" in Very Hard):
+# the typewriter and the sprites in text.c, the panel's block copied from bank $89 in shop.c (its flags
+# carry the two headers).
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/shop.c" PROPERTIES
+  COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_shop.h\" -include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_text.h\"")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/shop.c" APPEND PROPERTY COMPILE_DEFINITIONS TG3000_VERY_HARD_TEXT)
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/text.c" PROPERTIES
+  COMPILE_DEFINITIONS TG3000_VERY_HARD_TEXT
+  COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_text.h\"")
 target_include_directories(tg3000_logic PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src"
 )
@@ -191,6 +200,7 @@ add_executable(tg3000
   port/platform/very_hard_mod.c
   port/platform/very_hard_rivals.c
   port/platform/very_hard_shop.c
+  port/platform/very_hard_text.c
   port/platform/auto_drive.c
   port/platform/race_info.c
   port/platform/cheats.c
@@ -894,6 +904,16 @@ add_test(NAME game_very_hard_shop  # an engine bought, then another in the same 
 )
 set_tests_properties(game_very_hard_shop PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 9300 picture hash b390566d25774bf5"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_fuel_pump  # the cartridge's unfinished item as Very Hard's Fuel pump: its line, texts and picture
+  COMMAND tg3000 --movie tests/movies/very_hard_fuel_pump.txt --movie-offset 150 --fast --wram-poke 2800 0x3DC 0x0200 --very-hard-mod --very-hard-start --wram-poke 6000 0x374 0x0001 --frames 7302 --shot 7300 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_fuel_pump PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 7300 picture hash 7a2cbfe677ab25c6"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

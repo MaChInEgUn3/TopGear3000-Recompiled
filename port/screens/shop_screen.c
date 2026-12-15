@@ -86,7 +86,7 @@ static uint8_t g_obj_icons[SHOP_OBJ_ICONS_COUNT * 64u];
 static uint8_t g_blank_tile[64];
 static uint16_t g_bg2_map[32 * SHOP_BG2_ROWS];
 
-#define SHOP_MAX_SLICE_ROWS 64 /* the rows of g_shop_slices (assets.c): 51 since 2026-11-30 */
+#define SHOP_MAX_SLICE_ROWS 72 /* the rows of g_shop_slices (assets.c): 65 since White out's picture (2026-12-15) */
 #define SHOP_MAX_SLICE_TILES 134u /* the largest measured slice: Attractor, $10C0 bytes */
 static uint8_t g_slice_px[SHOP_MAX_SLICE_ROWS][SHOP_MAX_SLICE_TILES * 64u];
 static bool g_slice_built[SHOP_MAX_SLICE_ROWS];

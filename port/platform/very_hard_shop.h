@@ -17,7 +17,8 @@ uint16_t port_vh_shop_rd16(uint32_t at);
 
 /* Once a frame. The Jump opens before the seventh track, the first of the six night ones; the Infra-red, which
    only serves there, opened before the 35th, four of them gone: here it opens with the Jump, at 40,000, on the
-   menu's line after it (the menu ends at the first list closed). The Attractor and the Warp open when they did. */
+   menu's line after it (the menu ends at the first list closed). White out (the cartridge's unfinished item)
+   follows it there, at the cartridge's own price. Attractor and Warp open when they did. */
 void very_hard_shop_sync(void);
 
 /* The menu's line a list of the cartridge's is on, so where its open rows are counted ($036E). */

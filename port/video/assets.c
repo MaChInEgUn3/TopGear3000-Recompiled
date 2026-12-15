@@ -241,7 +241,9 @@ static const shop_picture_slice g_shop_slices[] = {
     {ASSET_SHOP_LIST_SPECIAL, 0x4F00u, 0x0280u, 256u},  /* list 9 bought */
     /* List 10 (White out) bought: the row its icon sends (shop_item_icon_10: $81:BCEA = offset
        $5180, size $40). The game never opens the list; only the White out mod does
-       (port/platform/whiteout_mod.h). The item has no picture of its own in the ROM. */
+       (port/platform/whiteout_mod.h) and Very Hard (its Fuel pump). */
+    {ASSET_SHOP_LIST_SPECIAL, 0x3C20u, 0x0BA0u, 276u},  /* list 10, White out: its spinning picture, between
+                                                       the Infra-Red's and the bought rows (Very Hard opens it) */
     {ASSET_SHOP_LIST_SPECIAL, 0x5180u, 0x0040u, 256u},  /* list 10 bought */
 };
 #define SHOP_SLICE_COUNT ((int)(sizeof(g_shop_slices) / sizeof(g_shop_slices[0])))

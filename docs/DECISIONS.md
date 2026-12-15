@@ -6570,6 +6570,28 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   colours of six tracks, the 7th, 27th, 28th, 29th, 45th and 47th, and nothing else; the cartridge sells it for
   160,000 before the 35th, four of them gone. The shop's menu ends at the first closed list, so in Very Hard it is
   the line after the Jump: shop.c goes by a list's number through tables, read here in that order.
+- **White out, a use at last** (the owner's): its owner gets twice the fuel from a fuel lane and half the
+  shield from a repair lane, for all twenty cars (the players' and the rivals'), and both stop while its
+  items fail (the shield past half), as every item does; the general rule already halves the repair past
+  half, so an owner's repair is effectively always the half rate. It opens with the Jump, at the 3rd
+  championship's first race, on the menu's line after the Infra-red, at the cartridge's own 180,000. The
+  race still shows its light and its four charges, and pressing it does nothing unless the White out mod is
+  on (whiteout_mod.c, which is off by default). Measured before the change: on six tracks (2nd to 33rd)
+  every rival ran its tank dry at least once, so the fuel binds and the trade is real. Measured after: a
+  rival's fuel per second on a lane went from 4.7 to 8.9 units, and its repair from 24.5 to 18.1 (traces
+  every 60 refreshes, `--very-hard-parts`; the player's alike). Which rivals want it is their style's: the
+  seven with the most liking for armor, whose shield lasts, so the slow repair costs them least. The
+  season's simulation has no lanes, so there it is only its price.
+  In Very Hard it is called **Fuel pump** (the owner asked for a new name; its 'P' icon fits it, so the
+  picture stays). Only the shop's texts change, and only their letters, each in its own place and length,
+  printed by the cartridge's own printers (`very_hard_text.c`): the list's label ($80:B3DA, 9), the item
+  panel's name ($81:B2A9, 9), model ($81:B2B7, 13), spec ($81:B2C8, 8), theory ($81:B2D4, 17) and use
+  ($81:B2E9, 17; typed from bank $81, `shop_item_picture`), and the NEW DEVELOPMENT lines ($85:DB54, $DB65, $DB77, $DB88: 16, 17, 16, 18).
+  USA only: the European and Japanese ROMs keep these texts elsewhere, and keep "White out".
+  Its item screen sends the cartridge's own spinning picture, between the Infra-Red's and the bought rows
+  (`+$3C20`, `$BA0` bytes of the items' block): never measured, since the cartridge never opens the list, it
+  stopped the port; now a row of `g_shop_slices` (assets.c). Test `game_very_hard_fuel_pump`: its line, panel and
+  picture, bought for 180,000 by hand the same day ($039B set, nothing else).
 - **Better drivers, all alike** (the owner, after playing: he won nearly every race of the first system): in a
   bend a rival keeps its foot down while the push it cannot answer still leaves it inside the road
   (`room_speed`), taking the bend from its inside; fewer misses (one in 5,000 refreshes of bend), more room

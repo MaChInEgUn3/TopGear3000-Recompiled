@@ -20,6 +20,9 @@ DIFFICULTY after HARD in the game's own OPTIONS.
   the worse shield more still.
 - **An old part is worth half its price** towards the next one, in your shop and in theirs. The Infra-red is sold
   with the Jump, before the first night track, and for 40,000.
+- **The cartridge's unfinished item, "Fuel pump"** (White out), is sold with the Jump too, after the
+  Infra-red, at its own 180,000: its owner gets twice the fuel from a fuel lane and half the repair from a
+  repair lane, and both stop while the shield is past half.
 - **Money found on the road is everybody's:** what you pick up, the nineteen rivals are paid too.
 - **At a system's end the ten last get a hand,** never as much as the tenth won.
 - **Twice the laps** (at most 8), the 47 tracks of Hard, and no prize under 30,000 (the original pays less

@@ -27,7 +27,7 @@ typedef struct {
     uint32_t credits;
     uint8_t part[VH_PARTS];  /* levels 0-5, as $0393-$0397 */
     uint8_t earned[4];       /* won in this system so far (the first saves had a style here) */
-    uint8_t items;           /* the items it owns: bit 0 the Jump, bit 1 the Warp */
+    uint8_t items;           /* the items it owns: bit 0 the Jump, bit 1 the Warp, bit 2 White out */
 } VhRival;
 
 typedef struct {
