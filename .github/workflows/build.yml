@@ -19,8 +19,9 @@ jobs:
 
       - name: Check no game data in git
         run: |
-          # allowed: the README's screenshots (docs/img/screens/) and the port's own icon art (port/res/)
-          if git ls-files | grep -v '^docs/img/screens/' | grep -v '^port/res/' | grep -iE '\.(sfc|smc|rom|bin|spc|png|jpg|jpeg|bmp|wav|ogg)$'; then
+          # allowed: the README's screenshots (docs/img/screens/), the port's own icon art (port/res/) and the
+          # vendored RetroArch presets' colour lookup pictures (port/third_party/slang-shaders/, not game data)
+          if git ls-files | grep -v '^docs/img/screens/' | grep -v '^port/res/' | grep -v '^port/third_party/slang-shaders/' | grep -iE '\.(sfc|smc|rom|bin|spc|png|jpg|jpeg|bmp|wav|ogg)$'; then
             echo "ERROR: game data or binary asset found in git!"
             exit 1
           fi
