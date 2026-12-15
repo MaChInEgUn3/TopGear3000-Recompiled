@@ -6,7 +6,9 @@
 
 #include "port.h"
 #include "settings.h"
+#include "very_hard_items.h"
 #include "very_hard_mod.h"
+#include "whiteout_mod.h"
 
 enum {
     OPEN = 0x036E,           /* the lists' open rows, a byte a list */
@@ -165,4 +167,9 @@ uint16_t port_vh_shop_rom16(uint32_t bus) {
         s_entry[player] = (uint16_t)(bus - 0x81A89Bu);
     }
     return rom16(bus);
+}
+
+/* very_hard_items.h: the race does not offer the Fuel pump, it works by itself. */
+uint8_t port_vh_race_item_byte(uint8_t at) {
+    return (at != 0 && very_hard_active() && !whiteout_mod_on()) ? 0 : at;
 }

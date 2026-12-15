@@ -13,6 +13,7 @@
 #include "rom_release.h"
 #include "savestate.h"
 #include "tg3000.h"
+#include "very_hard_items.h"
 
 typedef enum {
     ASSET_KIND_TILES_8BPP,
@@ -24,6 +25,12 @@ typedef enum {
     ASSET_KIND_RACESTART_SHUTTER,
     ASSET_KIND_RACESTART_PACK
 } asset_kind;
+
+/* A race marker's owned byte as race.c reads it: Very Hard hides the Fuel pump's 'P' (very_hard_items.h). */
+static uint8_t marker_owned(uint32_t adr) {
+    const uint8_t at = g_ram[adr];
+    return (adr == 0x039Bu || adr == 0x03CAu) ? port_vh_race_item_byte(at) : at;
+}
 
 typedef struct {
     const char* name;
@@ -2135,7 +2142,7 @@ void assets_note_hud_run(uint8_t run, uint16_t vram_word) {
            and no badge have no word to send, so no run of words ends here. */
         bool none = g_ram[0x03A7u] == 0u && g_ram[0x03D6u] == 0u;
         for (unsigned k = 0; k < 4u; ++k) {
-            none = none && g_ram[0x0398u + k] != 0u && g_ram[0x03C7u + k] != 0u;
+            none = none && marker_owned(0x0398u + k) != 0u && marker_owned(0x03C7u + k) != 0u;
         }
         if (none) {
             race2_word_run_done(0, NULL);
@@ -2150,7 +2157,7 @@ void assets_note_hud_run(uint8_t run, uint16_t vram_word) {
     }
     int due = 0;
     for (unsigned k = 0; k < 4u; ++k) {
-        g_race.marker_set[k] = g_ram[0x0398u + k];
+        g_race.marker_set[k] = marker_owned(0x0398u + k);
         due += g_race.marker_set[k] == 0u ? 1 : 0;
     }
     g_race.badge = g_ram[0x03A7u] != 0u;
@@ -2182,7 +2189,7 @@ static void race2_word_run_done(size_t n, const uint16_t* w) {
         for (unsigned p = 0; p < 2u && ok; ++p) {
             uint8_t* set = (p == 0u) ? g_race.marker_set : g_race.marker_set2;
             for (unsigned k = 0; k < 4u; ++k) {
-                set[k] = g_ram[flags[p] + k];
+                set[k] = marker_owned(flags[p] + k);
                 if (set[k] == 0u) {
                     ok = ok && at < n && w[at++] == 0x0157u;
                 }

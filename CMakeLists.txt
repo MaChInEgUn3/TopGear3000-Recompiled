@@ -55,6 +55,11 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/mode1.
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/shop.c" PROPERTIES
   COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_shop.h\" -include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_text.h\"")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/shop.c" APPEND PROPERTY COMPILE_DEFINITIONS TG3000_VERY_HARD_TEXT)
+# ... and the race's items: the Fuel pump works by itself, so the race neither shows its 'P' nor lets the
+# item buttons choose it (very_hard_items.h, a hook on race.c's rd8 for its two owned bytes).
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/race.c" APPEND PROPERTY COMPILE_DEFINITIONS TG3000_VERY_HARD_ITEMS)
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/race.c" APPEND_STRING PROPERTY COMPILE_FLAGS
+  " -include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_items.h\"")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/text.c" PROPERTIES
   COMPILE_DEFINITIONS TG3000_VERY_HARD_TEXT
   COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_text.h\"")
@@ -991,6 +996,17 @@ add_test(NAME game_very_hard_fuel_pump  # the cartridge's unfinished item as Ver
 )
 set_tests_properties(game_very_hard_fuel_pump PROPERTIES
   PASS_REGULAR_EXPRESSION "frame 7300 picture hash 7a2cbfe677ab25c6"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_fuel_pump_race  # the Fuel pump works by itself: the race shows no 'P' marker (very_hard_items.h)
+  COMMAND tg3000 ${_vh_race} --wram-poke 7000 0x398 0x0001 --wram-poke 7000 0x39A 0x0101 --frames 9002 --shot 9000 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_fuel_pump_race PROPERTIES
+  # the same picture as without the item ($039B 0); with the White out mod on it is e71bf5165baafc7b
+  PASS_REGULAR_EXPRESSION "frame 9000 picture hash 35dab436ebedb176"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

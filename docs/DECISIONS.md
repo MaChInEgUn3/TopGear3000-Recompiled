@@ -6574,9 +6574,12 @@ Race > Very Hard mod). The owner's design: docs/proposals/very-hard.md. `port/pl
   shield from a repair lane, for all twenty cars (the players' and the rivals'), and both stop while its
   items fail (the shield past half), as every item does; the general rule already halves the repair past
   half, so an owner's repair is effectively always the half rate. It opens with the Jump, at the 3rd
-  championship's first race, on the menu's line after the Infra-red, at the cartridge's own 180,000. The
-  race still shows its light and its four charges, and pressing it does nothing unless the White out mod is
-  on (whiteout_mod.c, which is off by default). Measured before the change: on six tracks (2nd to 33rd)
+  championship's first race, on the menu's line after the Infra-red, at the cartridge's own 180,000. It works
+  by itself, so the race does not offer it (the owner found the 'P' among the race's items): its marker
+  stays blank and the item buttons step over it, as over an item not carried (very_hard_items.h, a hook on
+  race.c's rd8 for $039B and $03CA, and the HUD's own reads in assets.c; test
+  game_very_hard_fuel_pump_race, the same picture as without the item). With the White out mod on, the
+  race offers it as before (whiteout_mod.c, off by default). Measured before the change: on six tracks (2nd to 33rd)
   every rival ran its tank dry at least once, so the fuel binds and the trade is real. Measured after: a
   rival's fuel per second on a lane went from 4.7 to 8.9 units, and its repair from 24.5 to 18.1 (traces
   every 60 refreshes, `--very-hard-parts`; the player's alike). Which rivals want it is their style's: the
