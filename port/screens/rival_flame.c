@@ -18,7 +18,7 @@ enum {
     CAR_SIZE = 0x35,
     OWN = 0x69BC,       /* the scale the player's car is drawn at: what the fire's drawings are made for */
     NEAR = OWN * 9 / 20,  /* from here up the steady fire, 12 x 10 points at least, is not too big */
-    FAR = OWN / 6,      /* a car of some 10 points: nothing to see farther */
+    FAR = OWN / 8,      /* a car of some 10 points: nothing to see farther */
     MIDDLE = 14,        /* the fire's middle above the car's own point, in the lists */
     SPARK = 0x0000,     /* the fire's first step: a streak of 12 x 4 points */
     STEADY = 0x0098,    /* its three steady steps, 8 apart */
@@ -68,8 +68,12 @@ void rival_flame_car(const uint16_t head[9]) {
     if (s_phase & 0x8000) {  /* the nearest rival with a fire, the first one sent, says which */
         s_phase = (uint16_t)(head[7] >= NEAR ? STEADY + 8u * (beat * 5u % 3u) : SPARK);
     }
-    if (head[7] < NEAR && (s_phase != SPARK || beat % 4u == 3u)) {  /* (the streak flickers) */
-        return;
+    const bool small = head[7] < NEAR;
+    if (small && s_phase != SPARK && s_phase < STEADY) {
+        return;  /* the player's fire starting: its rings are too big for a car that far */
+    }
+    if (small && s_phase == SPARK && beat % 8u == 7u) {
+        return;  /* (the streak flickers) */
     }
     const unsigned scale = head[7] < OWN ? head[7] : OWN;
     const unsigned down = MIDDLE - MIDDLE * scale / OWN;
@@ -81,6 +85,9 @@ void rival_flame_car(const uint16_t head[9]) {
     for (int list = 0; list < 2; ++list, at += 2) {
         for (uint16_t w; (w = bus_rd16(at)) != 0 && (uint16_t)(rd16(DP + 0x1A) - y) > 8u; at += 6) {
             uint16_t out[2][2];
+            if (small && s_phase != SPARK && (int16_t)bus_rd16(at + 2u) > -16) {
+                continue;  /* the steady ball's upper half: some 12 x 5 points */
+            }
             const unsigned n = port_tap_part(w, (uint16_t)(bus_rd16(at + 2u) + down), bus_rd16(at + 4u), out);
             for (unsigned i = 0; i < n; ++i) {
                 wr16(0x1576u + y, out[i][0]);

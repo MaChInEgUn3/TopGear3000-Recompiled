@@ -474,6 +474,10 @@ static void run_nmi_dispatch(void) {
     }
 }
 
+bool port_in_second_task(void) {
+    return g_in_task2;
+}
+
 /* Task 2's first frame on its own stack: the game's task, then back to task 1 for good. */
 static void task2_main(void) {
     g_task2_fn(0x0200);

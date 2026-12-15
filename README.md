@@ -113,8 +113,9 @@ The items below are **goals, not promises**:
   optional, with the original experience the default)
 * The 3D race's next phase (five are in, experimental, on all three cartridges): a camera that
   leans with the car
-* **Very Hard** (a mod): every rival with a real chance, with its own credits, parts, fuel and shield
-  ([design](docs/proposals/very-hard.md))
+* **Very Hard** (a mod): every rival with a real chance, with its own credits, parts, fuel and shield;
+  the cartridge's unfinished item, "Fuel pump", is sold with the Jump and gives its owner twice the fuel
+  and half the repair on the lanes ([design](docs/proposals/very-hard.md))
 
 ## FAQ
 

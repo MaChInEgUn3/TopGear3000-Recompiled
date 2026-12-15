@@ -20,6 +20,11 @@ void port_input_set_test_mask_player(int player, uint16_t mask);
 /* Typing a password in (password_typer.c): while active, controller 1 reads `mask` alone and the
    player's buttons (keyboard, controllers, a test movie's) are hidden from the game. */
 void port_input_set_typer(bool active, uint16_t mask);
+/* Very Hard: buttons of player 0 or 1 the game does not get (an item that fails); 0: none. True while the
+   player holds one of them. */
+bool port_input_set_dead(int player, uint16_t mask);
+/* Whether the game runs its second task now (the second player's half of the menus and the shop). */
+bool port_in_second_task(void);
 /* Test only: report player 2, 3 or 4 (`player` 1-3) plugged in whatever the controllers: player 2
    a standard controller in port 2 (during --movie replay), 3 or 4 a multitap there ("# pad3:
    present", "# pad4: present" in the movie). */

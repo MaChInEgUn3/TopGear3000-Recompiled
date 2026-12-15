@@ -26,8 +26,8 @@ enum { VH_ENGINE, VH_TIRES, VH_GEARBOX, VH_ARMOR, VH_BOOST };  /* the shop's lis
 typedef struct {
     uint32_t credits;
     uint8_t part[VH_PARTS];  /* levels 0-5, as $0393-$0397 */
-    uint8_t spare[4];        /* a style drawn by chance, in the first saves; each name has its own now */
-    uint8_t items;           /* the items it owns: bit 0 the Jump, bit 1 the Warp */
+    uint8_t earned[4];       /* won in this system so far (the first saves had a style here) */
+    uint8_t items;           /* the items it owns: bit 0 the Jump, bit 1 the Warp, bit 2 White out */
 } VhRival;
 
 typedef struct {
@@ -49,6 +49,9 @@ void vh_rivals_new(unsigned skipped);
 bool vh_rivals_burning(int c);
 /* The prizes of the race just run: the order at $0446. */
 void vh_rivals_prizes(void);
+/* A system's end, the points ($041C) still there: the ten last get a part of what they earned less than the
+   tenth (the owner's rule), so that nobody is left behind for good and nobody gains by being last. */
+void vh_rivals_system_end(void);
 /* The least a race pays any of the twenty cars, the players' too (a player past the tenth is out). */
 uint32_t vh_rivals_least_prize(void);
 /* Their visit to the shop: the rows open to the player ($036F-$0373), at the player's prices. */
@@ -56,7 +59,12 @@ void vh_rivals_shop(void);
 /* Before the game's own step of a car in a race (car_road_step, $81:F887; the record's offset): the
    rival's sums for the refreshes that step stands for ($1E9E, as the player's car). */
 void vh_rivals_car_step(uint16_t record);
+/* After the game's step of the same car: its place across the road is this module's (a bend pushes it, the
+   grass slows it, an object stops it, as the player's car; the game's own keeps rivals on the road). */
+void vh_rivals_car_after(uint16_t record);
 void vh_rivals_race_trace(unsigned long frame);
+/* In a Very Hard race: whether car `c`'s items are dead, its shield at half or less (a player's: 0 and 1). */
+bool vh_shield_dead(int c);
 /* In a Very Hard race: a fuel (1) or repair (2) lane within `reach` segments, and its place across. */
 bool vh_lane_ahead(int kind, unsigned seg, unsigned reach, int* side);
 /* The road's bend at a segment (its push to the right when positive), and the speed tires of a level

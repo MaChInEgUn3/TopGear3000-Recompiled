@@ -21,6 +21,7 @@
 #include "misc_internal.h"
 #include "password.h"
 #include "platform.h"
+#include "port.h"
 #include "race.h"
 #include "road.h"
 #include "savestate.h"
@@ -28,6 +29,7 @@
 #include "tg3000.h"
 #include "track.h"
 #include "very_hard_rivals.h"
+#include "very_hard_shop.h"
 
 enum {
     MODE = 0x03DC,        /* bits 8-9: the difficulty */
@@ -43,6 +45,9 @@ static const char k_line[] = "DIFFICULTY VERY HARD";  /* the cartridge's: "DIFFI
 static bool s_on PORT_UNSAVED = false;
 static bool s_trace PORT_UNSAVED = false;
 
+enum { LIT = 0x0F00, DARK = 0x0500 };  /* the race's brightness, and with the Infra-red failing */
+static bool s_dark;
+static bool s_pressed[2];        /* a dead item's button held at the last refresh */
 static bool s_flag;              /* Very Hard, while the game's own difficulty is hard */
 static unsigned s_field;         /* the DIFFICULTY line shown at the last refresh, the game's */
 static unsigned long s_seen;     /* ... and when */
@@ -85,8 +90,44 @@ static void set_flag(bool on, const char* why) {
     s_flag = on;
 }
 
+/* The item buttons of a player whose shield is at half or less (vh_shield_dead): the game does not get them,
+   so no charge is spent, and a press is answered with the empty boost's sound. */
+static void dead_items(void) {
+    static const uint16_t k_use[2] = {0x03A1, 0x03D0};   /* player_controls' key for the item in use */
+    static const uint16_t k_side[2] = {0x8000, 0x2000};  /* the sound's side */
+    for (int p = 0; p < 2; ++p) {
+        const bool dead = s_flag && vh_shield_dead(p);
+        const bool held = port_input_set_dead(p, dead ? rd16(k_use[p]) : 0);
+        if (held && !s_pressed[p]) {
+            sound_request(0xFF1C, k_side[p]);
+        }
+        s_pressed[p] = held;
+    }
+}
+
+/* The Infra-red failing, on the tracks it changes (the night ones): its colours were loaded with the race, so
+   the picture goes dark instead, by the game's own fade ($0146 its step, $0148 where it goes). One player
+   only: the brightness is the whole screen's. */
+static void dead_infrared(void) {
+    const uint32_t at = 2u * rd16(0x047B);
+    const bool fails = s_flag && vh_shield_dead(0) && (rd16(MODE) & 0x0003) == 0 && rd8(0x039C) != 0
+                       && rom16(0x8395F1u + at) != rom16(0x839583u + at);
+    if (fails == s_dark || rd16(0x0146) != 0 || rd16(0x0148) != (s_dark ? DARK : LIT)) {
+        if (!fails && rd16(0x0148) != DARK) {
+            s_dark = false;  /* the race's own fade has taken over */
+        }
+        return;
+    }
+    s_dark = fails;
+    wr16(0x0148, fails ? DARK : LIT);
+    wr16(0x0146, fails ? 0xFF80 : 0x0080);
+}
+
 void very_hard_mod_sync(unsigned long frame) {
     s_frame = frame;
+    dead_items();
+    dead_infrared();
+    very_hard_shop_sync();
     if (!s_flag) {
         return;
     }
@@ -405,6 +446,9 @@ void port_vh_champ_screen(bool first) {
 }
 
 bool port_vh_player_in_top5(void) {
+    if (s_running && s_raced && very_hard_active()) {
+        vh_rivals_system_end();  /* before the points are cleared */
+    }
     const bool out = player_in_top5();
     if (out && s_running && s_raced && very_hard_active()) {  /* a system's end, the player not going on */
         s_save.now = s_save.system;  /* CONTINUE: that system again, from its first race */
@@ -490,4 +534,7 @@ void port_vh_car_road_step(uint16_t car) {
         vh_rivals_car_step(car);
     }
     car_road_step(car);
+    if (very_hard_active()) {
+        vh_rivals_car_after(car);
+    }
 }

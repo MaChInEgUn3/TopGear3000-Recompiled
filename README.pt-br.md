@@ -115,7 +115,9 @@ Os itens abaixo são **metas, não promessas**:
 * A próxima fase da corrida 3D (cinco já estão aqui, experimentais, nos três cartuchos): uma
   câmera que inclina com o carro
 * **Very Hard** (um mod): todos os rivais com chance de verdade, com créditos, peças, combustível e
-  escudo próprios ([desenho](docs/proposals/very-hard.md), em inglês)
+  escudo próprios; o item que o original deixou inacabado, o "Fuel pump" (White out), é vendido junto com
+  o Jump e dá ao dono o dobro do combustível e metade do conserto nas faixas
+  ([desenho](docs/proposals/very-hard.md), em inglês)
 
 ## Perguntas frequentes (FAQ)
 

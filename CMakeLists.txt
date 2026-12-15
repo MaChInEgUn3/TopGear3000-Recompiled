@@ -43,8 +43,21 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/boot.c
   "track_snap=port_vh_track_snap;result_tally=port_vh_result_tally;prize_money_award=port_vh_prize_money_award;champ_screen=port_vh_champ_screen;player_in_top5=port_vh_player_in_top5")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/race.c" APPEND PROPERTY COMPILE_DEFINITIONS
   "track_settings_load=port_vh_track_settings_load;sound_request_cooldown=port_vh_sound_request_cooldown;car_road_step=port_vh_car_road_step")
+# ... and the shop's prices, read through very_hard_shop.h (an old part traded in).
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/shop.c" PROPERTIES
+  COMPILE_DEFINITIONS TG3000_SHOP_PRICES
+  COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_shop.h\"")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/mode1.c" APPEND PROPERTY COMPILE_DEFINITIONS
   "track_settings_load=port_vh_track_settings_load")
+# ... and the shop's texts of the unfinished item, read through very_hard_text.h ("Fuel pump" in Very Hard):
+# the typewriter and the sprites in text.c, the panel's block copied from bank $89 in shop.c (its flags
+# carry the two headers).
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/shop.c" PROPERTIES
+  COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_shop.h\" -include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_text.h\"")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/shop.c" APPEND PROPERTY COMPILE_DEFINITIONS TG3000_VERY_HARD_TEXT)
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src/text.c" PROPERTIES
+  COMPILE_DEFINITIONS TG3000_VERY_HARD_TEXT
+  COMPILE_FLAGS "-include \"${CMAKE_CURRENT_SOURCE_DIR}/port/platform/very_hard_text.h\"")
 target_include_directories(tg3000_logic PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/extern/tg3000-decomp/src"
 )
@@ -186,6 +199,8 @@ set(TG3000_PORT_SOURCES
   port/platform/whiteout_mod.c
   port/platform/very_hard_mod.c
   port/platform/very_hard_rivals.c
+  port/platform/very_hard_shop.c
+  port/platform/very_hard_text.c
   port/platform/auto_drive.c
   port/platform/race_info.c
   port/platform/cheats.c
@@ -925,7 +940,7 @@ add_test(NAME game_very_hard_race
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_race PROPERTIES
-  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]272/118/32/39/2/-64 2:2[+]276/118/9/0/2/10 3:2[+]243/119/9/75/2/191"
+  PASS_REGULAR_EXPRESSION "at 11940 1:2[+]225/138/28/0/2/56 2:2[+]252/110/29/0/2/-186 3:2[+]286/122/22/8/2/-65"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -935,17 +950,47 @@ add_test(NAME game_very_hard_rival_nitro  # a rival's nitro seen: the game's own
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_rival_nitro PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 8780 picture hash aaa724050b95fc28"
+  PASS_REGULAR_EXPRESSION "frame 8780 picture hash 5dbe123aa5bfb4d7"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
 )
 add_test(NAME game_very_hard_both_nitros  # ... and the player's own fire starting beside it (its step is not always a whole one)
-  COMMAND tg3000 ${_vh_race} --wram-poke 8610 0x231 0x0100 --frames 8624 --shot 8622 -
+  COMMAND tg3000 ${_vh_race} --wram-poke 8766 0x231 0x0100 --frames 8782 --shot 8780 -
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_both_nitros PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 8622 picture hash 08561152a87b7ea3"
+  PASS_REGULAR_EXPRESSION "frame 8780 picture hash 863fae6ba8e31969"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_shield  # the shield at half: the items fail, the Infra-red's picture goes dark; then repaired
+  COMMAND tg3000 ${_vh_race} --wram-poke 9200 0x25A 0x9000 --wram-poke 9700 0x25A 0 --wram-poke 7000 0x444 0x1A --wram-poke 7000 0x39B 0x0100 --frames 9602 --shot 9600 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_shield PROPERTIES
+  PASS_REGULAR_EXPRESSION "player 1's items fail.*frame 9600 picture hash c9094b9f27ff4033"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_shop  # an engine bought, then another in the same visit: the old one traded in, 188000 left of 900000
+  COMMAND tg3000 --movie tests/movies/very_hard_shop.txt --movie-offset 150 --fast --wram-poke 2800 0x3DC 0x0200 --very-hard-mod --very-hard-start --cheat-shop-unlock --wram-poke 7000 0x393 1 --wram-poke 7000 0x390 0x0090 --frames 9302 --shot 9300 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_shop PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 9300 picture hash b390566d25774bf5"
+  FAIL_REGULAR_EXPRESSION "FATAL|unported"
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
+  SKIP_RETURN_CODE 77
+)
+add_test(NAME game_very_hard_fuel_pump  # the cartridge's unfinished item as Very Hard's Fuel pump: its line, texts and picture
+  COMMAND tg3000 --movie tests/movies/very_hard_fuel_pump.txt --movie-offset 150 --fast --wram-poke 2800 0x3DC 0x0200 --very-hard-mod --very-hard-start --wram-poke 6000 0x374 0x0001 --frames 7302 --shot 7300 -
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(game_very_hard_fuel_pump PROPERTIES
+  PASS_REGULAR_EXPRESSION "frame 7300 picture hash 7a2cbfe677ab25c6"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77
@@ -955,7 +1000,7 @@ add_test(NAME game_very_hard_long_clock  # the race clock past ten minutes: 10 a
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 set_tests_properties(game_very_hard_long_clock PROPERTIES
-  PASS_REGULAR_EXPRESSION "frame 9300 picture hash e830e393bc2efa84"
+  PASS_REGULAR_EXPRESSION "frame 9300 picture hash 9dc15f801b79baf0"
   FAIL_REGULAR_EXPRESSION "FATAL|unported"
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;TG3000_HEADLESS=1"
   SKIP_RETURN_CODE 77

@@ -89,7 +89,8 @@
   renamed calls in the decomp's menus.c, boot.c, race.c and mode1.c (CMakeLists.txt); the second: the rivals'
   careers and, at the sync point, their engines, lines, fuel, damage, nitro, Jump and Warp, written as
   speeds (`$FACB`), sideways speeds (`$FADB`) and heights (`$FABF`), with a style a driver's name
-  (`k_style`); saved modules; `port/screens/rival_flame.c`, called by `race_tap.c`, puts the game's own nitro
+  (`k_style`), their places across the road and the shield's rules of all twenty cars; saved modules;
+  `very_hard_shop.c`: the shop's prices with an old part traded in; `port/screens/rival_flame.c`, called by `race_tap.c`, puts the game's own nitro
   fire behind a rival that burns one), `auto_drive.c`
   (developers, `--auto-drive`: drives player 1's car through controller 1, to measure and test races),
   `race_info.c` + `.h` (read only: the top five, fuel and
