@@ -70,7 +70,7 @@ static void make_picture(uint32_t* fb, int w, int h) {
             const uint32_t r = ((255u - fx) * (255u - fy)) / 255u + fx * fy / 255u;
             const uint32_t g = (fx * (255u - fy)) / 255u + (255u - fx) * fy / 255u;
             const uint32_t b = ((255u - fx) + (255u - fy)) / 2u;
-            fb[(size_t)y * (size_t)w + (size_t)x] = 0xFF000000u | b << 16 | g << 8 | r;
+            fb[(size_t)y * (size_t)w + (size_t)x] = 0xFF000000u | r << 16 | g << 8 | b;
         }
     }
 }
@@ -127,7 +127,9 @@ static void check_size(SDL_Renderer* renderer, int w, int h) {
         for (int y = 0; y < h; ++y) {
             const uint32_t* row = (const uint32_t*)((const uint8_t*)argb->pixels + (size_t)y * (size_t)argb->pitch);
             for (int x = 0; x < w; ++x) {
-                const uint32_t want = fb[(size_t)y * (size_t)w + (size_t)x];
+                // the shader's swap of the ARGB picture: what went in as red comes out as blue
+                const uint32_t in = fb[(size_t)y * (size_t)w + (size_t)x];
+                const uint32_t want = (in & 0xFF00FF00u) | (in >> 16 & 0xFFu) | (in & 0xFFu) << 16;
                 const uint32_t have = row[x];
                 for (int sh = 0; sh <= 16; sh += 8) {
                     const int d = (int)((want >> sh) & 0xFFu) - (int)((have >> sh) & 0xFFu);
@@ -150,7 +152,9 @@ static void check_size(SDL_Renderer* renderer, int w, int h) {
                 for (int i = 0; i < 2; ++i) {
                     const int y = ys[j], x = xs[i];
                     const uint32_t* row = (const uint32_t*)((const uint8_t*)argb->pixels + (size_t)y * (size_t)argb->pitch);
-                    printf("corner (%d,%d): got %08X want %08X\n", x, y, row[x], fb[(size_t)y * (size_t)w + (size_t)x]);
+                    const uint32_t in = fb[(size_t)y * (size_t)w + (size_t)x];
+                    printf("corner (%d,%d): got %08X want %08X\n", x, y, row[x],
+                           (in & 0xFF00FF00u) | (in >> 16 & 0xFFu) | (in & 0xFFu) << 16);
                 }
             }
         }

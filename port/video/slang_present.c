@@ -711,8 +711,8 @@ static bool read_back(SDL_Renderer* renderer, unsigned int pbo, int w, int h, bo
         return false;
     }
     /* straight from the mapped buffer into the texture's pixels, a row at a time: the GL's
-       read-back is RGBA bytes (a little-endian word A,B,G,R), SDL's texture ARGB8888 (a word
-       A,R,G,B), so red and blue swap; the chain's result is already top-down */
+       read-back is RGBA bytes (src[0] red, src[2] blue), SDL's texture ARGB8888 a word A,R,G,B,
+       so red goes to bits 16-23 and blue to 0-7; the chain's result is already top-down */
     void* locked = NULL;
     int locked_pitch = 0;
     if (!SDL_LockTexture(g.texture, NULL, &locked, &locked_pitch)) {
@@ -725,7 +725,7 @@ static bool read_back(SDL_Renderer* renderer, unsigned int pbo, int w, int h, bo
         const uint8_t* src = mapped + (size_t)y * (size_t)w * 4u;
         uint32_t* dst = (uint32_t*)((uint8_t*)locked + (size_t)y * (size_t)locked_pitch);
         for (int x = 0; x < w; ++x) {
-            dst[x] = (uint32_t)src[3] << 24 | (uint32_t)src[2] << 16 | (uint32_t)src[1] << 8 | (uint32_t)src[0];
+            dst[x] = (uint32_t)src[3] << 24 | (uint32_t)src[0] << 16 | (uint32_t)src[1] << 8 | (uint32_t)src[2];
             src += 4;
         }
     }
