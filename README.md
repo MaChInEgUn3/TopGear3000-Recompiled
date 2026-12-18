@@ -52,6 +52,8 @@ The port running natively (each of these screens is checked pixel for pixel agai
 * [FAQ](#faq)
 * [Settings](#settings)
 * [3D race (experimental)](#3d-race-experimental)
+* [Very Hard (a mod)](#very-hard-a-mod)
+* [RetroArch shader presets](#retroarch-shader-presets-librashader)
 * [In-game menu](#in-game-menu)
 * [Building](#building)
 * [Project Layout](#project-layout)
@@ -77,8 +79,8 @@ Wherever the port meets something not yet checked against the original, it stops
 
 An **experimental 3D race** is in (off by default; see [3D race](#3d-race-experimental)). No
 widescreen exists yet; quick save states do (F5 / F9, ten slots, kept after the game quits,
-see [Quick save states](#quick-save-states-f5--f9)), and one optional mod (off by default:
-[Bonus B](#secret-bonuses)). Settings and key mapping: see [Settings](#settings).
+see [Quick save states](#quick-save-states-f5--f9)), and optional mods (off by default), the
+largest of them **[Very Hard](#very-hard-a-mod)**, a fourth difficulty where all twenty cars race by your rules. Settings and key mapping: see [Settings](#settings).
 
 | Step | Milestone | State |
 |---|---|---|
@@ -113,9 +115,6 @@ The items below are **goals, not promises**:
   optional, with the original experience the default)
 * The 3D race's next phase (five are in, experimental, on all three cartridges): a camera that
   leans with the car
-* **Very Hard** (a mod): every rival with a real chance, with its own credits, parts, fuel and shield;
-  the cartridge's unfinished item, "Fuel pump", is sold with the Jump and gives its owner twice the fuel
-  and half the repair on the lanes ([design](docs/proposals/very-hard.md))
 
 ## FAQ
 
@@ -249,7 +248,7 @@ controller4=auto
   out, a mod"),
   `very_hard_mod` turns on a third **mod** (`false` by default): **Very Hard**, a fourth DIFFICULTY after
   HARD in the game's OPTIONS, where all twenty cars race with your own rules, earn and buy parts, each driver in its own style; its
-  championship is saved by itself in `saves/very_hard.sav` (docs/DECISIONS.md, "Very Hard, a mod"),
+  championship is saved by itself in `saves/very_hard.sav` (see [Very Hard](#very-hard-a-mod)),
   `race_top5` writes the first five drivers' names on a one-player race, `race_map5` marks the first
   five cars on the race's map (the leader yellow, the others white; one or two players) and
   `race_percent` writes the fuel and the car's protection as percentages (all `false` by default),
@@ -387,6 +386,51 @@ mean colour, so they do not shimmer.
 The cards are still flat pictures (a car seen from a higher camera shows the same side the game
 draws). How it works, what is exact and what is approximated, and why it is not an emulator:
 docs/DECISIONS.md, "3D mode (experimental)" and "3D mode, phase 2" to "3D mode, phase 5: hardening".
+
+## Very Hard (a mod)
+
+**Not in the original game, off by default.** A fourth difficulty after HARD, made to be hard without
+cheating: all twenty cars race by the same rules, yours included. The same parts give the same speed,
+theirs and yours, and nobody is faster by name.
+
+**How to play it**
+1. In the menu above the picture, turn on **Race > Very Hard mod** (or `very_hard_mod=true` in `tg3000.ini`).
+2. In the game's OPTIONS, press DIFFICULTY past HARD until it says **VERY HARD**.
+3. Start a championship. It is saved by itself after each race, in `saves/very_hard.sav`: there are no
+   passwords here, and the menu's PASSWORD becomes **CONTINUE**. When you update the port, copy the
+   `saves` folder next to the new program.
+
+Finish a race out of the first ten and CONTINUE takes you back to that race; end a system out of the
+first five and it takes you back to where that system began.
+
+**The rivals**
+* Nineteen drivers with careers: all begin with your car, win prizes and secret bonuses, and buy parts
+  and items at your prices. Some spend at once, others save for a bigger part.
+* Each name has a style of its own, the same in every championship: what it buys, how it starts, when it
+  burns its nitros.
+* They need what you need: they use the fuel and repair lanes, run dry, miss bends, and hit signs and trees.
+
+**The race**
+* Twice the laps of Hard (at most 8), on the same 47 tracks. You start the first race last; the rivals'
+  places in it are drawn by lot.
+* **The shield matters.** Every fifth of it lost takes a tenth of the speed. At half, the nitro and every
+  item fail until it is repaired. In a bump, the car with the worse shield loses more.
+
+**The money**
+* No prize is under 30,000, for any of the twenty.
+* Money you find on the road is paid to every rival too.
+* An old part is worth half its price towards the next one.
+* At a system's end, the ten last get some help, never as much as the tenth won.
+
+**The shop**
+* The **Infra-red** is sold early, with the Jump, for 40,000.
+* The **Fuel pump** is the item the cartridge left unfinished ("White out"), sold with the Jump for
+  180,000. Its owner gets twice the fuel from a fuel lane, but half the repair from a repair lane. It works
+  by itself, and stops while half the shield or more is gone. (The European and Japanese cartridges keep
+  the name "White out".)
+
+A tip: do not hold the throttle during the countdown. Press it when the light says GO, or the car stands
+still for a moment. The whole design, with the measurements: docs/DECISIONS.md, "Very Hard, a mod".
 
 ## RetroArch shader presets (librashader)
 

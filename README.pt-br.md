@@ -52,6 +52,8 @@ O port rodando nativamente (cada uma destas telas é conferida pixel a pixel com
 * [Perguntas frequentes (FAQ)](#perguntas-frequentes-faq)
 * [Configurações](#configurações)
 * [Corrida 3D (experimental)](#corrida-3d-experimental)
+* [Very Hard (um mod)](#very-hard-um-mod)
+* [Presets de shader do RetroArch](#presets-de-shader-do-retroarch-librashader)
 * [Menu dentro do jogo](#menu-dentro-do-jogo)
 * [Como compilar](#como-compilar)
 * [Estrutura do projeto](#estrutura-do-projeto)
@@ -77,8 +79,9 @@ Onde o port encontra algo ainda não conferido com o original, ele para com uma 
 
 Já existe uma **corrida 3D experimental** (desligada por padrão; veja
 [Corrida 3D](#corrida-3d-experimental)). Ainda não há widescreen; já há estados salvos rápidos (F5 / F9, dez espaços, guardados depois que
-o jogo fecha, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)) e um mod
-opcional (desligado por padrão: [Bônus B](#bônus-secretos)). Configurações e mapeamento de
+o jogo fecha, veja [Estados salvos rápidos](#estados-salvos-rápidos-f5--f9)) e mods
+opcionais (desligados por padrão), o maior deles o **[Very Hard](#very-hard-um-mod)**, uma quarta dificuldade em que os
+vinte carros correm com as suas regras. Configurações e mapeamento de
 teclas: veja [Configurações](#configurações).
 
 | Etapa | Marco | Estado |
@@ -114,10 +117,6 @@ Os itens abaixo são **metas, não promessas**:
   e volumes separados de música e efeitos, todas opcionais, com a experiência original como padrão)
 * A próxima fase da corrida 3D (cinco já estão aqui, experimentais, nos três cartuchos): uma
   câmera que inclina com o carro
-* **Very Hard** (um mod): todos os rivais com chance de verdade, com créditos, peças, combustível e
-  escudo próprios; o item que o original deixou inacabado, o "Fuel pump" (White out), é vendido junto com
-  o Jump e dá ao dono o dobro do combustível e metade do conserto nas faixas
-  ([desenho](docs/proposals/very-hard.md), em inglês)
 
 ## Perguntas frequentes (FAQ)
 
@@ -251,7 +250,7 @@ controller4=auto
   `very_hard_mod` liga um terceiro **mod** (`false` por padrão): o **Very Hard**, uma quarta DIFFICULTY
   depois do HARD nas OPTIONS do jogo, em que os vinte carros correm de verdade, com as mesmas regras do
   seu, ganham prêmios e compram peças, cada piloto com o seu jeito; o campeonato é salvo sozinho em `saves/very_hard.sav`
-  (docs/DECISIONS.md, "Very Hard, a mod"),
+  (veja [Very Hard](#very-hard-um-mod)),
   `race_top5` escreve os nomes dos cinco primeiros na corrida de um jogador, `race_map5` marca os
   cinco primeiros no mapa da corrida (o líder em amarelo, os outros em branco; um ou dois jogadores) e
   `race_percent` mostra a
@@ -392,6 +391,51 @@ Os cartões ainda são desenhos planos (um carro visto de uma câmera mais alta 
 que o jogo desenha). Como funciona, o que é exato e o que é aproximado, e por que não é um
 emulador: docs/DECISIONS.md, "3D mode (experimental)" e de "3D mode, phase 2" a "3D mode, phase 5: hardening"
 (em inglês).
+
+## Very Hard (um mod)
+
+**Não existe no jogo original e vem desligado.** É uma quarta dificuldade, depois do HARD, feita para ser
+difícil sem roubar: os vinte carros correm com as mesmas regras, o seu também. As mesmas peças dão a mesma
+velocidade, para eles e para você, e ninguém é mais rápido só pelo nome.
+
+**Como jogar**
+1. No menu acima da imagem, ligue **Corrida > Mod Very Hard** (ou `very_hard_mod=true` no `tg3000.ini`).
+2. Nas OPTIONS do jogo, passe a DIFFICULTY do HARD até aparecer **VERY HARD**.
+3. Comece um campeonato. Ele é salvo sozinho depois de cada corrida, em `saves/very_hard.sav`: aqui não há
+   senhas, e o PASSWORD do menu vira **CONTINUE**. Quando atualizar o port, copie a pasta `saves` para o
+   lado do programa novo.
+
+Se você terminar uma corrida fora dos dez primeiros, o CONTINUE volta para aquela corrida; se terminar um
+sistema fora dos cinco primeiros, volta para o começo daquele sistema.
+
+**Os rivais**
+* São dezenove pilotos com carreira: todos começam com o mesmo carro que você, ganham prêmios e bônus
+  secretos, e compram peças e itens pelos seus preços. Uns gastam logo, outros juntam para uma peça maior.
+* Cada nome tem um jeito próprio, o mesmo em todo campeonato: o que compra, como larga, quando usa os nitros.
+* Eles precisam do que você precisa: usam as faixas de combustível e de conserto, ficam sem gasolina, erram
+  curvas e batem em placas e árvores.
+
+**A corrida**
+* O dobro das voltas do Hard (no máximo 8), nas mesmas 47 pistas. Na primeira corrida você larga em último, e
+  o lugar dos rivais é sorteado.
+* **O escudo pesa.** Cada quinto perdido tira um décimo da velocidade. Na metade, o nitro e todos os itens
+  param até você consertar. Numa batida, quem está com o escudo pior perde mais.
+
+**O dinheiro**
+* Nenhum prêmio é menor que 30.000, para nenhum dos vinte.
+* O dinheiro que você acha na pista também é pago a todos os rivais.
+* Uma peça velha vale metade do preço na troca pela próxima.
+* No fim de cada sistema, os dez últimos recebem uma ajuda, nunca tanto quanto o décimo ganhou.
+
+**A loja**
+* O **Infra-red** é vendido cedo, junto com o Jump, por 40.000.
+* O **Fuel pump** é o item que o cartucho deixou inacabado (o "White out"), vendido junto com o Jump por
+  180.000. O dono ganha o dobro do combustível na faixa de combustível, mas só metade do conserto na faixa de
+  conserto. Funciona sozinho, e para enquanto metade do escudo ou mais estiver perdida. (Nos cartuchos europeu
+  e japonês o nome continua "White out".)
+
+Uma dica: não segure o acelerador na contagem. Aperte quando aparecer o GO, senão o carro fica parado por um
+momento. O desenho completo, com as medições: docs/DECISIONS.md, "Very Hard, a mod" (em inglês).
 
 ## Presets de shader do RetroArch (librashader)
 

@@ -1,4 +1,4 @@
-# Very Hard, a mod (planned for v0.3.0)
+# Very Hard, a mod (in since v0.3.0)
 
 The owner's idea (2026-12-13): the fair mode. In the cartridge the 20 cars all move, but only a few race.
 Written on 2026-12-14 (docs/DECISIONS.md, "Very Hard, a mod"); this page keeps the owner's decisions and the

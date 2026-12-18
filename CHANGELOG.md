@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## v0.3.0 (2026-12-18)
 
 **New, off by default: RetroArch shader presets.** `[game] slang_preset=` (or `--slang-preset FILE`,
 or the menu's Video > Picture filter) draws the finished picture through a
@@ -39,6 +39,8 @@ DIFFICULTY after HARD in the game's own OPTIONS.
   from the eighth place on, and nothing from the tenth).
 - **Saved by itself after each race** in `saves/very_hard.sav`: with VERY HARD chosen, the menu's PASSWORD
   is CONTINUE. The other difficulties keep their passwords.
+
+Quick save states from older versions do not load in this version (the game's own passwords do).
 
 ## v0.2.3-beta (2026-12-14)
 
